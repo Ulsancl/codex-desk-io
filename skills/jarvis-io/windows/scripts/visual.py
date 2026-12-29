@@ -11,6 +11,7 @@ from collections import Counter
 import local_ocr
 import field_review
 import table_vision
+import plot_read
 from window_frame import require
 
 MAX_ENCODED=6*1024*1024
@@ -34,12 +35,13 @@ def validate(plan,size=(65536,65536)):
     fields=set()
     grid_cells=0
     grid_pixels=0
+    plot_pixels=0
     ocr_pixels=0
     jobs=set()
     for area in areas:
         require(type(area) is dict and set(area)<={
             'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius',
-            'review','reference','grid'
+            'review','reference','grid','plot'
         },'UNKNOWN_REGION_FIELD')
         key=area.get('id')
         require(isinstance(key,str) and re.fullmatch(IDENTIFIER,key) and key not in names,
@@ -49,7 +51,11 @@ def validate(plan,size=(65536,65536)):
         l,t,r,b=local_ocr.region(size,area.get('crop'))
         for k in ('preview','ocr','palette','review'):
             require(type(area.get(k,False)) is bool,'BAD_REGION_FLAG')
-        require('grid' in area or any(area.get(k) for k in ('preview','ocr','points','palette')),'EMPTY_REGION')
+        require('grid' in area or 'plot' in area or any(area.get(k) for k in ('preview','ocr','points','palette')),
+                'EMPTY_REGION')
+        if 'plot' in area:
+            plot_pixels+=plot_read.validate(area['plot'],(r-l,b-t))
+            require(plot_pixels<=plot_read.MAX_WORK,'PLOT_BUDGET_EXCEEDED')
         if 'grid' in area:
             require(not area.get('ocr') and not area.get('review'),'GRID_HAS_OWN_OCR')
             known=size!=(65536,65536) or 'crop' in area
@@ -297,6 +303,7 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
             last_rect=rect
         row={'id':area['id'],'crop':[l,t,r-l,b-t]}
         if overlap:row['masked']=overlap
+        if 'plot' in area:row['plot']=plot_read.inspect(part,area['plot'],l,t,overlap,check)
         if 'grid' in area:
             row['grid']=table_vision.inspect(part,area['grid'],l,t,overlap,check,reader)
             extra_reads+=row['grid']['ocr_calls']

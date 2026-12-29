@@ -1,0 +1,209 @@
+{
+  "regions": [
+    {
+      "id": "bars",
+      "crop": [
+        408,
+        125,
+        682,
+        341
+      ],
+      "plot": {
+        "kind": "bars",
+        "scale": "linear",
+        "ticks": [
+          [
+            331,
+            0
+          ],
+          [
+            141,
+            60
+          ],
+          [
+            14,
+            100
+          ]
+        ],
+        "samples": [
+          {
+            "id": "month1",
+            "band": [
+              9,
+              62
+            ],
+            "color": "#0C7D80",
+            "reference": 38
+          },
+          {
+            "id": "month2",
+            "band": [
+              95,
+              148
+            ],
+            "color": "#0C7D80",
+            "reference": 62
+          },
+          {
+            "id": "month3",
+            "band": [
+              181,
+              234
+            ],
+            "color": "#0C7D80",
+            "reference": 76
+          },
+          {
+            "id": "month4",
+            "band": [
+              267,
+              320
+            ],
+            "color": "#0C7D80",
+            "reference": 49
+          },
+          {
+            "id": "month5",
+            "band": [
+              354,
+              407
+            ],
+            "color": "#0C7D80",
+            "reference": 93
+          },
+          {
+            "id": "month6",
+            "band": [
+              440,
+              493
+            ],
+            "color": "#0C7D80",
+            "reference": 51
+          },
+          {
+            "id": "month7",
+            "band": [
+              527,
+              580
+            ],
+            "color": "#0C7D80",
+            "reference": 70
+          },
+          {
+            "id": "month8",
+            "band": [
+              613,
+              666
+            ],
+            "color": "#0C7D80",
+            "reference": 26
+          }
+        ],
+        "unit": "건",
+        "baseline": 331
+      }
+    },
+    {
+      "id": "line",
+      "crop": [
+        408,
+        514,
+        682,
+        294
+      ],
+      "plot": {
+        "kind": "line",
+        "scale": "linear",
+        "ticks": [
+          [
+            283,
+            0
+          ],
+          [
+            175,
+            40
+          ],
+          [
+            12,
+            100
+          ]
+        ],
+        "samples": [
+          {
+            "id": "month1",
+            "band": [
+              34,
+              37
+            ],
+            "color": "#3D5BB1",
+            "reference": 38
+          },
+          {
+            "id": "month2",
+            "band": [
+              120,
+              123
+            ],
+            "color": "#3D5BB1",
+            "reference": 62
+          },
+          {
+            "id": "month3",
+            "band": [
+              206,
+              209
+            ],
+            "color": "#3D5BB1",
+            "reference": 76
+          },
+          {
+            "id": "month4",
+            "band": [
+              292,
+              295
+            ],
+            "color": "#3D5BB1",
+            "reference": 49
+          },
+          {
+            "id": "month5",
+            "band": [
+              379,
+              382
+            ],
+            "color": "#3D5BB1",
+            "reference": 93
+          },
+          {
+            "id": "month6",
+            "band": [
+              465,
+              468
+            ],
+            "color": "#3D5BB1",
+            "reference": 51
+          },
+          {
+            "id": "month7",
+            "band": [
+              552,
+              555
+            ],
+            "color": "#3D5BB1",
+            "reference": 70
+          },
+          {
+            "id": "month8",
+            "band": [
+              638,
+              639
+            ],
+            "color": "#3D5BB1",
+            "reference": 26
+          }
+        ],
+        "unit": "건"
+      }
+    }
+  ]
+}
