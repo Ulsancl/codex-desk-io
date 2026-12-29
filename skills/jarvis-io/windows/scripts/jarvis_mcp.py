@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
 from request_metrics import Metrics,phase
 
-VERSION='11.1.0'
+VERSION='11.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -77,6 +77,7 @@ VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'
              'description':'Read-only, named HWP, Word or Notepad editor with hwnd only. If a caret obscures text, wait briefly for a real clearer frame. Never combine with prepare.'},
           'compare':{'type':'string','pattern':'^(start|frame_[0-9a-f]{32})$',
                      'description':'Read-only regions only. Supply hwnd and exact document. Use start once, then the last frame_id with identical options to receive changed regions. Never use frame_id as a ticket.'},
+          'change_preview':{'type':'boolean','description':'With compare and plain preview regions only. After initial images, return a context crop covering all changed tiles per region. Use row.crop for new origin. Never use these previews as an input target.'},
           'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
@@ -174,6 +175,8 @@ class Session:
         plan={'op':'view' if name=='observe' else name,**args}
         compare=name=='observe' and 'compare' in plan
         mode=plan.pop('compare') if compare else None
+        focus=plan.pop('change_preview',False) if compare else False
+        require(type(focus) is bool,'INVALID_CHANGE_PREVIEW')
         resume=plan.pop('resume_after_escape',False) if name=='observe' else False
         require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
@@ -183,7 +186,7 @@ class Session:
         comparison=None
         if compare:
             from region_delta import Comparison
-            comparison=Comparison(mode,plan,previous,resume)
+            comparison=Comparison(mode,plan,previous,resume,change_preview=focus)
         require(not prepare_next or plan['action']['op']!='save','CHECK_SAVED_FILE_FIRST')
         require(not prepare_next or plan['action']['op']!='navigate','CHECK_POSITION_FIRST')
         start=time.perf_counter()

@@ -11,6 +11,8 @@ from local_ocr import region
 from window_frame import require
 import visual
 import field_review
+import preview_tiles
+from frame_digest import rgb_digest
 
 
 TTL=45_000
@@ -31,13 +33,14 @@ def _request_key(plan):
                              separators=(',',':')).encode('ascii')).digest()
 
 
-def _fingerprints(image,options,check):
+def _fingerprints(image,options,check,*,tiles=False):
     """Only visible pixels influence comparison, including at mask boundaries."""
     visual.validate(options,image.size)
     seen={}
     hashes=[]
     remaining=2*visual.MAX_PIXELS
     worst_ocr=0
+    blocks=0
     for area in options['regions']:
         check()
         rect=region(image.size,area.get('crop'))
@@ -51,23 +54,19 @@ def _fingerprints(image,options,check):
             remaining-=pixels
             require(remaining>=0,'COMPARE_BUDGET_EXCEEDED')
             part,_=visual._masked(image,rect,options.get('masks',[]))
-            # Avoid constructing one large packed copy of a high-resolution frame.
-            digest=sha256()
-            rows=max(1,1048576//(part.width*3))
-            if rows>=part.height:
-                digest.update(part.tobytes())
+            if tiles:
+                blocks+=preview_tiles.count(*part.size)
+                require(blocks<=preview_tiles.MAX_BLOCKS,'COMPARE_BUDGET_EXCEEDED')
+                seen[rect]=preview_tiles.fingerprints(part,check)
             else:
-                for i in range(0,part.height,rows):
-                    check()
-                    digest.update(part.crop((0,i,part.width,min(i+rows,part.height))).tobytes())
-            seen[rect]=digest.digest()
+                seen[rect]=rgb_digest(part,check=check)
         hashes.append(seen[rect])
     # Preserve adaptive scale allocation if several OCR jobs share a tight budget.
     return tuple(hashes),worst_ocr<=2*visual.MAX_PIXELS
 
 
 class Comparison:
-    def __init__(self,mode,plan,previous,resume):
+    def __init__(self,mode,plan,previous,resume,*,change_preview=False):
         require(type(mode) is str and re.fullmatch(r'start|frame_[0-9a-f]{32}',mode),
                 'INVALID_COMPARISON')
         require('regions' in plan and 'hwnd' in plan and not plan.get('prepare')
@@ -76,7 +75,11 @@ class Comparison:
         # detector for the rest of a potentially sensitive field.
         require(all(a.get('preview') or 'grid' in a or a.get('ocr') and 'find' not in a for a in plan['regions']),
                 'COMPARE_VISIBLE_REGIONS')
-        self.key=_request_key(plan)
+        self.focus=change_preview
+        if change_preview:
+            require(all(a.get('preview') and set(a)<={'id','crop','preview','max_edge'}
+                        for a in plan['regions']),'PREVIEW_REGIONS_ONLY')
+        self.key=_request_key(plan|{'change_preview':change_preview})
         self.previous=None
         self.new=None
         if mode!='start':
@@ -90,12 +93,22 @@ class Comparison:
         if previous:
             require(0<=tick-previous.tick<TTL,'COMPARISON_EXPIRED_OR_USED')
             require(previous.identity==identity,'COMPARISON_TARGET_CHANGED')
-        hashes,partial=_fingerprints(image,options,check)
+        hashes,partial=_fingerprints(image,options,check,tiles=self.focus)
         areas=options['regions']
         changed=[a for i,a in enumerate(areas) if not previous or hashes[i]!=previous.pixels[i]]
         selected=changed if partial or not changed else areas
+        details={}
+        if self.focus and previous and changed:
+            selected=[]
+            for i,area in enumerate(areas):
+                if hashes[i]==previous.pixels[i]:continue
+                rect=region(image.size,area.get('crop'))
+                crop,details[area['id']]=preview_tiles.focus(rect,previous.pixels[i],hashes[i])
+                selected.append(area|{'crop':crop})
         if selected:
             out=visual.analyze(image,dict(options,regions=selected),check=check)
+            if details:
+                for row in out['regions']:row['change_preview']=details[row['id']]
         else:
             out={'size':list(image.size),'regions':[],'ocr_calls':0,'read_only':True}
         if previous:

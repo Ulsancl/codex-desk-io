@@ -23,6 +23,7 @@ from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
 from request_metrics import phase
+from frame_digest import rgb_digest
 
 TTL_MS=45000
 KEYS={app:EDITORS[app] for app in ('notepad','word','hwp')}
@@ -146,7 +147,7 @@ def digest(obj):
 
 
 def framehash(image):
-    return hashlib.sha256(image.tobytes()).hexdigest()
+    return rgb_digest(image).hex()
 
 
 def output_path(value):
@@ -262,15 +263,15 @@ def editor_hash(image,scope,app=None):
     # Only a narrow OS-reported insertion caret may blink. Never omit a selected cell.
     (l,t,r,b),caret=scope
     require(0<=l<r<=image.width and 0<=t<b<=image.height,'BAD_EDITOR')
-    editor=image.crop((l,t,r,b))
+    mask=None
     if caret:
         x,y,width,height=caret
         if 1<=width<=3 and 5<=height<=160 and l<=x<x+width<=r and t<=y<y+height<=b:
             # Word's highlighted caret can render a few pixels above rcCaret.
             # Limit this to one column, with exact column, height and x checks.
             extra=min(12,height//5) if app=='word' and width==1 else 0
-            editor.paste((0,0,0),(x-l,max(0,y-t-extra),x+width-l,min(b-t,y+height-t+extra)))
-    return framehash(editor)
+            mask=(x,max(t,y-extra),x+width,min(b,y+height+extra))
+    return rgb_digest(image,(l,t,r,b),mask).hex()
 
 
 def bind_editor(proof,image,scope):
