@@ -20,6 +20,18 @@
 
 ## 관찰과 입력을 분리하기
 
+읽기만 할 때 조건이 여러 개면 `winIO.check`에 한 번에 전달한다. 예시는 앱에서 직접 관찰한 표기와 공백으로 바꾼다.
+
+```js
+const checks=await winIO.check(q,[
+  {field:"line", prefix:"수량 ",equals:"수량 12"},
+  {field:"selected_text",equals:"확인"}
+]);
+nodeRepl.write(JSON.stringify(checks));
+```
+
+`line`은 관찰한 행에서 들여쓰기까지 포함한 접두어로 하나를 찾고 전체 행이 정확히 같은지 검사한다. `focused_element`, `document_text`, `selected_text`, `selected_elements`는 해당 값 자체를 비교한다. 답은 순서대로 `match`, `mismatch`, `missing` 또는 `ambiguous`다. 뒤의 두 상태는 판단 보류이며 클릭이나 성공을 추측하지 않는다. 이 함수는 입력용 `ticket`을 발급하지 않는다.
+
 입력이 필요하면 선택한 창을 활성화하고 새로 관찰한 뒤 멈춘다. 아래 `ref`는 앞서 얻은 참조다. 문서 편집은 관찰한 편집 영역을 한 번 클릭한 뒤 실제 포커스를 확인한다.
 
 ```js

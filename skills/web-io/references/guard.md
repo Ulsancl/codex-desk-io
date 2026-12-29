@@ -60,8 +60,8 @@ const bindWebIO = (() => {
           !Number.isInteger(limit)||limit<1||limit>500) throw Error("Check query");
       if (!tab.playwright.evaluate) return readMany(phrases,limit);
       const n=idle();
-      await check(n);
-      const parts=await tab.playwright.evaluate(({queries,size})=>{
+      const parts=await tab.playwright.evaluate(({address,title,queries,size})=>{
+        if(document.URL!==address||document.title!==title) return null;
         const body=document.body.innerText;
         return queries.map(q=>{
           const start=body.indexOf(q);
@@ -69,20 +69,42 @@ const bindWebIO = (() => {
           const tail=body.slice(start,start+size*2).split(/\r?\n/,1)[0];
           return Array.from(tail).slice(0,size).join("");
         });
-      },{queries:phrases.map(tidy),size:limit});
-      await check(n);
+      },{address,title,queries:phrases.map(tidy),size:limit});
+      live(n);
+      if (parts===null) throw Error("Page changed");
       if (!Array.isArray(parts)||parts.length!==phrases.length||
           parts.some(p=>typeof p!=="string"||!p.length)) throw Error("Check target");
+      if (await tab.url()!==address) throw Error("Page changed");
+      live(n);
       return parts;
     }
     const read=async(q,limit)=>(await readMany([q],limit))[0];
     // Only for a reversible, non-submitting button with an observed aria-pressed state.
-    async function toggle(name,from) {
+    async function toggle(name,from,{simple=false}={}) {
       idle();
       if (!text(name)||typeof from!=="boolean") throw Error("Check toggle");
       const n=++slot.rev;
       const loc=tab.playwright.getByRole("button",{name,exact:true});
+      const direct=simple===true && typeof tab.playwright.evaluate==="function";
+      const probe=()=>tab.playwright.evaluate(({address,title,name})=>{
+        if (document.URL!==address || document.title!==title) return null;
+        const list=Array.from(document.querySelectorAll('button,[role="button"]')).filter(e=>
+          (e.getAttribute("aria-label")||e.innerText||"").trim().replace(/\s+/g," ")===name);
+        if (list.length!==1) return null;
+        const e=list[0],box=e.getBoundingClientRect(),css=getComputedStyle(e);
+        if (!e.isConnected || !box.width || !box.height || css.visibility!=="visible" ||
+            css.display==="none" || css.opacity==="0" || css.pointerEvents==="none" ||
+            e.matches(":disabled") || e.hasAttribute("aria-labelledby") || e.hasAttribute("form") ||
+            e.closest("[aria-disabled=true],[hidden],[inert],form")) return null;
+        return e.getAttribute("aria-pressed");
+      },{address,title,name});
       const validate=async expected=>{
+        if (direct) {
+          const state=await probe();
+          live(n);
+          if (state!==String(expected)) throw Error("Check toggle");
+          return;
+        }
         await check(n);
         const [count,visible,enabled,pressed]=await Promise.all([
           loc.count(),loc.isVisible(),loc.isEnabled(),loc.getAttribute("aria-pressed")
@@ -101,6 +123,11 @@ const bindWebIO = (() => {
           if(await tab.url()!==address) throw Error("Page changed");
           live(n);
           await loc.press(key,{timeout:3000});
+          if (direct) {
+            const state=await probe();
+            live(n);
+            return {verified:state===String(!from)};
+          }
           await check(n);
           const pressed=await loc.getAttribute("aria-pressed");
           live(n);
@@ -188,6 +215,8 @@ const bindWebIO = (() => {
 화면에서 한 항목을 선택한 뒤 공용 버튼을 눌러야 한다면 다섯 번째 인수에 `identify`를 넘긴다. 예를 들어 `await pageIO.prepare("button","저장",verify,undefined,identify)`로 준비한다. `identify`는 매번 **현재 화면**에서 선택된 행의 고유 번호 하나를 정확히 읽어 문자열로 반환해야 한다. 이전에 읽어 둔 값이나 항상 같은 첫 행을 반환하면 안 된다. `verify`에서도 그 번호가 사용자가 요청한 대상과 일치하는지 확인한다. 결과를 읽은 뒤 대상 번호가 바뀌면 성공 알림이 표시돼도 미확인으로 남긴다. 번호가 사라지는 정상 화면 전환은 새 화면에서 별도로 확인한다.
 
 ## 한 번 조작하고 검증하기
+
+공개 페이지에서 표시 이름과 접근성 이름이 일치하고 저장·전송·계정 변경과 무관한 단순 `aria-pressed` 버튼은 `const flip=await pageIO.toggle(buttonName,false,{simple:true})`로 준비할 수 있다. 실제 초기값과 지원 키를 먼저 확인한다. 다음 호출에서 `await flip("Enter")`를 한 번만 실행한다. 양식, 복합 이름, 프레임에는 단축 절차를 사용하지 않는다.
 
 - 같은 런타임에서 위 함수를 **한 번만** 정의한다. 같은 탭을 다시 연결하면 기존 준비가 취소된다. 해당 탭이 실행 중이면 작업이 끝날 때까지 기다리고, 화면에서 실제 결과를 확인한다. 다른 프로필의 핸들을 섞지 않는다.
 - `const run=await pageIO.prepare(role,name,verify)`로 준비한다. `verify(loc,scope)`는 여러 번 호출할 수 있는 **읽기 전용** 함수다. 화면에서 사용자가 선택한 고유값과 변경 전 상태를 대조하여 일치할 때만 참을 반환한다. 같은 이름의 버튼은 네 번째 인수로 `{role:"row",name:exactRowName}`을 추가해 범위를 한정한다. 행 이름에 실제 식별자가 들어 있어야 한다. 공용 저장 버튼은 현재 선택된 레코드와 계정, 수신자, 금액 등 해당 작업의 핵심 값을 별도로 확인한다. 구별이 안 되면 중단한다.

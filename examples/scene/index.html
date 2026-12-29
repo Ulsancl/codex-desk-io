@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>여름밤 유성 관측회 | 별마루 관측소</title>
+  <style>
+    * { box-sizing: border-box }
+    body {
+      margin: 0; color: #192641; background: #f8f8f5;
+      font: 16px/1.6 "Malgun Gothic", system-ui, sans-serif;
+      word-break: keep-all; letter-spacing: -.025em;
+    }
+    main, header { width: min(1060px, 93%); margin-inline: auto }
+    header, .heading, button, .brand { display: flex; align-items: center; gap: 12px }
+    header, .heading { justify-content: space-between }
+    header {
+      min-height: 64px; border-bottom: 1px solid #ccd2dc;
+      font-size: 14px; color: #535f74;
+    }
+    .brand { color: #192641; font-size: 18px; font-weight: 700 }
+    .mark {
+      display: inline-block; position: relative; width: 22px; height: 22px;
+      border-radius: 50%; background: #3149b3;
+    }
+    .mark::after {
+      content: ""; position: absolute; inset: 6px -5px; transform: rotate(-32deg);
+      border: 2px solid #8799fb; border-radius: 50%;
+    }
+    .heading { margin-top: 24px }
+    h1, h2, p, dl, dd, figure { margin: 0 }
+    h1 { font-size: clamp(26px, 3.5vw, 40px); line-height: 1.35; letter-spacing: -.055em }
+    button {
+      background: transparent; border: 1px solid #3149b3; border-radius: 99px;
+      padding: 8px 18px; color: #283e9f; cursor: pointer;
+      font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; gap: 7px;
+    }
+    button::before { content: ""; width: 10px; height: 10px; border: 2px solid; border-radius: 50% }
+    button[aria-pressed="true"] { color: white; background: #3149b3 }
+    button[aria-pressed="true"]::before { background: currentColor }
+    button:hover { box-shadow: 0 0 0 3px #dce2fc }
+    button:focus-visible { outline: 3px solid #142057; outline-offset: 4px }
+    p { margin: 9px 0 24px; color: #465470; font-size: 17px }
+    .details { display: grid; grid-template-columns: 1.63fr 1fr; gap: 4% }
+    img { display: block; width: 100%; height: auto; border-radius: 16px }
+    figcaption { font-size: 14px; color: #536079; margin-top: 8px }
+    dl {
+      display: grid; grid-template-columns: 1fr 1fr;
+      padding-block: 14px 17px; border-block: 2px solid #263653;
+    }
+    dt { color: #536079; font-size: 14px }
+    dd { font-size: 24px; font-weight: 700; letter-spacing: -.045em }
+    h2 { font-size: 20px; margin-block: 23px 9px }
+    table { border-collapse: collapse; width: 100%; text-align: left }
+    th, td { padding: 10px 5px; border-bottom: 1px solid #d3d8e1 }
+    th { font-size: 14px; color: #536079; background: #edeff4 }
+    td:first-child { font-variant-numeric: tabular-nums; font-weight: 700; color: #3149b3 }
+    @media (max-width: 760px) {
+      .details { grid-template-columns: 1fr; gap: 20px; padding-bottom: 28px }
+      .heading { flex-wrap: wrap }
+      button { padding: 7px 12px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand"><span class="mark" aria-hidden="true"></span>별마루 관측소</span>
+    <span>가상 행사 안내</span>
+  </header>
+  <main>
+    <article>
+      <div class="heading">
+        <h1>여름밤 유성 관측회</h1>
+        <button type="button" aria-pressed="false">관심 행사</button>
+      </div>
+      <p>8월 14일 저녁, 북쪽 잔디마당에 누워 맨눈으로 유성을 셉니다. 돗자리와 얇은 겉옷을 챙겨 오세요.</p>
+      <div class="details">
+        <figure>
+          <img src="graphic.svg" width="600" height="408" alt="지난 관측회의 유성 관측 기록을 나타낸 그래프">
+          <figcaption>참가자들이 같은 유성을 봤을 때는 한 번만 집계했습니다.</figcaption>
+        </figure>
+        <section aria-labelledby="order">
+          <dl>
+            <div><dt>참가 정원</dt><dd>24명</dd></div>
+            <div><dt>소요 시간</dt><dd>90분</dd></div>
+          </dl>
+          <h2 id="order">진행 순서</h2>
+          <table aria-labelledby="order">
+            <thead><tr><th scope="col">시각</th><th scope="col">활동</th></tr></thead>
+            <tbody>
+              <tr><td>20:30</td><td>잔디마당 집결</td></tr>
+              <tr><td>20:45</td><td>여름 별자리 찾기</td></tr>
+              <tr><td>21:00</td><td>유성 관측과 기록</td></tr>
+              <tr><td>22:00</td><td>관측 종료</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </article>
+  </main>
+  <script>
+    const toggle = document.querySelector("button");
+    toggle.addEventListener("click", () => {
+      toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
+    });
+  </script>
+</body>
+</html>

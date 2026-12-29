@@ -212,7 +212,7 @@ test('public passages use one visible read, honor line boundaries and reject dup
   const {tab}=sample();let calls=0;
   tab.playwright.evaluate=async (fn,input)=>{
     calls++;
-    return runInNewContext('('+fn.toString()+')(input)',{input,document:{body:{innerText:'첫 번째 내용\n두 번째 장\n내용 🌐'}}});
+    return runInNewContext('('+fn.toString()+')(input)',{input,document:{URL:url,title:'업무',body:{innerText:'첫 번째 내용\n두 번째 장\n내용 🌐'}}});
   };
   const io=await bind(tab,url);
   assert.deepEqual([...await io.passages(['두 번째','첫 번째'],12)],['두 번째 장','첫 번째 내용']);

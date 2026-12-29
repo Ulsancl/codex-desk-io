@@ -1,0 +1,15 @@
+{
+  "visual": [
+    {"question": "별표가 붙은 막대는 8월 며칠인가요?", "answer": "12일"},
+    {"question": "왼쪽에서 두 번째 막대 위에 적힌 수량은 얼마인가요?", "answer": "13개"},
+    {"question": "가장 낮은 막대의 수량은 얼마인가요?", "answer": "6개"},
+    {"question": "맨 오른쪽 막대는 무슨 색인가요?", "answer": "분홍색", "aliases": ["핑크색", "핑크"]},
+    {"question": "그림 오른쪽 위의 달은 어떤 모양인가요?", "answer": "초승달", "aliases": ["초승달 모양", "눈썹달", "가느다란 달"]}
+  ],
+  "dom": [
+    {"question": "참가 정원은 몇 명인가요?", "answer": "24명"},
+    {"question": "여름 별자리 찾기는 몇 시에 시작하나요?", "answer": "20:45"},
+    {"question": "참가자가 챙겨야 할 두 가지는 무엇인가요?", "answer": "돗자리와 얇은 겉옷"}
+  ],
+  "toggle": {"label": "관심 행사", "attribute": "aria-pressed", "initial": "false", "afterOneClick": "true", "afterTwoClicks": "false"}
+}

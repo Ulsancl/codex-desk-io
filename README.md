@@ -6,7 +6,17 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 > `$desk-io 공개 페이지에 있는 행사 일정과 준비물을 확인해 줘. 엑셀에는 항목별 수량과 예산을 정리하고, 워드에는 한 페이지 안내문을 만들어 줘. 두 파일의 날짜와 금액도 맞춰 봐.`
 
-[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [성능과 한계](bench/README.md) · [그림 예시](examples/drawing.svg)
+[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v4 실측과 한계](bench/v4.md) · [그림 판독 문제](examples/scene/index.html)
+
+## v4의 화면 분석
+
+`$web-io 지금 지정한 탭에서 행사 일정을 읽고, 그래프에서 가장 높은 날과 수량을 찾아 본문과 연결해 설명해 줘.`
+
+이 요청은 화면에서 실제 그림을 보고 축·값·색을 판독합니다. 표와 본문은 구조를 살려 대조합니다. [Chrome 판독 방법](skills/web-io/references/vision.md)은 사용자가 지정한 페이지에만 적용합니다. 이미지가 잘렸거나 내용이 바뀌었다면 확인한 범위를 알립니다.
+
+![화면 분석용 그래프 예시](examples/scene/graphic.svg)
+
+Windows에서는 창이 많은 경우에도 지정한 창의 여러 접근성 조건을 함께 검사합니다. [선택형 빠른 창 판독](skills/win-io/references/frame.md)은 허용된 단일 Windows 창에만 적용하는 읽기 전용 기능입니다. 별도 캡처 기술을 명시적으로 허용한 경우에 사용합니다. 입력에는 해당 도구가 요구하는 관찰과 확인이 여전히 필요합니다.
 
 ## 설치
 
@@ -73,12 +83,13 @@ python -B -X utf8 skills/desk-io/scripts/word.py read outputs/plan.docx --table 
 
 ## 성능과 테스트
 
-한 Windows PC에서 v2 대비 창 선택 3.21배, 공개 문구 세 개 발췌 3.38배, 단순 토글 1.58배였습니다. 새 계산기 화면을 받아야 하는 작업은 약 4% 단축됐습니다. 단일 문구 처리에서는 묶음 경로가 오히려 느린 경우도 있었습니다. [측정 절차와 원자료](bench/README.md)를 함께 확인하세요.
+한 Windows PC에서 v3 대비 공개 본문 발췌 시간은 약 16%, 단순 토글은 약 18% 줄었습니다. 전용 계산기 판독은 프로세스 시작 포함 약 221ms였습니다. 샌드박스의 승인 대기, 실제 클릭과 모델 응답은 이 수치에 들어가지 않습니다. [v4 측정](bench/v4.md)과 [이전 v3 기록](bench/README.md)을 함께 확인하세요.
 
 ```powershell
 node --test tests/*.test.mjs
 python -B -X utf8 -m unittest discover -s tests
 node bench/summary.mjs
+node bench/v4.mjs
 node bench/scan.mjs
 node bench/files.mjs ./outputs
 ```

@@ -34,4 +34,6 @@ try {
   const {Workbook,SpreadsheetFile}=await loadSheets();
   capabilities.xlsx=Boolean(Workbook&&SpreadsheetFile);
 } catch { /* The optional package is not installed or cannot load. */ }
+capabilities.windowFrame = process.platform==='win32' && capabilities.imagesInWord &&
+  existsSync(resolve(here,'../../win-io/scripts/window_frame.py')) ? 'available, permission and live test required' : 'check Windows and Pillow';
 console.log(JSON.stringify(capabilities,null,2));

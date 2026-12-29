@@ -10,8 +10,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const skills = {
   'desk-io': ['scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs',
     'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs'],
-  'win-io': ['scripts/window-io.mjs'],
-  'web-io': ['references/guard.md'],
+  'win-io': ['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md'],
+  'web-io': ['references/guard.md','references/vision.md'],
 };
 
 for (const [name, files] of Object.entries(skills)) {
