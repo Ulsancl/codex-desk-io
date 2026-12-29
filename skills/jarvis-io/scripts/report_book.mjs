@@ -172,12 +172,14 @@ function originals(sheet,m){
   at(sheet,'C7:F'+(6+n)).format.horizontalAlignment='center';
   for(let i=0;i<n;i++){
     const s=m.sources[i];
-    check(/^https:\/\/[a-z0-9.-]+\/[^\s?"\\]*$/i.test(s.url)&&s.url.length<=255,'CHECK_PUBLIC_LINK');
-    const f='=HYPERLINK("'+s.url+'","'+sourceRows[i][0].replaceAll('"','""')+'")';
-    at(sheet,'B'+(7+i)).formulas=[[f]];
+    if(s.url){
+      check(/^https:\/\/[a-z0-9.-]+\/[^\s?"\\]*$/i.test(s.url)&&s.url.length<=255,'CHECK_PUBLIC_LINK');
+      const f='=HYPERLINK("'+s.url+'","'+sourceRows[i][0].replaceAll('"','""')+'")';
+      at(sheet,'B'+(7+i)).formulas=[[f]];
+      at(sheet,'B'+(7+i)).format.font={...font,color:'#145B83',underline:'single'};
+    }
     line(sheet,7+i,8).format.rowHeight=fit(sourceRows[i].map((v,j)=>j===1?'2026-04-10':v),width,25);
   }
-  at(sheet,'B7:B'+(6+n)).format.font={...font,color:'#145B83',underline:'single'};
   marker(sheet,start-1);
   cell(sheet,'B'+(start-1),'원문 행과 값');
   at(sheet,'B'+(start-1)).format.font={...font,bold:true};
@@ -229,7 +231,9 @@ function verify(book,m,layout){
   const totals=['C6','E6','G6'].map(ref=>at(main,ref).values[0][0]);
   check(totals[0]===m.items.length&&totals[1]===m.summary.counts.agree&&totals[2]===m.summary.review,'SUMMARY_MISMATCH');
   for(const [i,s] of m.sources.entries()){
-    check(at(src,'B'+(7+i)).formulas[0][0]?.startsWith('=HYPERLINK("'+s.url+'",'),'LINK_MISMATCH');
+    const ref=at(src,'B'+(7+i));
+    if(s.url)check(ref.formulas[0][0]?.startsWith('=HYPERLINK("'+s.url+'",'),'LINK_MISMATCH');
+    else check(!ref.formulas[0][0]&&ref.values[0][0]==='자료 '+s.number+'   '+s.title,'SOURCE_MISMATCH');
   }
 }
 

@@ -141,6 +141,16 @@ Excel 패키지를 찾지 못하면 Codex에서 제공하는 Node를 사용하�
 
 ## 파일 예제
 
+[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWPX·PPTX·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. 표의 필요한 부분만 골라서 원래 행 번호를 남기고, 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
+
+```powershell
+node jarvis.mjs report create examples/evidence.json sample-source
+$inputs = @('--source','desk','sample-source/comparison.xlsx','--source','teams','sample-source/brief.docx')
+node jarvis.mjs tables compare examples/local-tables.json @inputs
+node jarvis.mjs tables report examples/local-tables.json sample-result @inputs
+node jarvis.mjs tables verify examples/local-tables.json sample-result @inputs
+```
+
 한글 HWPX와 PowerPoint PPTX의 문단이나 표 셀을 바꿀 때는 [사본 편집 안내](skills/jarvis-io/references/office.md)를 참고하세요. `node jarvis.mjs edit check`로 먼저 변경 가능 여부를 확인하고 `edit create`로 새 파일을 만듭니다. 서식이 다른 구간에 걸친 문구는 구간별로 교체할 글자를 직접 지정해야 합니다.
 
 저장소 최상위에서 아래 예제를 실행합니다. 출력 폴더는 비어 있는 새 작업 위치여야 합니다. 생성기는 같은 이름의 파일을 덮어쓰지 않습니다. UI와 별도로 실행되므로 현재 열린 문서의 미저장 변경은 반영되지 않습니다.

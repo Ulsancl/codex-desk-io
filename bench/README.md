@@ -1,5 +1,11 @@
 # Jarvis IO 측정 기록
 
+## 파일 속 표의 직접 대조
+
+[재현 예제](../skills/jarvis-io/references/tables.md)의 가상 자료에서 엑셀 B8:C13과 워드 첫 표의 1~6행, 1~3열을 읽었다. 일반 대조는 18ms, 대조부터 엑셀 미리보기 두 장과 새 보고서 두 파일을 만들고 검증하기까지 1.60초, 저장본의 외부 재검사는 56ms였다. 호출별 한 번 측정한 명령 내부 시간이다. 입력과 출력은 서로 다른 폴더에 두었고 승인·모델 응답·CLI 초기화는 제외했다.
+
+일치 세 건, 차이 한 건, 일부 누락 한 건을 확인했다. 엑셀의 원래 행 9~13과 워드 표의 2~6행이 연결됐고, 가상의 자료명과 위치만 기록됐다. 두 시트의 렌더링과 Microsoft Word의 한 페이지를 별도로 살폈다. 제목만 다른 동일 파일의 중복, 병합 머리글, 백분율, 수식 캐시, 숨긴 범위, 잘못된 시트와 구역을 검사한다.
+
 ## 선택한 컨트롤의 읽기 전용 상태 검사
 
 [Microsoft의 지점별 캐시 조회](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation-elementfrompointbuildcache), [스레드 지침](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)과 [Windows SDK 인터페이스](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/UIAutomationClient.h)를 기준으로 구현했다. 화면을 고르거나 시스템의 활성화 설정을 바꾸지 않는다.
