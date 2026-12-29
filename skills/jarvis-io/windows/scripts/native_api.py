@@ -13,6 +13,11 @@ class InputRace(ValueError):
     """Raised exclusively before SendInput, never after possible delivery."""
 
 
+EDITORS={'word':{'_wwg'},'excel':{'excel6','excel7'},
+         'notepad':{'edit','richeditd2dpt','richedit50w','richedit20w'},
+         'hwp':{'hwpmaineditwnd'},'hword':{'chwordviewux'},'hcell':{'hnxlview'}}
+
+
 class Mouse(c.Structure):
     _fields_ = [('dx', t.LONG), ('dy', t.LONG), ('data', t.DWORD),
                 ('flags', t.DWORD), ('time', t.DWORD), ('extra', c.c_size_t)]
@@ -172,8 +177,7 @@ class Desktop(Win):
     def editor(self,b):
         """Visible document viewport in window coordinates, plus exact system caret."""
         t0=b.target
-        eligible={'word':{'_wwg'},'excel':{'excel6','excel7'},'notepad':{'edit','richeditd2dpt','richedit50w','richedit20w'}}
-        require(b.focus_class in eligible.get(t0.app,set()),'UNVERIFIED_EDIT_FIELD')
+        require(b.focus_class in EDITORS.get(t0.app,set()),'UNVERIFIED_EDIT_FIELD')
         info=Gui()
         info.size=c.sizeof(info)
         require(self.get_gui(0,c.byref(info)) and info.active==t0.hwnd and

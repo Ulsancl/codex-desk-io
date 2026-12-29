@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='8.5.0'
+VERSION='8.6.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -51,13 +51,13 @@ VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'e
           'wait_for_target_ms':{'type':'integer','minimum':1,'maximum':4000}},['app'])
 ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save']},
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
-            'document':STR},['op'])
+            'document':STR,'folder':STR},['op'])
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR},['app']),True),
-    tool('observe','Inspect one approved foreground window. Supply document with exact extension. editor_only works only in Word, Excel and Notepad. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
-    tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
+    tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
+    tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
 
 
@@ -72,7 +72,10 @@ def capabilities():
     except (ImportError,RuntimeError,OSError):
         pass
     result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),'folder_required':app in HANCOM,
-                            'editor_only':app in ('word','excel','notepad')} for app,spec in PROFILES.items()}
+                            'editor_only':app in ('word','excel','notepad','hwp','hword','hcell'),
+                            'text_extensions':(['.hwpx'] if app=='hwp' else
+                                               list(spec.extensions) if 'type' in spec.actions else [])}
+                            for app,spec in PROFILES.items()}
     return result
 
 

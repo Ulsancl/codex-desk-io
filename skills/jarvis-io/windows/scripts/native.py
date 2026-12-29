@@ -19,13 +19,13 @@ import unicodedata
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from window_frame import APPS, PROFILES, HANCOM, require, no_duplicates, validate_owner
-from native_api import Desktop, InputRace
+from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
 
 TTL_MS=45000
-KEYS={'notepad':{'edit','richeditd2dpt','richedit50w','richedit20w'},
-      'word':{'_wwg'},'excel':{'excel7'}}
+KEYS={app:EDITORS[app] for app in ('notepad','word','hwp')}
+KEYS['excel']={'excel7'}
 MOUSE={'click','move','scroll'}
 DOC_EXT={name:p.extensions for name,p in PROFILES.items() if p.extensions}
 
@@ -185,6 +185,9 @@ def validate(action):
     elif op in ('save','commit_cell'):
         fields={'op','document'}
         require(type(action.get('document')) is str and action['document'],'DOCUMENT_REQUIRED')
+        if op=='save' and 'folder' in action:
+            folder_name('hwp',action['folder'])
+            fields.add('folder')
     else:
         raise ValueError('UNSUPPORTED_OPERATION')
     require(set(action)==fields,'UNEXPECTED_FIELDS')
@@ -205,6 +208,10 @@ def check_action(binding,action):
             require(not action['text'].lstrip().startswith(('=','+','-','@')),'FORMULA_BLOCKED')
     elif action['op'] in ('save','commit_cell'):
         document_name(t.app,action['document'])
+        if t.app=='hwp':
+            require(action['document'].lower().endswith('.hwpx'),'HWPX_EDIT_REQUIRED')
+            folder_name(t.app,action.get('folder'))
+        else:require('folder' not in action,'UNEXPECTED_FOLDER')
         if action['op']=='commit_cell':
             require(t.app=='excel' and binding.focus_class=='excel6','UNVERIFIED_CELL')
         else:
@@ -265,6 +272,23 @@ def bind_editor(proof,image,scope):
     return proof
 
 
+def anchored_hwpx(scope):
+    require(scope and scope[1],'HWP_CARET_REQUIRED')
+    (l,t,r,b),(x,y,width,height)=scope
+    require(1<=width<=4 and 1<=height<=160 and l<=x<x+width<=r and t<=y<y+height<=b,
+            'HWP_CARET_REQUIRED')
+
+
+def caret_box(scope):
+    """Relative to a complete editor preview only. Never a click target."""
+    (left,top,right,bottom),caret=scope
+    if caret:
+        x,y,w,h=caret
+        if left<=x<x+w<=right and top<=y<y+h<=bottom:
+            return [x-left,y-top,w,h]
+    return None
+
+
 def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False):
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
@@ -316,23 +340,32 @@ def _preflight(win,proof,action,verify,baseline):
     check_action(b,action)
     indicate(win,b,'act',action.get('point'))
     scope=proof.get('editor')
+    if b.target.app=='hwp' and action['op'] in ('type','save'):
+        require(proof.get('hwpx_edit') is True,'HWPX_EDIT_REQUIRED')
+        anchored_hwpx(scope)
     if scope:
         require(action['op'] in ('save','commit_cell','type'),'EDITOR_ONLY')
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
     if 'document' in action:
-        _,sha=named_target(win,b.target.app,action['document'],b.target.hwnd)
+        _,sha=named_target(win,b.target.app,action['document'],b.target.hwnd,action.get('folder'))
         require(sha==proof['title'],'TARGET_CHANGED')
     # A caret or Office status indicator can blink between observations.
     # A full-frame ticket requires exact equality. A named editor ticket covers
     # its full document surface except for the pinned, narrow insertion caret.
     def confirm_frame():
-        deadline=time.perf_counter()+.48
+        deadline=time.perf_counter()+(.75 if b.target.app=='hwp' else .48)
         while True:
             valid()
             current=stable_frame(win,b)
             if scope:
                 require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
-                require(editor_hash(current,scope,b.target.app)==proof['content'],'SCENE_CHANGED')
+                if editor_hash(current,scope,b.target.app)!=proof['content']:
+                    if b.target.app=='hwp' and time.perf_counter()<deadline:
+                        # The caret in this app can be reported as a single
+                        # pixel. Wait for an exact match, never widen the mask.
+                        time.sleep(.03)
+                        continue
+                    raise ValueError('SCENE_CHANGED')
                 return current
             if framehash(current)==proof['image']:
                 return current
@@ -427,6 +460,8 @@ def _act(win,proof,action,timeout,verify,handoff):
                 continue
             result['status']='CHECK_TARGET_AGAIN'
             result['reason']=str(err) if isinstance(err,ValueError) else 'WINDOW_UNAVAILABLE'
+            result.pop('editor_box',None)
+            result.pop('editor_caret',None)
             return result,None
         observed=None if scope else framehash(after)
         changed=observed!=proof['image'] if not scope else False
@@ -452,8 +487,15 @@ def _act(win,proof,action,timeout,verify,handoff):
             changed=(not same_editor(new,scope,post_scope) or
                      editor_hash(after,scope,new.target.app)!=proof['content'])
             result['editor_box']=post_scope[0]
+            result['editor_caret']=caret_box(post_scope)
         def offer():
             new_proof=ticket(win,new,after,activity,post_scope)
+            if proof.get('hwpx_edit'):
+                try:anchored_hwpx(post_scope)
+                except ValueError:
+                    result['reason']='HWP_CARET_REQUIRED'
+                    return
+                new_proof['hwpx_edit']=True
             handoff(bind_editor(new_proof,after,post_scope) if scope else new_proof)
         if changed and verify is None:
             result.update(changed=True,status='CHECK_RESULT')
@@ -592,7 +634,7 @@ def parse(plan,execute):
         require(type(editor) is bool and (not editor or ('document' in plan and
                  not plan.get('crop') and (batch or plan.get('preview') is True))),'EDITOR_REQUIRES_NAMED_DOCUMENT')
         require(not execute and type(plan.get('app')) is str and plan.get('app') in APPS,'SPECIFY_APP')
-        require(not editor or plan['app'] in KEYS,'EDITOR_UNAVAILABLE_FOR_APP')
+        require(not editor or plan['app'] in EDITORS,'EDITOR_UNAVAILABLE_FOR_APP')
         require(type(plan.get('prepare',False)) is bool,'BAD_PREPARE')
         require(type(plan.get('hwnd',1)) is int and plan.get('hwnd',1)>0,'BAD_HANDLE')
         if 'wait_for_target_ms' in plan:
@@ -610,6 +652,9 @@ def parse(plan,execute):
         if 'document' not in plan:require('folder' not in plan,'UNEXPECTED_FOLDER')
         require(batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
         if plan.get('prepare'):
+            if editor and plan['app'] in HANCOM:
+                require(plan['app']=='hwp' and plan['document'].lower().endswith('.hwpx'),
+                        'HWPX_EDIT_REQUIRED')
             require(plan['app'] in ('word','excel','notepad','calculator') or 'document' in plan,
                     'NAMED_ACTION_REQUIRED')
             require(plan.get('preview') and not plan.get('crop'),'FULL_TARGET_REVIEW_REQUIRED')
@@ -653,6 +698,9 @@ def view_plan(win,plan):
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),editor=editor)
     if editor:
+        if plan['app']=='hwp' and plan.get('prepare'):
+            anchored_hwpx(proof['editor'])
+            proof.update(hwpx_edit=True)
         image=image.crop(proof['editor'][0])
     if 'regions' in plan:
         from visual import analyze
@@ -663,6 +711,8 @@ def view_plan(win,plan):
         result['waited_ms']=waited
     if editor:
         result['editor_only']=True
+        if 'regions' not in plan and plan.get('preview'):
+            result['editor_caret']=caret_box(proof['editor'])
     if plan['app'] in HANCOM:
         result['render_note']='Document surface only. Some application controls may be absent.'
     return proof,result
