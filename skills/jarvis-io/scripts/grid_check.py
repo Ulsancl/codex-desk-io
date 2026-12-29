@@ -58,7 +58,7 @@ def _plan(sheet,address,options):
     return (l,t,r,b),visual_plan
 
 
-def _visible(root,rect):
+def _visible(root,rect,*,allow_merges=False):
     x,y,r,b=rect
     for col in root.iter(wb.X+'col'):
         if col.get('hidden') in ('1','true') or col.get('width') in ('0','0.0'):
@@ -66,6 +66,7 @@ def _visible(root,rect):
     for row in root.iter(wb.X+'row'):
         if row.get('hidden') in ('1','true') or row.get('ht') in ('0','0.0'):
             require(not y<=int(row.get('r'))<=b,'HIDDEN_SELECTION')
+    if allow_merges:return
     for node in root.iter(wb.X+'mergeCell'):
         l,t,rr,bb=_rect(node.get('ref',''))
         require(rr<x or l>r or bb<y or t>b,'MERGED_SELECTION')

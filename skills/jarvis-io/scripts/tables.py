@@ -1,0 +1,111 @@
+"""Read selected local tables and compare authorized sources without manual re-entry."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+import time
+
+HERE=Path(__file__).resolve().parent
+if __package__ in ('',None):sys.path.insert(0,str(HERE))
+import evidence
+from local_files import MIB,encode,read_local,require,safe_error
+import read_cached
+import table_source
+
+
+def read(path,plan,*,values=False):
+    kind=Path(path).suffix.lower()
+    table_source.validate(kind,plan)
+    value=table_source.inspect(read_local(path,{kind}),kind,plan)
+    table=value['table']
+    data={'format':kind[1:],'source_sha256':value['local']['sha256'],'locator':value['locator'],
+          'columns':table['columns'],'rows':len(table['data']),'merges':len(table['spans']),
+          'cached_formulas':value['local']['formula_count'],'recalculated':False,'read_only':True}
+    if values:data['table']=table
+    return data
+
+
+def collect(request,sources):
+    """Only command-line arguments can name files. No indirect files or URI loads."""
+    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected',))
+    items=request['sources']
+    require(type(items) is list and 2<=len(items)<=8,'BAD_SOURCE_COUNT')
+    paths={}
+    for key,path in sources:
+        require(evidence.ID.fullmatch(key) and key not in paths,'BAD_SOURCE_ID')
+        paths[key]=path
+    selected=set()
+    identifiers=set()
+    for entry in items:
+        require(type(entry) is dict and type(entry.get('id')) is str and evidence.ID.fullmatch(entry['id'])
+                and entry['id'] not in identifiers,'BAD_SOURCE_ID')
+        key=entry['id']
+        identifiers.add(key)
+        require('local' not in entry and ('select' in entry)!=('table' in entry),'CHECK_SOURCE_FORMAT')
+        if 'select' not in entry:continue
+        require(key in paths and 'locator' not in entry,'FILE_SELECTION_REQUIRED')
+        selected.add(key)
+        table_source.validate(Path(paths[key]).suffix.lower(),entry['select'])
+    require(selected and selected==paths.keys(),'UNUSED_OR_MISSING_SOURCE')
+    resolved=[]
+    remaining=64*MIB
+    for entry in items:
+        if 'select' not in entry:
+            resolved.append(entry)
+            continue
+        item=entry.copy()
+        path=paths[item['id']]
+        kind=Path(path).suffix.lower()
+        source=read_local(path,{kind},min(remaining,32*MIB))
+        remaining-=len(source)
+        fields=table_source.inspect(source,kind,item.pop('select'))
+        resolved.append(item|fields)
+    plan=request|{'sources':resolved}
+    require(len(encode(plan))<=8*MIB,'RESULT_TOO_LARGE')
+    return plan
+
+
+def main(argv=None):
+    cli=argparse.ArgumentParser(allow_abbrev=False,description=__doc__)
+    actions=cli.add_subparsers(dest='action',required=True)
+    extract=actions.add_parser('read',allow_abbrev=False)
+    extract.add_argument('file')
+    extract.add_argument('plan')
+    extract.add_argument('--values',action='store_true')
+    for name in ('compare','report','verify'):
+        action=actions.add_parser(name,allow_abbrev=False)
+        action.add_argument('plan')
+        if name=='compare':action.add_argument('--details',action='store_true')
+        else:
+            action.add_argument('destination')
+            action.add_argument('--figure',metavar=('SOURCE','FILE','CAPTION'),nargs=3,action='append',default=[])
+            if name=='report':action.add_argument('--previews',action='store_true')
+        action.add_argument('--source',nargs=2,metavar=('ID','FILE'),action='append',required=True)
+    args=cli.parse_args(argv)
+    try:
+        start=time.perf_counter()
+        plan=evidence.load_request(args.plan)
+        if args.action=='read':
+            result=read(args.file,plan,values=args.values)
+        else:
+            ready=collect(plan,args.source)
+            if args.action=='compare':
+                data=evidence.reconcile(ready)
+                result=data if args.details else data['summary']
+            else:
+                import report
+                result=report.run(ready,args.destination,figures=args.figure,
+                                  verify=args.action=='verify',previews=getattr(args,'previews',False))
+        result['elapsed_ms']=round(1000*(time.perf_counter()-start),3)
+        payload=encode(result)
+        require(len(payload)<=8*MIB,'OUTPUT_TOO_LARGE')
+        sys.stdout.buffer.write(payload+b'\n')
+        return 0
+    except Exception as exc:
+        code='CHECK_WORKBOOK' if isinstance(exc,read_cached.ReadError) else safe_error(exc)
+        sys.stderr.buffer.write(encode({'error':code})+b'\n')
+        return 1
+
+
+if __name__=='__main__':sys.exit(main())

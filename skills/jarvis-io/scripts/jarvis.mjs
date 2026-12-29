@@ -7,12 +7,13 @@ import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
   word:'word.py',cached:'read_cached.py',pdf:'pdf_reader.py',office:'office_read.py',edit:'office_edit.py',
-  picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py'
+  picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py',tables:'tables.py'
 };
 const commands={
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
   evidence:'PLAN.json [--details]  여러 자료를 항목별로 대조',
+  tables:'read|compare|report|verify ...  지정한 문서의 표를 직접 대조',
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',
   picture:'IMAGE PLAN.json [--out-dir FOLDER]  사진과 표 읽기',
   grid:'IMAGE BOOK.xlsx SHEET RANGE PLAN.json [--details]  표와 엑셀 셀 대조',

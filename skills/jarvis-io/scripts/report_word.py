@@ -132,7 +132,8 @@ def build_word(model):
         p=doc.add_paragraph()
         p.paragraph_format.space_after=Pt(3)
         p.add_run(f'자료 {src["number"]}  ').bold=True
-        _link(p,src['title'],src['url'])
+        if src['url']:_link(p,src['title'],src['url'])
+        else:p.add_run(src['title']).bold=True
         suffix=', '.join(v for v in (src['locator'],src['period'],src['unit'],
                           src.get('conversion'),src['accessed']+' 확인') if v)
         p.add_run('  '+suffix).font.size=Pt(10)

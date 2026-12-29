@@ -173,13 +173,25 @@ def _key(row,indices,indexed,merged):
 
 
 def _source(source,plan):
-    schema(source,('id','origin','title','url','accessed','period','unit','keys','value','table'),
-           ('missing','power','conversion','locator'))
+    schema(source,('id','origin','title','accessed','period','unit','keys','value','table'),
+           ('missing','power','conversion','locator','url','local'))
     for k in ('id','origin'):
         require(type(source[k]) is str and ID.fullmatch(source[k]),'BAD_SOURCE_ID')
     meta={k:label(source[k],160) for k in ('id','origin','title','period','unit','accessed')}
-    meta['url']=link(source['url'])
+    require('url' in source or 'local' in source,'CITATION_REQUIRED')
+    meta['url']=link(source['url']) if 'url' in source else None
     meta['locator']=label(source.get('locator',''),120,True)
+    offset=0
+    if 'local' in source:
+        selected=source['local']
+        schema(selected,('sha256','first_row','format','formula_count'))
+        require(type(selected['sha256']) is str and re.fullmatch('[a-f0-9]{64}',selected['sha256']) and
+                type(selected['first_row']) is int and 1<=selected['first_row']<=1048576 and
+                type(selected['formula_count']) is int and 0<=selected['formula_count']<=20000 and
+                selected['format'] in ('xlsx','docx','pptx','hwpx','csv','tsv','pdf') and
+                meta['locator'],'BAD_LOCAL_EVIDENCE')
+        meta['local']=dict(selected)
+        offset=selected['first_row']-1
     try:valid=date.fromisoformat(meta['accessed']).isoformat()==meta['accessed']
     except ValueError:valid=False
     require(valid,'BAD_ACCESS_DATE')
@@ -212,7 +224,7 @@ def _source(source,plan):
             continue
         key=_key(row,ids,indexed,merged)
         raw=row['values'][selected]
-        cell={'row':n+1,'raw':raw}
+        cell={'row':n+1+offset,'raw':raw}
         if (n,selected) in merged:
             cell['state']='merged'
         elif not raw.strip() or label(raw,512) in missing:
@@ -235,7 +247,9 @@ def _groups(sources):
         label_id=src['origin']
         candidates={label_id}
         for old in sources[:i]:
-            if old['origin']==src['origin'] or old['url'].split('#')[0]==src['url'].split('#')[0]:
+            same_link=(old['url'] and src['url'] and old['url'].split('#')[0]==src['url'].split('#')[0])
+            same_file=('local' in old and 'local' in src and old['local']['sha256']==src['local']['sha256'])
+            if old['origin']==src['origin'] or same_link or same_file:
                 candidates.add(ids[old['id']])
         common=min(candidates)
         ids={k:(common if v in candidates else v) for k,v in ids.items()}

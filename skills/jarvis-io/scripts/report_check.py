@@ -19,7 +19,7 @@ X=book.X
 
 def _parts(archive,model,word):
     images=[]
-    allowed={i['url'] for i in model['sources']} if word else set()
+    allowed={i['url'] for i in model['sources'] if i['url']} if word else set()
     for name in sorted(archive.paths):
         low=name.lower()
         require(not low.endswith(('.bin','.ole','.vml')) and
@@ -54,7 +54,11 @@ def verify_word(data,model):
         rels={r.get('Id'):r.get('Target') for r in package.xml('word/_rels/document.xml.rels')
               if r.get('TargetMode')=='External'}
         links=[(_text(h),rels.get(h.get(R+'id'))) for h in body.iter(W+'hyperlink')]
-        require(links==[(src['title'],src['url']) for src in model['sources']],'BRIEF_LINK_MISMATCH')
+        require(links==[(src['title'],src['url']) for src in model['sources'] if src['url']],
+                'BRIEF_LINK_MISMATCH')
+        for i,src in enumerate(model['sources'],2):
+            require(i<len(paragraphs) and paragraphs[i].startswith(f'자료 {i-1}  '+src['title']+'  ')
+                    and src['locator'] in paragraphs[i],'BRIEF_SOURCE_MISMATCH')
         tables=body.findall(W+'tbl')
         require(len(tables)==1,'BRIEF_TABLE_COUNT')
         rows=[[_text(cell) for cell in row.findall(W+'tc')] for row in tables[0].findall(W+'tr')]
@@ -62,7 +66,7 @@ def verify_word(data,model):
         require(len(list(body.iter(W+'drawing')))==len(model['figures']),'BRIEF_FIGURE_COUNT')
         for img in model['figures']:
             require(f'{img["caption"]} (자료 {img["index"]+1})' in paragraphs,'BRIEF_CAPTION_MISMATCH')
-        return {'rows':len(rows)-1,'citations':len(links),'figures':len(model['figures'])}
+        return {'rows':len(rows)-1,'citations':len(model['sources']),'figures':len(model['figures'])}
 
 
 def _read_cells(package,path,shared):
@@ -149,7 +153,7 @@ def verify_book(data,model):
         for i,src in enumerate(model['sources'],7):
             title=f'자료 {src["number"]}   {src["title"]}'
             safe=title.replace('"','""')
-            expected[f'B{i}']=f'HYPERLINK("{src["url"]}","{safe}")'
+            if src['url']:expected[f'B{i}']=f'HYPERLINK("{src["url"]}","{safe}")'
             _row([title,src['accessed']+'T00:00:00.000Z',src['period'],src['unit'],
                   f'계통 {src["originGroup"]}',' / '.join(src['valueColumn']['path']),
                   src['locator'],src.get('conversion')],i,raw)
@@ -162,7 +166,7 @@ def verify_book(data,model):
             require(not f,'WORKBOOK_FORMULA_MISMATCH')
             for img in model['figures']:
                 require(f'{img["caption"]} (자료 {img["index"]+1})' in captions.values(),'CAPTION_MISMATCH')
-        return dict(rows=len(model['items']),originals=len(model['raw']),formulas=len(formulas),citations=len(links),
+        return dict(rows=len(model['items']),originals=len(model['raw']),formulas=len(formulas),citations=n,
                     figures=len(model['figures']),sheets=len(names))
 
 

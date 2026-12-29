@@ -1,0 +1,33 @@
+{
+  "title": "봄 학기 등록 현황 대조",
+  "measure": "등록 인원",
+  "dimensions": ["과정"],
+  "period": "2026년 봄 학기",
+  "unit": "명",
+  "expected": [["그림"], ["공예"], ["연극"], ["합창"], ["영상"]],
+  "sources": [
+    {
+      "id": "desk",
+      "origin": "registration",
+      "title": "접수처 집계 예시",
+      "period": "2026년 봄 학기",
+      "unit": "명",
+      "accessed": "2026-04-10",
+      "keys": [{"index": 0, "path": ["과정"]}],
+      "value": {"index": 1, "path": ["자료 1"]},
+      "select": {"sheet": "대조", "range": "B8:C13"}
+    },
+    {
+      "id": "teams",
+      "origin": "coordinator",
+      "title": "반별 보고 예시",
+      "period": "2026년 봄 학기",
+      "unit": "명",
+      "accessed": "2026-04-10",
+      "keys": [{"index": 0, "path": ["과정"]}],
+      "value": {"index": 2, "path": ["자료 2"]},
+      "missing": ["미집계"],
+      "select": {"table": 1, "rows": [1,6], "columns": [1,3]}
+    }
+  ]
+}
