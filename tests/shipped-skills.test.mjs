@@ -20,6 +20,7 @@ const skills = {
      'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
      'scripts/jarvis_mcp.py','scripts/interaction.py','scripts/effects.py','scripts/visual.py','references/mcp.md']
       .map(name=>'windows/'+name),
+    'windows/scripts/table_vision.py','windows/scripts/grid_digits.py',
     'scripts/evidence.py','scripts/report.py','scripts/report_check.py','scripts/report_model.py',
     'scripts/report_book.mjs','scripts/report_word.py','references/reports.md',
     ...['scripts/public-table.mjs','references/tables.md','references/guard.md','references/vision.md','references/research.md',

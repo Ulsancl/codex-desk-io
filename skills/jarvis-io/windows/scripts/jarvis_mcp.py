@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='9.2.0'
+VERSION='9.3.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -36,7 +36,15 @@ STR={'type':'string'}
 BOOL={'type':'boolean'}
 REVIEW={'ocr':BOOL,'lang':STR,'crop':vec(4),'preview':BOOL,'scale':{'type':'integer','minimum':1,'maximum':3},
         'expect':STR,'expect_digit':{'type':'string','pattern':'^[0-9]$'}}
-REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
+GRID=obj({'shape':vec(2),'x':{'type':'array','items':{'type':'integer','minimum':0},'maxItems':25},
+          'guide':{'type':'string','enum':['auto','none']},
+          'integer_columns':{'type':'array','items':{'type':'integer','minimum':0,'maximum':23},
+                             'minItems':1,'maxItems':24,'uniqueItems':True},
+          'header_rows':{'type':'integer','minimum':0,'maximum':47},
+          'y':{'type':'array','items':{'type':'integer','minimum':0},'maxItems':49},
+          'lang':STR,'padding':{'type':'integer','minimum':1,'maximum':20},
+          'method':{'type':'string','enum':['auto','batch','cells']}},['shape'])
+REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'grid':GRID,
             'crop':vec(4),'preview':BOOL,'max_edge':{'type':'integer','minimum':96,'maximum':2048},
             'palette':BOOL,'points':{'type':'array','items':vec(2),'minItems':1,'maxItems':16},
             'radius':{'type':'integer','minimum':1,'maximum':16},

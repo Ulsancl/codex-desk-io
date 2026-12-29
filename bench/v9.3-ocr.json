@@ -1,0 +1,855 @@
+{
+  "validation": {
+    "independent": true,
+    "totals": {
+      "individual": {
+        "texts": 210,
+        "correct": 203,
+        "integers": 138,
+        "exactIntegers": 136,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 138,
+        "review": 2,
+        "calls": 210,
+        "uniform": 6,
+        "medianMs": 140.655
+      },
+      "packed": {
+        "texts": 210,
+        "correct": 200,
+        "integers": 138,
+        "exactIntegers": 138,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 138,
+        "review": 0,
+        "calls": 18,
+        "uniform": 6,
+        "medianMs": 106.418
+      },
+      "plain": {
+        "texts": 210,
+        "correct": 164,
+        "integers": 138,
+        "exactIntegers": 114,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 138,
+        "review": 24,
+        "calls": 6,
+        "uniform": 6,
+        "medianMs": 39.248
+      },
+      "mixed": {
+        "texts": 210,
+        "correct": 205,
+        "integers": 138,
+        "exactIntegers": 138,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 138,
+        "review": 0,
+        "calls": 84,
+        "uniform": 6,
+        "medianMs": 126.904
+      }
+    },
+    "samples": [
+      {
+        "fontPx": 15,
+        "bold": true,
+        "dark": false,
+        "individual": {
+          "ms": 147.846,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 98.965,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 38.672,
+          "texts": 35,
+          "correct": 27,
+          "integers": 23,
+          "exactIntegers": 18,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 5,
+          "calls": 1,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 121.762,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 19,
+        "bold": false,
+        "dark": false,
+        "packed": {
+          "ms": 112.616,
+          "texts": 35,
+          "correct": 32,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 117.948,
+          "texts": 35,
+          "correct": 33,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 135.158,
+          "texts": 35,
+          "correct": 32,
+          "integers": 23,
+          "exactIntegers": 22,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 1,
+          "calls": 35,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 39.575,
+          "texts": 35,
+          "correct": 28,
+          "integers": 23,
+          "exactIntegers": 20,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 3,
+          "calls": 1,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 22,
+        "bold": true,
+        "dark": true,
+        "mixed": {
+          "ms": 122.627,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 38.921,
+          "texts": 35,
+          "correct": 22,
+          "integers": 23,
+          "exactIntegers": 14,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 9,
+          "calls": 1,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 105.157,
+          "texts": 35,
+          "correct": 33,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 141.349,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 26,
+        "bold": false,
+        "dark": true,
+        "plain": {
+          "ms": 44.529,
+          "texts": 35,
+          "correct": 32,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 1,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 134.601,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 143.468,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 107.679,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 29,
+        "bold": true,
+        "dark": false,
+        "individual": {
+          "ms": 236.363,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 22,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 1,
+          "calls": 35,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 104.978,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 36.983,
+          "texts": 35,
+          "correct": 24,
+          "integers": 23,
+          "exactIntegers": 16,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 7,
+          "calls": 1,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 135.737,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 33,
+        "bold": false,
+        "dark": false,
+        "packed": {
+          "ms": 109.902,
+          "texts": 35,
+          "correct": 33,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 131.18,
+          "texts": 35,
+          "correct": 33,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 139.962,
+          "texts": 35,
+          "correct": 33,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 59.299,
+          "texts": 35,
+          "correct": 31,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 1,
+          "uniform": 1
+        }
+      }
+    ]
+  },
+  "evaluation": {
+    "independent": true,
+    "final": true,
+    "totals": {
+      "individual": {
+        "texts": 280,
+        "correct": 278,
+        "integers": 184,
+        "exactIntegers": 183,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 184,
+        "review": 1,
+        "calls": 280,
+        "uniform": 8,
+        "medianMs": 152.911
+      },
+      "packed": {
+        "texts": 280,
+        "correct": 280,
+        "integers": 184,
+        "exactIntegers": 184,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 184,
+        "review": 0,
+        "calls": 24,
+        "uniform": 8,
+        "medianMs": 104.28
+      },
+      "plain": {
+        "texts": 280,
+        "correct": 191,
+        "integers": 184,
+        "exactIntegers": 140,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 184,
+        "review": 44,
+        "calls": 8,
+        "uniform": 8,
+        "medianMs": 40.046
+      },
+      "mixed": {
+        "texts": 280,
+        "correct": 279,
+        "integers": 184,
+        "exactIntegers": 184,
+        "wrongIntegersReturned": 0,
+        "integersInTextOrCandidate": 184,
+        "review": 0,
+        "calls": 112,
+        "uniform": 8,
+        "medianMs": 131.02
+      }
+    },
+    "samples": [
+      {
+        "fontPx": 14,
+        "bold": false,
+        "dark": false,
+        "individual": {
+          "ms": 132.49,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 125.223,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 37.395,
+          "texts": 35,
+          "correct": 24,
+          "integers": 23,
+          "exactIntegers": 18,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 5,
+          "calls": 1,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 128.803,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 17,
+        "bold": true,
+        "dark": true,
+        "packed": {
+          "ms": 98.745,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 128.813,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 200.561,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 41.15,
+          "texts": 35,
+          "correct": 25,
+          "integers": 23,
+          "exactIntegers": 18,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 5,
+          "calls": 1,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 19,
+        "bold": false,
+        "dark": true,
+        "mixed": {
+          "ms": 159.439,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 42.537,
+          "texts": 35,
+          "correct": 27,
+          "integers": 23,
+          "exactIntegers": 19,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 4,
+          "calls": 1,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 119.366,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 161.43,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 21,
+        "bold": true,
+        "dark": false,
+        "plain": {
+          "ms": 38.132,
+          "texts": 35,
+          "correct": 23,
+          "integers": 23,
+          "exactIntegers": 16,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 7,
+          "calls": 1,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 144.699,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 139.957,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 102.187,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 24,
+        "bold": false,
+        "dark": false,
+        "individual": {
+          "ms": 136.871,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 96.424,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 38.557,
+          "texts": 35,
+          "correct": 22,
+          "integers": 23,
+          "exactIntegers": 17,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 6,
+          "calls": 1,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 116.452,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 27,
+        "bold": true,
+        "dark": true,
+        "packed": {
+          "ms": 106.373,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 133.228,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 184.486,
+          "texts": 35,
+          "correct": 34,
+          "integers": 23,
+          "exactIntegers": 22,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 1,
+          "calls": 35,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 41.81,
+          "texts": 35,
+          "correct": 23,
+          "integers": 23,
+          "exactIntegers": 17,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 6,
+          "calls": 1,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 30,
+        "bold": true,
+        "dark": false,
+        "mixed": {
+          "ms": 119.186,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "plain": {
+          "ms": 38.941,
+          "texts": 35,
+          "correct": 22,
+          "integers": 23,
+          "exactIntegers": 16,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 7,
+          "calls": 1,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 111.352,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 161.041,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        }
+      },
+      {
+        "fontPx": 32,
+        "bold": false,
+        "dark": true,
+        "plain": {
+          "ms": 44.273,
+          "texts": 35,
+          "correct": 25,
+          "integers": 23,
+          "exactIntegers": 19,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 4,
+          "calls": 1,
+          "uniform": 1
+        },
+        "individual": {
+          "ms": 144.78,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 35,
+          "uniform": 1
+        },
+        "mixed": {
+          "ms": 136.62,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 14,
+          "uniform": 1
+        },
+        "packed": {
+          "ms": 97.179,
+          "texts": 35,
+          "correct": 35,
+          "integers": 23,
+          "exactIntegers": 23,
+          "wrongIntegersReturned": 0,
+          "integersInTextOrCandidate": 23,
+          "review": 0,
+          "calls": 3,
+          "uniform": 1
+        }
+      }
+    ]
+  }
+}

@@ -74,7 +74,7 @@ class Comparison:
                 and (plan['app']=='calculator' or 'document' in plan),'COMPARE_NAMED_REGIONS')
         # A question about a single pixel or predicate must not create a change
         # detector for the rest of a potentially sensitive field.
-        require(all(a.get('preview') or a.get('ocr') and 'find' not in a for a in plan['regions']),
+        require(all(a.get('preview') or 'grid' in a or a.get('ocr') and 'find' not in a for a in plan['regions']),
                 'COMPARE_VISIBLE_REGIONS')
         self.key=_request_key(plan)
         self.previous=None
@@ -105,9 +105,11 @@ class Comparison:
         else:out.update(comparison='initial')
         # Missing OCR is not a reusable observation even for unchanged pixels.
         if all(row.get('ocr',{}).get('status','ok')=='ok' and
+               row.get('grid',{}).get('status','ok')=='ok' and
                row.get('review',{}).get('status')!='unavailable' for row in out['regions']):
             self.new=Baseline('frame_'+secrets.token_hex(16),tick,self.key,identity,hashes)
-        else:out['comparison_stopped']='OCR_UNAVAILABLE'
+        else:out['comparison_stopped']=('GRID_UNAVAILABLE' if any(
+            row.get('grid',{}).get('status','ok')!='ok' for row in out['regions']) else 'OCR_UNAVAILABLE')
         check()
         return out
 

@@ -32,7 +32,7 @@ def normal(text):
     return ' '.join(unicodedata.normalize('NFC',text).split())
 
 
-async def _recognize(ocr,img,x0,y0,scale):
+async def _recognize(ocr,img,x0,y0,scale,*,words_only=False):
     from winrt.windows.graphics.imaging import SoftwareBitmap,BitmapPixelFormat,BitmapAlphaMode
     from winrt.windows.storage.streams import DataWriter
     writer=DataWriter()
@@ -46,6 +46,14 @@ async def _recognize(ocr,img,x0,y0,scale):
         data=await ocr.recognize_async(bmp)
         result=[]
         for line in data.lines:
+            if words_only:
+                words=[]
+                for word in line.words:
+                    box=word.bounding_rect
+                    words.append({'text':word.text,'box':[round(box.x),round(box.y),
+                                                          round(box.width),round(box.height)]})
+                if words:result.append({'words':words})
+                continue
             words=[word.bounding_rect for word in line.words]
             if not words:
                 continue
@@ -58,6 +66,14 @@ async def _recognize(ocr,img,x0,y0,scale):
         return result
     finally:
         bmp.close()
+
+
+def word_boxes(image,lang):
+    """Unscaled word boundaries for assigning OCR output to isolated table cells."""
+    import asyncio
+    if image.width*image.height>16777216 or max(image.size)>10000:
+        raise ValueError('REGION_TOO_LARGE')
+    return asyncio.run(_recognize(engine(lang),image,0,0,1,words_only=True))
 
 
 def read(image,crop=None,lang=None,scale=1):
