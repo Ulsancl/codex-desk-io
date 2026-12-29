@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {snippet} from '../bench/browser_snippet.mjs';
 import { runInNewContext } from 'node:vm';
 
 // Execute the two published snippets, including the page callback. No browser.
-const snippet=name=>readFileSync(new URL('../skills/jarvis-io/web/references/'+name+'.md',import.meta.url),'utf8')
-  .split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const {readSources,bindWebIO}=runInNewContext(
   snippet('guard')+'\n'+snippet('research')+'\n;({readSources,bindWebIO})',{}, {timeout:500});
 const json=value=>JSON.parse(JSON.stringify(value));

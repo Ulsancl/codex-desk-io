@@ -27,7 +27,8 @@ const commands={
   word:'create|read|patch ...  워드 문서 만들기, 읽기, 사본 수정',
   text:'create|read|patch ...  UTF-8 파일 만들기, 줄 읽기, 사본 수정',
   draw:'create PLAN.json OUTPUT.svg  도형과 글자 배치',
-  scan:'FILE  로컬 파일의 바이트와 줄 수'
+  scan:'FILE  로컬 파일의 바이트와 줄 수',
+  lines:'FILE FIRST:LAST [LINE ...]  여러 줄 범위를 원래 순서대로 읽기'
 };
 
 function argument(ok){
@@ -90,6 +91,10 @@ export async function main(argv){
     print(health(resolvePython().vision));
   }else if(Object.hasOwn(python,name)){
     return runPython(name,args,ocr||name==='picture'||name==='grid');
+  }else if(name==='lines'){
+    argument(args.length>=2);
+    const {readLineRanges}=await import('./scan.mjs');
+    print(readLineRanges(args[0],args.slice(1)));
   }else if(name==='scan'){
     argument(args.length===1);
     const {scanFile}=await import('./scan.mjs');
