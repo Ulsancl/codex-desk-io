@@ -52,6 +52,8 @@ node jarvis.mjs selftest
 
 ## 독립 Windows 모드
 
+창 처리가 느리면 `locate`, `observe`, `act` 요청에 `"timing":true`를 붙여 [화면 판독, 입력 전 대기와 전달 상태](skills/jarvis-io/windows/references/mcp.md)를 확인하세요. 호출 사이의 시간에는 모델 판단과 사용자 검토가 포함됩니다.
+
 한글·한셀·한쇼·한워드·한PDF는 창 제목에 포함되는 파일명과 상위 폴더를 함께 확인합니다. 한국어 한컴오피스 2024에서 시험했습니다. [한컴 문서 선택 예시](skills/jarvis-io/windows/references/targets.md)에서 앱별 차이를 확인하세요. `.hwp`는 열린 창에서, `.hwpx`는 열린 창과 로컬 파일에서 판독할 수 있습니다.
 
 한글·한셀·한워드는 편집 영역만 골라 읽을 수 있습니다. 한글에서 이미 열린 HWPX 사본은 커서와 앞뒤 문구를 확인한 뒤 한 줄을 입력하고 저장할 수 있습니다. 저장 결과는 파일을 다시 읽어 확인합니다.
