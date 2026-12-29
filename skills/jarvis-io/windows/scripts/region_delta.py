@@ -10,6 +10,7 @@ from typing import NamedTuple
 from local_ocr import region
 from window_frame import require
 import visual
+import field_review
 
 
 TTL=45_000
@@ -45,6 +46,7 @@ def _fingerprints(image,options,check):
         if area.get('ocr'):
             scale=area.get('scale','auto')
             worst_ocr+=pixels*(9 if scale=='auto' else scale*scale)
+            if area.get('review'):worst_ocr+=field_review.reserve(r-l,b-t)
         if rect not in seen:
             remaining-=pixels
             require(remaining>=0,'COMPARE_BUDGET_EXCEEDED')
@@ -102,7 +104,8 @@ class Comparison:
             if len(selected)!=len(changed):out['full_analysis']=True
         else:out.update(comparison='initial')
         # Missing OCR is not a reusable observation even for unchanged pixels.
-        if all(row.get('ocr',{}).get('status','ok')=='ok' for row in out['regions']):
+        if all(row.get('ocr',{}).get('status','ok')=='ok' and
+               row.get('review',{}).get('status')!='unavailable' for row in out['regions']):
             self.new=Baseline('frame_'+secrets.token_hex(16),tick,self.key,identity,hashes)
         else:out['comparison_stopped']='OCR_UNAVAILABLE'
         check()

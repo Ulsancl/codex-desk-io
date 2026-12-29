@@ -1,0 +1,20 @@
+{
+  "label": "ko",
+  "cases": {
+    "additionalCandidatesExact": 17,
+    "conflict": 70,
+    "consistent": 169,
+    "consistentCorrect": 145,
+    "consistentWrong": 24,
+    "inconclusive": 1,
+    "missFlaggedByReview": 50,
+    "missFlaggedWithSource": 74,
+    "primaryExact": 166,
+    "representedInCandidates": 183,
+    "total": 240
+  },
+  "medianMs": [
+    4.052,
+    13.854
+  ]
+}
