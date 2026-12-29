@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='8.7.0'
+VERSION='8.8.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -45,6 +45,8 @@ REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
             'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
 VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
           'folder':STR,
+          'compare':{'type':'string','pattern':'^(start|frame_[0-9a-f]{32})$',
+                     'description':'Read-only regions only. Supply hwnd and exact document. Use start once, then the last frame_id with identical options to receive changed regions. Never use frame_id as a ticket.'},
           'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
@@ -83,16 +85,19 @@ class Session:
     def __init__(self,desktop=None):
         self.win=desktop
         self.pending=None
+        self.baseline=None
         self.state='new'
         self.cancelled=None
 
     def discard(self):
         self.pending=None
+        self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.discard()
 
     def close(self):
         self.pending=None
+        self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.close()
 
@@ -112,13 +117,20 @@ class Session:
         execute=name=='act'
         pending=self.pending
         self.pending=None
+        previous,self.baseline=self.baseline,None
         plan={'op':'view' if name=='observe' else name,**args}
+        compare=name=='observe' and 'compare' in plan
+        mode=plan.pop('compare') if compare else None
         resume=plan.pop('resume_after_escape',False) if name=='observe' else False
         require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
         require(isinstance(prepare_next,bool) and (not prepare_next or (
             plan.get('preview') is True and not plan.get('crop'))),'FULL_TARGET_REVIEW_REQUIRED')
         native.parse(plan,execute)
+        comparison=None
+        if compare:
+            from region_delta import Comparison
+            comparison=Comparison(mode,plan,previous,resume)
         require(not prepare_next or plan['action']['op']!='save','CHECK_SAVED_FILE_FIRST')
         start=time.perf_counter()
         fresh=[]
@@ -145,7 +157,7 @@ class Session:
             if execute:
                 result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
             else:
-                proof,result=native.view_plan(win,plan)
+                proof,result=native.view_plan(win,plan,comparison=comparison)
             require(len(result.get('png',''))+sum(len(item['png']) for item in result.get('previews',[]))
                     <=MAX_PNG,'IMAGE_TOO_LARGE')
             native.check(win)
@@ -162,6 +174,8 @@ class Session:
             if control:
                 control.finish(left)
                 result.update(rechecks=control.rechecks,effects=bool(control.effects and control.effects.available))
+            if comparison:
+                self.baseline=comparison.finish(win.tick64(),result)
         result['ms']=round((time.perf_counter()-start)*1000,3)
         return result
 

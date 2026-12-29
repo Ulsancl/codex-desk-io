@@ -307,7 +307,8 @@ def selected_box(binding,scope,plan):
     return None if box==(0,0,w,h) else box
 
 
-def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None):
+def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None,compare=False):
+    require(not compare or not prepare,'REGIONS_READ_ONLY')
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
     control=getattr(win,'control',None)
@@ -332,7 +333,10 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
     if not prepare:
         if editor:
             require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
-        return {'editor':scope} if editor else {},image
+        proof={'editor':scope} if editor else {}
+        if compare:
+            proof.update(identity=digest((b,scope[0] if scope else None)),tick=win.tick64())
+        return proof,image
     proof=ticket(win,b,image,activity,scope)
     if editor:
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
@@ -707,7 +711,7 @@ def await_target(win,hwnd,timeout_ms):
         time.sleep(min(.025,deadline-now))
 
 
-def view_plan(win,plan):
+def view_plan(win,plan,*,comparison=None):
     if 'expect_digit' in plan:
         require(plan['app']=='calculator','DIGITS_REQUIRE_CALCULATOR')
     hwnd,title=plan.get('hwnd'),plan.get('title_sha256')
@@ -716,7 +720,7 @@ def view_plan(win,plan):
         hwnd,title=named_target(win,plan['app'],plan['document'],hwnd,plan.get('folder'))
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
-                        editor=editor,read_plan=plan)
+                        editor=editor,read_plan=plan,compare=comparison is not None)
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
             anchored_hwpx(proof['editor'])
@@ -725,7 +729,11 @@ def view_plan(win,plan):
         image=image.viewport(box) if isinstance(image,WindowSlice) else image.crop(box)
     if 'regions' in plan:
         from visual import analyze
-        result=analyze(image,{k:plan[k] for k in ('regions','masks') if k in plan},check=lambda:check(win))
+        options={k:plan[k] for k in ('regions','masks') if k in plan}
+        if comparison is None:
+            result=analyze(image,options,check=lambda:check(win))
+        else:
+            result=comparison.analyze(image,options,proof['identity'],proof['tick'],lambda:check(win))
     else:
         result=details(image,plan)
     if waited is not None:
