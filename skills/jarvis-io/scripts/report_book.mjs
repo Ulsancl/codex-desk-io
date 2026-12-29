@@ -1,5 +1,6 @@
 // Internal worker. Receives the reconciled model on stdin, never opens a URL.
-import { readdir,writeFile } from 'node:fs/promises';
+import { mkdir,readdir,writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadSheets } from './sheet.mjs';
 
@@ -241,8 +242,19 @@ async function run(){
     count+=chunk.byteLength;
     check(count<24*1024*1024,'MODEL_TOO_LARGE');chunks.push(chunk);
   }
-  const {model:m,render}=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  const {Workbook,SpreadsheetFile,FileBlob}=await loadSheets();
+  const {models,render}=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  check(Array.isArray(models)&&models.length>0&&models.length<=12,'BAD_REPORT_COUNT');
+  const tools=await loadSheets();
+  const results=[];
+  for(const [i,m] of models.entries()){
+    const folder='report-'+String(i+1).padStart(2,'0');
+    await mkdir(folder,{mode:0o700});
+    results.push(await produce(tools,folder,m,render));
+  }
+  return results;
+}
+
+async function produce({Workbook,SpreadsheetFile,FileBlob},folder,m,render){
   const book=Workbook.create({defaultFont:font.name});
   const main=book.worksheets.add('대조'),src=book.worksheets.add('원문');
   const sheets=[main,src];
@@ -255,13 +267,14 @@ async function run(){
   await book.inspect({kind:'match',searchTerm:'#REF!|#DIV/0!|#VALUE!|#NAME\\?|#NUM!|#N/A|#NULL!|#SPILL!|#CALC!',
                       options:{useRegex:true,maxResults:60},summary:'Check calculated values'});
   const output=await SpreadsheetFile.exportXlsx(book);
-  await output.save('comparison.xlsx');
-  const copy=await SpreadsheetFile.importXlsx(await FileBlob.load('comparison.xlsx'));
+  const target=join(folder,'comparison.xlsx');
+  await output.save(target);
+  const copy=await SpreadsheetFile.importXlsx(await FileBlob.load(target));
   verify(copy,m,views[0]);
   if(render){
     for(const [i,sheet] of sheets.entries()){
       const preview=await book.render({sheetName:sheet.name,range:views[i].view,format:'png',scale:1});
-      await writeFile('sheet-'+(i+1)+'.png',new Uint8Array(await preview.arrayBuffer()),{flag:'wx'});
+      await writeFile(join(folder,'sheet-'+(i+1)+'.png'),new Uint8Array(await preview.arrayBuffer()),{flag:'wx'});
     }
   }
   // Probe the reopened file in memory only. The delivered values stay intact.
