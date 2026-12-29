@@ -8,6 +8,7 @@ node $jarvis --version
 node $jarvis doctor --quick
 node $jarvis doctor
 node $jarvis health
+node $jarvis selftest
 ```
 
 `CODEX_HOME`을 따로 설정한 경우 해당 폴더 아래 `skills/jarvis-io/scripts/jarvis.mjs`를 지정한다. 파일 경로는 호출한 작업 폴더를 기준으로 해석한다. 별도 설치 프로그램·관리자 실행·플러그인 재시작을 요구하지 않는다.
@@ -17,6 +18,20 @@ node $jarvis health
 1. `doctor --quick`은 필수 파일과 알려진 런타임 경로, 메모리 내 바이트 검사 방식을 확인한다. `runtimeFound`는 경로 존재 여부다.
 2. `doctor`는 현재 환경에서 워드, 엑셀, PDF 모듈 및 OCR 언어를 실제로 불러본다. `xlsx`, `docx`, `reports`, `grid` 등 필요한 기능의 결과를 확인한다. 이미지 첨부에는 `imagesInWord`도 필요하다. 검사만으로 설치나 접근 권한을 변경하지 않는다.
 3. `health`는 설치된 코드에서 `jarvis_io`를 잠시 시작해 실제 표준 입출력으로 초기화, 도구 목록, 상태 요청만 보낸다. `communicated:true`는 이 검사가 성공했다는 뜻이다. `windowAccess:false`와 `inputTested:false`가 정상이다. 현재 Codex 프로필의 등록·승인 여부나 브라우저 연결은 판정하지 않는다. [CLI 등록 및 실제 시험](../windows/references/mcp.md)을 별도로 구분한다.
+
+## 새 컴퓨터에서 실제로 되는 기능 확인
+
+`selftest --quick`은 메모리 안에서 줄바꿈, 한글 문구 위치, 합성 이미지의 끝 픽셀 변화와 시계열 누락 검출 네 가지를 시험한다. 전체 `selftest`는 여기에 서버 응답, 십진수 비교, 임시 PDF 판독, 엑셀·워드 생성과 재검증, 가림을 포함한 이미지 측정, Windows 한국어 OCR을 더한다. 실행 자체는 응답 대기를 포함해 몇 초가 걸릴 수 있다.
+
+검사에 실제 사용자 파일을 제공할 필요가 없다. 새 임시 폴더의 가상 자료만 쓰고, 검사 후 해당 임시 폴더를 정리한다. 사이트·브라우저와 사용 중인 창에 접근하거나 마우스·키보드를 보내지 않는다. 이 점검의 통과는 CLI 프로필 등록이나 실제 앱의 접근 승인을 보장하지 않는다.
+
+| 상태 | 종료 코드 | 확인할 사항 |
+|---|---:|---|
+| `passed` | 0 | 선택한 범위의 검사 통과 |
+| `failed` | 1 | 해당 항목의 오류와 의존성 확인 |
+| `partial` | 2 | `skipped`인 미지원 기능이나 `review`인 한국어 판독 불일치 검토 |
+
+한국어 OCR은 설치된 Windows 언어와 맑은 고딕을 사용하며 다른 운영체제에서는 건너뛴다. PDF 검사는 합성 예제 생성에 ReportLab을 사용한다. 결과에는 실행 파일 경로나 화면 문구를 넣지 않는다. 도구가 없는 경우 종속성을 자동으로 설치하지 않는다.
 
 ## 문서와 자료
 

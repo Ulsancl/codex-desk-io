@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -47,6 +47,34 @@ test('direct health uses the real server transport, never an observation',()=>{
   assert.equal(h.version,releaseVersion());
   assert.ok(h.applications.hwp.editor_only);
   assert.equal(h.applications.hpdf.folder_required,true);
+});
+test('synthetic checks distinguish local work and missing dependencies from UI access',t=>{
+  const cwd=temp(t);
+  const env={...process.env,JARVIS_IO_NATIVE_PYTHON:'./missing',JARVIS_IO_PYTHON:'./missing'};
+  const quick=outcome(invoke(['selftest','--quick'],{cwd,env}));
+  assert.equal(quick.scope,'memory');assert.equal(quick.status,'passed');
+  assert.equal(quick.totals.passed,4);
+  const r=invoke(['selftest'],{cwd,env});
+  assert.equal(r.status,2);
+  const data=JSON.parse(r.stdout);
+  assert.equal(data.status,'partial');assert.equal(data.totals.skipped,6);
+  assert.equal(data.checks.server.status,'skipped');
+  assert.equal(data.checks.documents.status,'skipped');
+  assert.ok(!data.inputTested&&!data.browserTested&&!data.screenTested);
+  assert.ok(!r.stdout.includes(cwd));
+  assert.notEqual(invoke(['selftest','--execute'],{cwd,env}).status,0);
+});
+test('full local diagnostic checks a disposable pair without writing to the caller directory',t=>{
+  const cwd=temp(t);
+  const result=invoke(['selftest'],{cwd,timeout:60000});
+  assert.ok(result.status===0||result.status===2);
+  const data=JSON.parse(result.stdout);
+  assert.equal(data.totals.failed,0);
+  assert.equal(data.checks.documents.status,'passed');
+  assert.equal(data.checks.documents.cleaned,true);
+  assert.equal(data.checks.documents.overwrite_refused,true);
+  assert.equal(data.checks.server.communicated,true);
+  assert.deepEqual(readdirSync(cwd),[]);
 });
 test('only fixed operations, no executable or input forwarding',()=>{
   for(const command of ['act','__proto__','constructor','native','-e','../install.mjs','--execute']){
