@@ -34,7 +34,7 @@ class Package(unittest.TestCase):
                               input=b''.join((json.dumps(r)+'\n').encode() for r in requests))
         hello,tools,health=[json.loads(line)['result'] for line in result.stdout.splitlines()]
         self.assertEqual(hello['serverInfo']['name'],expected)
-        self.assertTrue({'health','observe','act'}.issubset({t['name'] for t in tools['tools']}))
+        self.assertTrue({'health','locate','observe','act'}.issubset({t['name'] for t in tools['tools']}))
         data=json.loads(health['content'][0]['text'])
         self.assertFalse(data['window_access'])
         self.assertEqual(data['server'],expected)

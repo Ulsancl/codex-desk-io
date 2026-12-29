@@ -18,7 +18,7 @@ import unicodedata
 
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from window_frame import APPS, require, no_duplicates
+from window_frame import APPS, PROFILES, require, no_duplicates, validate_owner
 from native_api import Desktop, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
@@ -27,14 +27,16 @@ TTL_MS=45000
 KEYS={'notepad':{'edit','richeditd2dpt','richedit50w','richedit20w'},
       'word':{'_wwg'},'excel':{'excel7'}}
 MOUSE={'click','move','scroll'}
-DOC_EXT={'word':'.docx','excel':'.xlsx','notepad':'.txt'}
+DOC_EXT={name:p.extensions for name,p in PROFILES.items() if p.extensions}
 
 
 def document_name(app,name):
     ext=DOC_EXT.get(app)
-    require(ext and isinstance(name,str) and name.casefold().endswith(ext) and
-            len(ext)<len(name)<=200 and name.strip()==name and
-            not re.search(r'[\x00-\x1f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]',name),
+    require(ext and isinstance(name,str) and 1<=len(name)<=200 and
+            any(name.casefold().endswith(e) and len(name)>len(e) for e in ext) and
+            name.strip()==name and not name.startswith(('●','•')) and
+            not re.search(r'[\x00-\x1f<>:"/\\|?*\ud800-\udfff]',name) and
+            not any(unicodedata.category(ch)=='Cf' for ch in name),
             'CHECK_DOCUMENT_NAME')
     return name
 
@@ -42,10 +44,9 @@ def document_name(app,name):
 def document_title(app,name,title):
     """Match the complete visible file name, including a possible dirty marker."""
     document_name(app,name)
-    suffixes={'word':('Word','Microsoft Word'),'excel':('Excel','Microsoft Excel'),
-              'notepad':('Notepad','메모장')}[app]
-    clean=title.strip().lstrip('\u200e\u200f*●• ').strip()
-    if not clean.casefold().startswith(name.casefold()):
+    suffixes=PROFILES[app].suffixes
+    clean=title.strip().lstrip('\u200e\u200f* ').strip()
+    if clean[:len(name)].casefold()!=name.casefold():
         return False
     suffix=' '.join(clean[len(name):].split()).replace('–','-').replace('—','-')
     if app=='word':
@@ -63,6 +64,53 @@ def named_target(win,app,name,hwnd=None):
     title=win.caption(h)
     require(document_title(app,name,title),'CHECK_DOCUMENT_TITLE')
     return h,hashlib.sha256(title.encode('utf-8')).hexdigest()
+
+
+def _captions(app,name):
+    """A finite set of exact document captions. Never scan titles by substring."""
+    if app=='calculator':
+        yield from ('Calculator','계산기')
+        return
+    document_name(app,name)
+    for suffix in PROFILES[app].suffixes:
+        for marker in ('','*'):
+            yield f'{marker}{name} - {suffix}'
+        if app=='word':
+            for mode in ('호환성 모드','Compatibility Mode'):
+                yield f'{name}  -  {mode} - {suffix}'
+                yield f'{name} - {mode} - {suffix}'
+                yield f'{name} [{mode}] - {suffix}'
+
+
+def locate(win,plan):
+    app=plan['app']
+    found=set()
+    for title in _captions(app,plan.get('document')):
+        check(win)
+        for cls in PROFILES[app].classes:
+            after=None
+            for _ in range(4):
+                handle=win.find_exact(None,after,cls,title)
+                if not handle:break
+                require(handle!=after,'WINDOW_LIST_CHANGED')
+                after=handle
+                if win.visible(handle):
+                    found.add(handle)
+                    require(len(found)==1,'AMBIGUOUS_TARGET')
+            else:raise ValueError('AMBIGUOUS_TARGET')
+    require(found,'TARGET_NOT_FOUND')
+    hwnd=next(iter(found))
+    win.visible_root(hwnd)
+    pid,process,kind=win.owner(hwnd)
+    validate_owner(app,process,kind)
+    actual=win.caption(hwnd)
+    require((actual in ('Calculator','계산기') if app=='calculator'
+             else document_title(app,plan['document'],actual)),'CHECK_DOCUMENT_TITLE')
+    require(win.enabled(hwnd) and win.root(hwnd,3)==hwnd,'MODAL_OR_OWNED_WINDOW')
+    require(win.owner(hwnd)==(pid,process,kind) and win.caption(hwnd)==actual,'TARGET_CHANGED')
+    check(win)
+    return {'app':app,'hwnd':hwnd,'foreground':win.active()==hwnd,
+            'read_only':True,'captured':False,'input_ready':False}
 
 
 def digest(obj):
@@ -118,6 +166,8 @@ def validate(action):
 def check_action(binding,action):
     validate(action)
     t=binding.target
+    if t.app in PROFILES and t.app not in ('word','excel','notepad','calculator'):
+        require(action['op'] in PROFILES[t.app].actions,'ACTION_UNAVAILABLE_FOR_APP')
     if action['op'] in MOUSE:
         x,y=action['point']
         l,top,r,b=binding.client
@@ -317,6 +367,11 @@ def _act(win,proof,action,timeout,verify,handoff):
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
     deadline=time.perf_counter()+timeout/1000
     t=b.target
+    navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat') and
+                action['op'] in ('click','scroll') and verify is None)
+    candidate=None
+    since=0.
+    transition_limit=None
     while True:
         try:
             check(win)
@@ -326,6 +381,9 @@ def _act(win,proof,action,timeout,verify,handoff):
             activity=win.activity() if handoff else None
             post_scope=win.editor(new) if scope else None
             after=stable_frame(win,new)
+            if action['op']=='move':
+                _,x,y=win.activity()
+                result['pointer_at_target']=(x-t.bounds[0],y-t.bounds[1])==tuple(action['point'])
             if scope and not same_editor(new,post_scope,win.editor(new)):
                 raise ValueError('FOCUS_CHANGED')
         except (ValueError,OSError) as err:
@@ -336,7 +394,26 @@ def _act(win,proof,action,timeout,verify,handoff):
             result['status']='CHECK_TARGET_AGAIN'
             result['reason']=str(err) if isinstance(err,ValueError) else 'WINDOW_UNAVAILABLE'
             return result,None
-        changed=False if scope else framehash(after)!=proof['image']
+        observed=None if scope else framehash(after)
+        changed=observed!=proof['image'] if not scope else False
+        if navigation:
+            # A thumbnail can update before the actual slide or page. Require
+            # a matching pair over an interval. Never synthesize another input.
+            now=time.perf_counter()
+            if not changed:
+                candidate=None
+            elif candidate!=(observed,new):
+                candidate=(observed,new)
+                since=now
+                if transition_limit is None:transition_limit=min(now+.45,deadline)
+            if transition_limit is not None:
+                result['settled']=bool(changed and now-since>=.075)
+                if not result['settled']:
+                    if now>=transition_limit:
+                        result.update(status='CHECK_TRANSITION',changed=changed)
+                        return result,after
+                    time.sleep(min(.035,transition_limit-now))
+                    continue
         if scope:
             changed=(not same_editor(new,scope,post_scope) or
                      editor_hash(after,scope,new.target.app)!=proof['content'])
@@ -440,6 +517,13 @@ def details(image,plan):
 
 def parse(plan,execute):
     require(type(plan) is dict,'INVALID_REQUEST')
+    if plan.get('op')=='locate':
+        app=plan.get('app')
+        require(not execute and type(app) is str and app in APPS,'SPECIFY_APP')
+        require(set(plan)==({'op','app'} if app=='calculator' else {'op','app','document'}),
+                'EXACT_LOOKUP_REQUIRED')
+        if app!='calculator':document_name(app,plan['document'])
+        return
     keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit'}
     for k in ('preview','ocr'):
         if k in plan:
@@ -471,6 +555,7 @@ def parse(plan,execute):
         require(type(editor) is bool and (not editor or ('document' in plan and
                  not plan.get('crop') and (batch or plan.get('preview') is True))),'EDITOR_REQUIRES_NAMED_DOCUMENT')
         require(not execute and type(plan.get('app')) is str and plan.get('app') in APPS,'SPECIFY_APP')
+        require(not editor or plan['app'] in KEYS,'EDITOR_UNAVAILABLE_FOR_APP')
         require(type(plan.get('prepare',False)) is bool,'BAD_PREPARE')
         require(type(plan.get('hwnd',1)) is int and plan.get('hwnd',1)>0,'BAD_HANDLE')
         if 'wait_for_target_ms' in plan:
@@ -485,6 +570,8 @@ def parse(plan,execute):
                     re.fullmatch('[a-f0-9]{64}',plan['title_sha256']),'TITLE_REQUIRED')
         require(batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
         if plan.get('prepare'):
+            require(plan['app'] in ('word','excel','notepad','calculator') or 'document' in plan,
+                    'NAMED_ACTION_REQUIRED')
             require(plan.get('preview') and not plan.get('crop'),'FULL_TARGET_REVIEW_REQUIRED')
     elif plan.get('op')=='act':
         keys.update({'ticket','action'})
@@ -594,6 +681,12 @@ def main():
 
 
 def run_cli(win,args,plan,out,start):
+    if plan['op']=='locate':
+        result=locate(win,plan)
+        result['ms']=round((time.perf_counter()-start)*1000,3)
+        if getattr(win,'control',None):win.control.finish()
+        print(json.dumps(result,ensure_ascii=True))
+        return
     if plan.get('ocr'):
         from local_ocr import engine
         engine(plan.get('lang'))

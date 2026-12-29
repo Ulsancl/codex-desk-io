@@ -33,7 +33,7 @@ def validate(plan,size=(65536,65536)):
     jobs=set()
     for area in areas:
         require(type(area) is dict and set(area)<={
-            'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette'
+            'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius'
         },'UNKNOWN_REGION_FIELD')
         key=area.get('id')
         require(isinstance(key,str) and re.fullmatch(IDENTIFIER,key) and key not in names,
@@ -55,6 +55,9 @@ def validate(plan,size=(65536,65536)):
             for p in points:
                 require(isinstance(p,list) and len(p)==2 and all(type(x) is int for x in p) and
                         0<=p[0]<r-l and 0<=p[1]<b-t,'POINT_OUTSIDE_REGION')
+        if 'radius' in area:
+            require('points' in area and type(area['radius']) is int and 1<=area['radius']<=16,
+                    'BAD_SAMPLE_RADIUS')
         if not area.get('ocr'):
             require(not set(area).intersection(('scale','lang','find','contrast')),'OCR_REQUIRED')
             continue
@@ -82,6 +85,22 @@ def validate(plan,size=(65536,65536)):
 
 def _color(rgb):
     return '#%02X%02X%02X'%rgb
+
+
+def _point(image,x,y,left,top,radius):
+    center=image.getpixel((x,y))
+    out={'xy':[x+left,y+top],'hex':_color(center)}
+    if radius:
+        square=image.crop((max(0,x-radius),max(0,y-radius),
+                           min(image.width,x+radius+1),min(image.height,y+radius+1)))
+        pixels=square.get_flattened_data() if hasattr(square,'get_flattened_data') else square.getdata()
+        count=Counter(pixels)
+        total=square.width*square.height
+        majority,n=count.most_common(1)[0]
+        out['neighborhood']={'samples':total,'center_fraction':round(count[center]/total,4),
+                             'majority_hex':_color(majority) if n*2>total else None,
+                             'center_differs':n*2>total and majority!=center}
+    return out
 
 
 def _palette(image):
@@ -249,7 +268,7 @@ def analyze(image,plan,*,check=lambda:None,reader=None):
         if overlap:row['masked']=overlap
         if area.get('palette'):row['palette']=_palette(part)
         if 'points' in area:
-            row['points']=[{'xy':[x+l,y+t],'hex':_color(part.getpixel((x,y)))} for x,y in area['points']]
+            row['points']=[_point(part,x,y,l,t,area.get('radius',0)) for x,y in area['points']]
         if area.get('ocr'):
             scale=area.get('scale','auto')
             lang=area.get('lang','ko')

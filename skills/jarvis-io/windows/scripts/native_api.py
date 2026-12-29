@@ -71,6 +71,7 @@ class Desktop(Win):
         k = c.WinDLL('kernel32', use_last_error=True)
         self.get_gui = api(u, 'GetGUIThreadInfo', t.BOOL, t.DWORD, c.POINTER(Gui))
         self.parent = api(u,'GetParent',t.HWND,t.HWND)
+        self.find_exact = api(u,'FindWindowExW',t.HWND,t.HWND,t.HWND,t.LPCWSTR,t.LPCWSTR)
         self.get_client = api(u, 'GetClientRect', t.BOOL, t.HWND, c.POINTER(t.RECT))
         self.to_screen = api(u, 'ClientToScreen', t.BOOL, t.HWND, c.POINTER(t.POINT))
         self.get_key = api(u, 'GetAsyncKeyState', c.c_short, c.c_int)
@@ -135,9 +136,6 @@ class Desktop(Win):
     def binding(self, hwnd, app, expected):
         require(hwnd and self.active() == hwnd, "FOREGROUND_CHANGED")
         target = self.inspect(hwnd, app, expected)
-        classes={'word':'opusapp','excel':'xlmain','notepad':'notepad'}
-        if app in classes:
-            require(target.kind.lower()==classes[app],'CHECK_WINDOW_CLASS')
         require(self.enabled(hwnd) and self.root(hwnd,3)==hwnd, "MODAL_OR_OWNED_WINDOW")
         info = Gui()
         info.size = c.sizeof(info)
