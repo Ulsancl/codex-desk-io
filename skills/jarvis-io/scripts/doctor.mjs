@@ -25,6 +25,7 @@ const capabilities={
   text:existsSync(resolve(here,'text.mjs')),
   svg:existsSync(resolve(here,'draw.mjs')),
   picture:existsSync(resolve(here,'picture.py'))&&existsSync(resolve(location,'windows/scripts/visual.py')),
+  officeRead:['office_read.py','hwpx_reader.py','pptx_reader.py','package_io.py'].every(n=>existsSync(resolve(here,n))),
   docx:false,imagesInWord:false,xlsx:false,pdf:false,
   windowsUI:'not tested',chrome:'not tested'
 };

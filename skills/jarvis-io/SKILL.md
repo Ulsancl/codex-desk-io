@@ -1,6 +1,6 @@
 ---
 name: jarvis-io
-description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작과 OCR, 웹 자료의 교차 확인, 이미지·PDF 분석, Excel·Word·텍스트·SVG 처리를 연결한다. 지정한 자료를 문서로 정리하거나 화면과 저장본을 함께 확인할 때 사용한다."
+description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작과 OCR, 웹 자료의 교차 확인, 이미지·PDF·한글 HWPX·PowerPoint 분석, Excel·Word·텍스트·SVG 처리를 연결한다. 지정한 자료를 문서로 정리하거나 화면과 저장본을 함께 확인할 때 사용한다."
 ---
 
 # Jarvis IO
@@ -19,6 +19,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 도형·벡터 일러스트·안내 그림 | [draw.mjs](references/draw.md) | SVG 렌더링, 한글 표시와 잘림 |
 | 로컬 그림·창의 여러 영역에서 글자·색·그래프 대조 | [사진·화면 분석](references/visual.md)에서 `regions`와 `masks` 설정 | 같은 장면인지, 원본 크기, 중복·누락 문구와 범례 |
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
+| 한글 HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표·그림·차트 조회 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | Chrome 탭 분석, 요약, 차트와 그림 읽기 | [웹 안내](web/GUIDE.md)와 [탭 화면 분석](web/references/vision.md) | 실제 픽셀, 표·본문 근거, 화면에 없는 정보의 구분 |
 | 여러 공개 출처의 근거 확인 | [출처 대조](web/references/research.md), 확보한 긴 공개 원문은 [SIMD 검색](web/references/research-simd.md) | 출처 주소와 시점, 문구별 위치, 중복·불일치 |
 | 로그인 탭·웹 입력 | [웹 안내](web/GUIDE.md)와 연결된 브라우저 설명 | 프로필과 대상, 변경 전후 값 |

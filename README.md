@@ -79,6 +79,8 @@ python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png 
 
 ## 웹 조사와 검산
 
+[한글 HWPX와 PowerPoint](skills/jarvis-io/references/office.md)는 원본을 수정하지 않고 문단·병합 표·삽입 그림을 읽습니다. PowerPoint의 범주형 차트는 저장된 계열 값도 읽습니다. 한글 구역 번호와 인쇄된 쪽 번호는 다를 수 있습니다. 예전 `.hwp` 형식은 지원하지 않습니다.
+
 [PDF 페이지 읽기](skills/jarvis-io/references/pdf.md)에서는 한 번에 최대 16쪽을 선택해 본문, 그림과 문구 위치를 대조합니다. 이미지로만 구성된 페이지에는 선택적으로 Windows OCR을 사용합니다. 주석과 상호작용 양식 값은 별도 확인이 필요합니다. 로컬 PDF 처리에는 Pillow와 pypdfium2가 필요하며 시험에 사용한 버전은 13.0.0과 5.13.0입니다.
 
 같은 공개 탭의 문구는 묶어 읽습니다. 공개 수치표는 연도와 열을 지정해 필요한 자료만 추출합니다. [공개 자료 대조](skills/jarvis-io/web/references/research.md) · [긴 문구 찾기](skills/jarvis-io/web/references/research-simd.md) · [화면과 그림 판독](skills/jarvis-io/web/references/vision.md)
