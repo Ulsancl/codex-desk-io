@@ -87,17 +87,19 @@ class IdentityTests(unittest.TestCase):
     def test_document_requires_foreground_owner_and_exact_title_digest(self):
         title = "합성 테스트"
         expected = digest(title)
-        for app, owner in (("word", "winword.exe"), ("excel", "excel.exe"),
-                           ("notepad", "notepad.exe")):
+        for app, owner,kind in (("word", "winword.exe","OpusApp"), ("excel", "excel.exe","XLMAIN"),
+                                ("notepad", "notepad.exe","Notepad")):
             with self.subTest(app=app):
                 self.assertEqual(frame.validate_identity(
-                    app, owner, title, "Test", True, expected.upper()), expected)
+                    app, owner, title, kind, True, expected.upper()), expected)
+                with self.assertRaisesRegex(ValueError,'CHECK_WINDOW_CLASS'):
+                    frame.validate_identity(app,owner,title,"Other",True,expected)
                 for process, active, supplied in (
                     (owner, False, expected), (owner, True, None),
                     (owner, True, digest("changed")), ("other.exe", True, expected)
                 ):
                     with self.assertRaises(ValueError):
-                        frame.validate_identity(app, process, title, "Test", active, supplied)
+                        frame.validate_identity(app, process, title, kind, active, supplied)
 
 
 class CaptureTests(unittest.TestCase):

@@ -9,9 +9,9 @@ import time
 
 if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-from window_frame import APPS, no_duplicates, require
+from window_frame import APPS,PROFILES,no_duplicates,require
 
-VERSION='8.1.0'
+VERSION='8.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -39,6 +39,7 @@ REVIEW={'ocr':BOOL,'lang':STR,'crop':vec(4),'preview':BOOL,'scale':{'type':'inte
 REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
             'crop':vec(4),'preview':BOOL,'max_edge':{'type':'integer','minimum':96,'maximum':2048},
             'palette':BOOL,'points':{'type':'array','items':vec(2),'minItems':1,'maxItems':16},
+            'radius':{'type':'integer','minimum':1,'maximum':16},
             'ocr':BOOL,'lang':STR,'scale':{'anyOf':[REVIEW['scale'],{'type':'string','enum':['auto']}]},
             'contrast':{'type':'string','enum':['original','dark','auto']},
             'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
@@ -53,7 +54,8 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
-    tool('observe','Inspect one authorized foreground window. For a named Office or Notepad file supply document (exact filename with extension) and editor_only:true. For read-only tasks use regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional global masks. Never combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true instead. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
+    tool('locate','Find a single authorized visible window using app and exact document filename. Omit document only for calculator. Returns a window ID and foreground flag, never other titles, screenshots or input. Use observe before acting.',obj({'app':VIEW['properties']['app'],'document':STR},['app']),True),
+    tool('observe','Inspect one approved foreground window. Supply document with exact extension. editor_only works only in Word, Excel and Notepad. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
 
@@ -68,6 +70,8 @@ def capabilities():
         result['ocr']=[lang.language_tag for lang in OcrEngine.available_recognizer_languages]
     except (ImportError,RuntimeError,OSError):
         pass
+    result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),
+                            'editor_only':app in ('word','excel','notepad')} for app,spec in PROFILES.items()}
     return result
 
 
@@ -97,15 +101,15 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        require(name in ('observe','act'),'UNKNOWN_TOOL')
+        require(name in ('locate','observe','act'),'UNKNOWN_TOOL')
         # Keep the foreground adapter out of discovery and health checks.
         import native
         import secrets
         execute=name=='act'
         pending=self.pending
         self.pending=None
-        plan={'op':'act' if execute else 'view',**args}
-        resume=False if execute else plan.pop('resume_after_escape',False)
+        plan={'op':'view' if name=='observe' else name,**args}
+        resume=plan.pop('resume_after_escape',False) if name=='observe' else False
         require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
         require(isinstance(prepare_next,bool) and (not prepare_next or (
@@ -123,6 +127,13 @@ class Session:
         win=self.win
         if getattr(win,'control',None):
             win.control.cancelled=self.cancelled
+        if name=='locate':
+            self.discard()
+            with native.active_request(win):
+                result=native.locate(win,plan)
+                if getattr(win,'control',None):win.control.finish()
+                result['ms']=round((time.perf_counter()-start)*1000,3)
+                return result
         with native.active_request(win,resume):
             if plan.get('ocr'):
                 from local_ocr import engine
@@ -260,7 +271,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('observe','act')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act')):
                     key=req['id']
                     with lock:
                         if key in active:break

@@ -35,6 +35,20 @@ def unpack(result,index=0):
 
 
 class RegionSuite(unittest.TestCase):
+    def test_cursor_can_obscure_color_and_neighborhood_never_crosses_requested_crop(self):
+        im=canvas()
+        im.putpixel((230,120),(0,0,0))
+        area={'id':'swatch','points':[[0,0]],'radius':10,'crop':[230,120,20,20]}
+        point=visual.analyze(im,{'regions':[area]})['regions'][0]['points'][0]
+        self.assertEqual(point['hex'],'#000000')
+        self.assertEqual(point['neighborhood']['majority_hex'],'#6937CA')
+        self.assertEqual(point['neighborhood']['samples'],121)
+        self.assertTrue(point['neighborhood']['center_differs'])
+        masked=visual.analyze(im,{'regions':[area],'masks':[[230,120,11,11]]})['regions'][0]
+        self.assertEqual(masked['points'][0]['neighborhood']['majority_hex'],'#000000')
+        for v in (0,True,17,'1'):
+            with self.assertRaises(ValueError):visual.analyze(im,{'regions':[dict(area,radius=v)]})
+        with self.assertRaises(ValueError):visual.analyze(im,{'regions':[dict(id='a',radius=1,palette=True)]})
     def test_mask_precedes_all_operations_and_is_clipped(self):
         source=canvas()
         source.info['comment']='private fixture'

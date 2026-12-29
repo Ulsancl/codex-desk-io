@@ -11,6 +11,8 @@
 
 ## 1. 읽기
 
+창 번호가 필요하면 [정확한 대상 확인](targets.md)의 `locate`를 먼저 호출한다. 이 요청은 화면을 반환하거나 입력을 준비하지 않는다.
+
 ```powershell
 $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $script = Join-Path $homeDir 'skills\jarvis-io\windows\scripts\native.py'
@@ -25,7 +27,7 @@ $OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 확인한 `hwnd`와 `document`를 같이 넣은 `view`에 한해 `wait_for_target_ms`로 1~4000ms 동안 지정 창이 앞에 오기를 기다릴 수 있다. 사용자가 전환을 끝내고 250ms 동안 입력이 없을 때만 처음 읽는다. 도구는 창을 직접 활성화하지 않으며 `act`는 이 옵션을 받지 않는다.
 
-- 앱 이름은 `calculator`, `notepad`, `word`, `excel`이다. 보호된 창과 권한 확인창, 셸, 설정, 인증·비밀번호 필드에는 사용하지 않는다. 공유 호스트의 프로세스명만으로 앱을 증명할 수 없으므로 대상과 화면도 확인한다.
+- 앱별 창 선택 조건과 허용 동작은 [대상 목록](targets.md)에서 확인한다. 보호된 창과 권한 확인창, 셸, 설정, 인증·비밀번호 필드에는 사용하지 않는다. 공유 호스트의 프로세스명만으로 앱을 증명할 수 없으므로 대상과 화면도 확인한다.
 - 화면에 보이는 문구만 확인하려면 `preview`와 `prepare`를 생략하고 `"ocr":true,"lang":"ko","crop":[x,y,width,height],"expect":"지정 문구"`를 쓴다. 확인한 범위의 단일 OCR 행과 대조한다. `expect`가 없는 경우 최대 80줄의 글자와 경계를 반환하므로 민감한 내용에는 범위를 제한한다. `scale`은 1~3이다.
 - 계산기의 분리된 숫자 한 자리는 정확한 `crop`과 `"expect_digit":"8"`처럼 검사한다. 지원 글꼴의 모양과 비교하고 불분명하면 미확인으로 둔다. 긴 숫자나 일반 문자에 사용하지 않는다. 이미지 일부만 반환해도 창 전체를 메모리로 읽으므로 해당 창 열람이 허용된 경우에만 쓴다.
 - 읽기만 할 때는 `prepare`를 생략한다. 입력이 필요할 때만 `prepare:true`를 사용하며, 이 경우 전체 화면 확인이 필요하다. 생성된 `ticket`은 로컬에 45초간 유효하다. 파일에는 창 정보의 지문, 화면 지문과 입력 시각·위치가 들어간다. 사용 시 소비하고, 90초가 지난 미사용 정보는 다음 준비 때 정리한다. 다른 사람이나 다른 작업에 전달하지 않는다.

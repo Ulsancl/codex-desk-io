@@ -29,15 +29,41 @@ class Target(NamedTuple):
     kind: str
     bounds: tuple
 
-APPS = {"calculator": {"applicationframehost.exe", "calculatorapp.exe", "calculator.exe"},
-        "word": {"winword.exe"}, "excel": {"excel.exe"}, "notepad": {"notepad.exe"}}
+class AppSpec(NamedTuple):
+    processes: tuple
+    classes: tuple
+    suffixes: tuple
+    extensions: tuple
+    actions: tuple
+
+
+POINTER=('move','click','scroll')
+DOCUMENT=POINTER+('type','save')
+PROFILES={
+    'calculator':AppSpec(('applicationframehost.exe','calculatorapp.exe','calculator.exe'),
+        ('ApplicationFrameWindow','Windows.UI.Core.CoreWindow','CalcFrame'),(),(),POINTER+('digit',)),
+    'word':AppSpec(('winword.exe',),('OpusApp',),('Word','Microsoft Word'),('.docx',),DOCUMENT),
+    'excel':AppSpec(('excel.exe',),('XLMAIN',),('Excel','Microsoft Excel'),('.xlsx',),DOCUMENT+('commit_cell',)),
+    'notepad':AppSpec(('notepad.exe',),('Notepad',),('Notepad','메모장'),('.txt',),DOCUMENT),
+    'powerpoint':AppSpec(('powerpnt.exe',),('PPTFrameClass',),('PowerPoint','Microsoft PowerPoint'),('.pptx',),POINTER),
+    'paint':AppSpec(('mspaint.exe',),('MSPaintApp',),('Paint','그림판','Microsoft Paint'),
+        ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'),POINTER),
+    'notepadpp':AppSpec(('notepad++.exe',),('Notepad++',),('Notepad++',),('.md','.txt','.csv'),POINTER),
+    'sumatra':AppSpec(('sumatrapdf.exe','sumatrapdf64.exe'),('SUMATRA_PDF_FRAME',),('SumatraPDF',),('.pdf',),('scroll',)),
+    'acrobat':AppSpec(('acrobat.exe','acrord32.exe'),('AcrobatSDIWindow',),
+        ('Adobe Acrobat','Adobe Acrobat Reader','Adobe Acrobat Reader DC','Adobe Acrobat Pro'),('.pdf',),('scroll',))
+}
+APPS={name:frozenset(profile.processes) for name,profile in PROFILES.items()}
+
+
+def validate_owner(app,process,kind):
+    require(app in APPS and process.lower() in APPS[app], "Application mismatch")
+    require(kind.casefold() in {k.casefold() for k in PROFILES[app].classes},"CHECK_WINDOW_CLASS")
 
 def validate_identity(app, process, title, kind, active, expected):
-    require(app in APPS and process.lower() in APPS[app], "Application mismatch")
+    validate_owner(app,process,kind)
     if app == "calculator":
-        require(title in ("Calculator","계산기") and
-                kind in ("ApplicationFrameWindow","Windows.UI.Core.CoreWindow","CalcFrame"),
-                "Expected a calculator window")
+        require(title in ("Calculator","계산기"),"Expected a calculator window")
     else:
         require(active, "Not the foreground window")
         require(bool(expected), "Expected window title digest required")
@@ -95,13 +121,7 @@ class Win:
         self.close=api(k,"CloseHandle",t.BOOL,t.HANDLE)
         self.print_window=api(u,"PrintWindow",t.BOOL,t.HWND,t.HDC,t.UINT)
 
-    def inspect(self,hwnd,app,expected):
-        require(0<hwnd<=0xffffffff and self.valid(hwnd) and self.root(hwnd,2)==hwnd,"Invalid window")
-        require(self.visible(hwnd) and not self.minimized(hwnd),"Window is not visible")
-        hidden=t.DWORD()
-        require(self.cloaked(hwnd,14,c.byref(hidden),4)==0 and not hidden.value,"Cloaked or unavailable")
-        policy=t.DWORD()
-        require(self.affinity(hwnd,c.byref(policy)) and not policy.value,"Protected or unavailable")
+    def owner(self,hwnd):
         pid=t.DWORD()
         require(self.process(hwnd,c.byref(pid)) and pid.value,"Missing process")
         p=self.open(0x1000,False,pid.value) # limited query access
@@ -112,13 +132,27 @@ class Win:
             require(self.name(p,0,path,c.byref(n)),"Cannot verify owner")
         finally:
             self.close(p)
-        title=c.create_unicode_buffer(1024)
         kind=c.create_unicode_buffer(256)
-        require(0<self.title(hwnd,title,len(title))<len(title)-1 and self.kind(hwnd,kind,len(kind)),"Cannot verify window")
-        digest=self.check_owner(hwnd,pid.value,app,PureWindowsPath(path.value).name,title.value,kind.value,expected)
+        require(self.kind(hwnd,kind,len(kind)),"Cannot verify window")
+        return pid.value,PureWindowsPath(path.value).name,kind.value
+
+    def visible_root(self,hwnd):
+        require(0<hwnd<=0xffffffff and self.valid(hwnd) and self.root(hwnd,2)==hwnd,"Invalid window")
+        require(self.visible(hwnd) and not self.minimized(hwnd),"Window is not visible")
+        hidden=t.DWORD()
+        require(self.cloaked(hwnd,14,c.byref(hidden),4)==0 and not hidden.value,"Cloaked or unavailable")
+        policy=t.DWORD()
+        require(self.affinity(hwnd,c.byref(policy)) and not policy.value,"Protected or unavailable")
+
+    def inspect(self,hwnd,app,expected):
+        self.visible_root(hwnd)
+        pid,process,kind=self.owner(hwnd)
+        title=c.create_unicode_buffer(1024)
+        require(0<self.title(hwnd,title,len(title))<len(title)-1,"Cannot verify window")
+        digest=self.check_owner(hwnd,pid,app,process,title.value,kind,expected)
         rect=t.RECT()
         require(self.bounds(hwnd,c.byref(rect)),"Cannot read window size")
-        return Target(hwnd,pid.value,app,digest,kind.value,(rect.left,rect.top,rect.right,rect.bottom))
+        return Target(hwnd,pid,app,digest,kind,(rect.left,rect.top,rect.right,rect.bottom))
 
     def check_owner(self,hwnd,pid,app,process,title,kind,expected):
         return validate_identity(app,process,title,kind,self.active()==hwnd,expected)

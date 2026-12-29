@@ -36,6 +36,8 @@ node skills/jarvis-io/scripts/doctor.mjs
 
 ## 독립 Windows 모드
 
+정확한 파일명으로 한 창을 선택하는 `locate`, 화면을 확인하는 `observe`, 한 동작을 처리하는 `act`를 제공합니다. [앱별 지원 범위](skills/jarvis-io/windows/references/targets.md)를 확인하세요. PowerPoint 슬라이드 선택과 그림판의 화면·포인터 확인은 실제 앱에서 시험했습니다. Notepad++ 및 Adobe Acrobat·SumatraPDF 규칙은 합성 창으로 검증했습니다. 앱의 읽기·클릭·텍스트·저장 권한은 서로 다릅니다.
+
 사용자가 명시한 경우에만 사용합니다. 현재 PC에 Windows x64, Python 3.12 및 Pillow가 필요합니다. OCR을 쓰려면 해당 언어를 인식하는 Windows OCR과 선택 의존성이 필요합니다. 승인된 Python과 패키지 저장소를 사용하는 환경에서만 아래 명령으로 별도 환경을 준비하세요.
 
 ```powershell
