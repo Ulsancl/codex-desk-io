@@ -29,6 +29,7 @@ const skills = {
     'scripts/chart_check.py',
     'scripts/find.mjs','scripts/search_scope.py',
     'scripts/selftest.py','scripts/selftest.mjs',
+    'scripts/fill.py',
     'web/scripts/series.mjs',
     'scripts/evidence.py','scripts/report.py','scripts/report_check.py','scripts/report_model.py',
     'scripts/report_book.mjs','scripts/report_word.py','references/reports.md',

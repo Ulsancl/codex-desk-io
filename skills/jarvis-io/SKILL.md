@@ -30,6 +30,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
 | 한글 HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표·그림·차트 조회 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | DOCX·HWPX·PPTX 사본의 문구 수정 | [지정 문단과 표 셀 수정](references/office.md)에서 `edit check` 후 `edit create` | 원본 유지, 사본 재판독, 문구 위치와 줄바꿈 |
+| 표의 행마다 안내문이나 문서 사본 작성 | [양식의 위치와 원본 열 연결](references/fill.md) 후 `fill check`, `create`, `verify` | 대상 행, 빈칸과 0, 사본별 확인, 문서 발송은 별도 |
 | Chrome 탭 분석, 요약, 차트와 그림 읽기 | [웹 안내](web/GUIDE.md)와 [탭 화면 분석](web/references/vision.md) | 실제 픽셀, 표·본문 근거, 화면에 없는 정보의 구분 |
 | 병합 표, 두 자료의 숫자 비교 | [웹 표와 출처별 값 대조](web/references/tables.md) | 행 키와 상위 머리글, 단위·기간, 중복 출처, 공란과 0 |
 | 여러 공개 출처의 근거 확인 | [출처 대조](web/references/research.md), 확보한 긴 공개 원문은 [SIMD 검색](web/references/research-simd.md) | 출처 주소와 시점, 문구별 위치, 중복·불일치 |

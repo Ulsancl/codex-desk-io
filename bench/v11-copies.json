@@ -1,0 +1,154 @@
+{
+  "localRead": {
+    "generatedBytes": 38912,
+    "sameBytes": true,
+    "peakPythonBytes": {
+      "maxRequest": 33563398,
+      "sized": 47878,
+      "checked": 260502
+    },
+    "medianMs": {
+      "maxRequest": 6.41225,
+      "sized": 0.14055,
+      "checked": 0.2656
+    },
+    "milliseconds": {
+      "maxRequest": [
+        6.6726,
+        6.4732,
+        6.7121,
+        6.3923,
+        6.4231,
+        6.4014,
+        6.3313,
+        7.0002,
+        7.5126,
+        6.7269,
+        6.5621,
+        6.4669,
+        6.3956,
+        6.1994,
+        6.3177,
+        5.8634,
+        5.7433,
+        5.5472
+      ],
+      "sized": [
+        0.2306,
+        0.0675,
+        0.269,
+        0.0688,
+        0.2129,
+        0.0663,
+        0.1917,
+        0.066,
+        0.2673,
+        0.0699,
+        0.2525,
+        0.064,
+        0.1862,
+        0.0646,
+        0.1777,
+        0.0656,
+        0.2985,
+        0.1034
+      ],
+      "checked": [
+        0.3345,
+        0.2225,
+        0.3193,
+        0.2238,
+        0.2987,
+        0.2177,
+        0.2664,
+        0.2152,
+        0.3306,
+        0.2376,
+        0.3201,
+        0.2408,
+        0.2761,
+        0.2089,
+        0.2648,
+        0.2046,
+        0.4713,
+        0.3503
+      ]
+    }
+  },
+  "copies": [
+    {
+      "copies": 48,
+      "pairs": 4,
+      "verified": true,
+      "ms": [
+        {
+          "individual": 574.902,
+          "individualVerify": 691.559,
+          "shared": 225.86,
+          "sharedVerify": 146.616
+        },
+        {
+          "shared": 235.976,
+          "sharedVerify": 202.994,
+          "individual": 758.327,
+          "individualVerify": 665.594
+        },
+        {
+          "individual": 611.346,
+          "individualVerify": 664.275,
+          "shared": 228.072,
+          "sharedVerify": 173.653
+        },
+        {
+          "shared": 232.001,
+          "sharedVerify": 153.698,
+          "individual": 595.825,
+          "individualVerify": 630.255
+        }
+      ],
+      "medianMs": {
+        "individual": 603.586,
+        "individualVerify": 664.935,
+        "shared": 230.036,
+        "sharedVerify": 163.675
+      }
+    },
+    {
+      "copies": 128,
+      "pairs": 4,
+      "verified": true,
+      "ms": [
+        {
+          "individual": 1546.873,
+          "individualVerify": 1829.019,
+          "shared": 508.68,
+          "sharedVerify": 414.754
+        },
+        {
+          "shared": 548.019,
+          "sharedVerify": 467.952,
+          "individual": 1465.987,
+          "individualVerify": 1734.025
+        },
+        {
+          "individual": 1426.581,
+          "individualVerify": 1688.031,
+          "shared": 517.316,
+          "sharedVerify": 405.484
+        },
+        {
+          "shared": 522.764,
+          "sharedVerify": 404.798,
+          "individual": 1471.514,
+          "individualVerify": 1667.997
+        }
+      ],
+      "medianMs": {
+        "individual": 1468.751,
+        "individualVerify": 1711.028,
+        "shared": 520.04,
+        "sharedVerify": 410.119
+      }
+    }
+  ]
+}

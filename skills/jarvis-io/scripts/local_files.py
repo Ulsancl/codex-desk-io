@@ -48,12 +48,18 @@ def read_local(raw,extensions,limit=32*MIB):
     path=checked_path(raw)
     require(path.suffix.lower() in extensions,'UNEXPECTED_FILE_TYPE')
     before=path.lstat()
-    require(before.st_size<=limit,'FILE_TOO_LARGE')
+    require(type(limit) is int and 0<=before.st_size<=limit,'FILE_TOO_LARGE')
     with path.open('rb') as stream:
-        require(os.path.samestat(before,os.fstat(stream.fileno())),'FILE_CHANGED')
-        data=stream.read(limit+1)
+        opened=os.fstat(stream.fileno())
+        require(os.path.samestat(before,opened) and
+                opened.st_size==before.st_size and opened.st_mtime_ns==before.st_mtime_ns,'FILE_CHANGED')
+        # Request exactly the checked size and one byte to detect growth. A
+        # small document must never allocate a maximum-sized input buffer.
+        data=stream.read(before.st_size+1)
         last=os.fstat(stream.fileno())
-    require(before.st_size==last.st_size==len(data) and before.st_mtime_ns==last.st_mtime_ns,'FILE_CHANGED')
+    after=path.lstat()
+    require(os.path.samestat(before,after) and before.st_size==last.st_size==after.st_size==len(data)
+            and before.st_mtime_ns==last.st_mtime_ns==after.st_mtime_ns and after.st_nlink==1,'FILE_CHANGED')
     return data
 
 

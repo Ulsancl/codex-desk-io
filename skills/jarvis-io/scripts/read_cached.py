@@ -88,9 +88,15 @@ def snapshot(filename):
     check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size <= 32 * MIB,
           "Expected a regular file without links up to 32 MiB")
     with path.open("rb") as handle:
-        check(os.path.samestat(info, os.fstat(handle.fileno())), "File changed while opening")
-        data = handle.read(32 * MIB + 1)
-    check(len(data) == info.st_size, "File size changed")
+        opened = os.fstat(handle.fileno())
+        check(os.path.samestat(info, opened) and opened.st_size == info.st_size
+              and opened.st_mtime_ns == info.st_mtime_ns, "File changed while opening")
+        data = handle.read(info.st_size + 1)
+        final = os.fstat(handle.fileno())
+    after = path.lstat()
+    check(os.path.samestat(info, after) and after.st_nlink == 1
+          and len(data) == info.st_size == final.st_size == after.st_size
+          and info.st_mtime_ns == final.st_mtime_ns == after.st_mtime_ns, "File changed while reading")
     return BytesIO(data)
 
 
