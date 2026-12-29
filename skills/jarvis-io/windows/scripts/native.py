@@ -457,10 +457,19 @@ def parse(plan,execute):
         require(isinstance(plan['crop'],list),'BAD_REGION')
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
-        keys.update({'app','hwnd','title_sha256','prepare','document','editor_only','wait_for_target_ms'})
+        keys.update({'app','hwnd','title_sha256','prepare','document','editor_only','wait_for_target_ms',
+                     'regions','masks'})
+        batch='regions' in plan
+        if batch:
+            from visual import validate as validate_regions
+            require(not plan.get('prepare') and not set(plan).intersection(
+                ('preview','crop','ocr','expect','expect_digit','lang','scale')),'REGIONS_READ_ONLY')
+            validate_regions({k:plan[k] for k in ('regions','masks') if k in plan})
+        else:
+            require('masks' not in plan,'REGIONS_REQUIRED')
         editor=plan.get('editor_only',False)
         require(type(editor) is bool and (not editor or ('document' in plan and
-                 not plan.get('crop') and plan.get('preview') is True)),'EDITOR_REQUIRES_NAMED_DOCUMENT')
+                 not plan.get('crop') and (batch or plan.get('preview') is True))),'EDITOR_REQUIRES_NAMED_DOCUMENT')
         require(not execute and type(plan.get('app')) is str and plan.get('app') in APPS,'SPECIFY_APP')
         require(type(plan.get('prepare',False)) is bool,'BAD_PREPARE')
         require(type(plan.get('hwnd',1)) is int and plan.get('hwnd',1)>0,'BAD_HANDLE')
@@ -474,7 +483,7 @@ def parse(plan,execute):
         elif plan.get('app')!='calculator' or 'title_sha256' in plan:
             require(type(plan.get('title_sha256')) is str and
                     re.fullmatch('[a-f0-9]{64}',plan['title_sha256']),'TITLE_REQUIRED')
-        require(plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
+        require(batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
         if plan.get('prepare'):
             require(plan.get('preview') and not plan.get('crop'),'FULL_TARGET_REVIEW_REQUIRED')
     elif plan.get('op')=='act':
@@ -518,7 +527,11 @@ def view_plan(win,plan):
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),editor=editor)
     if editor:
         image=image.crop(proof['editor'][0])
-    result=details(image,plan)
+    if 'regions' in plan:
+        from visual import analyze
+        result=analyze(image,{k:plan[k] for k in ('regions','masks') if k in plan},check=lambda:check(win))
+    else:
+        result=details(image,plan)
     if waited is not None:
         result['waited_ms']=waited
     if editor:
@@ -563,7 +576,11 @@ def main():
     require(len(data)<=16384,'REQUEST_TOO_LARGE')
     plan=json.loads(data.decode('utf-8-sig'),object_pairs_hook=no_duplicates)
     parse(plan,args.execute)
-    require(bool(args.image_out or args.inline)==plan.get('preview',False),'SELECT_PREVIEW_DESTINATION')
+    if 'regions' in plan:
+        needs_inline=any(area.get('preview') for area in plan['regions'])
+        require(not args.image_out and args.inline==needs_inline,'REGION_PREVIEWS_REQUIRE_INLINE')
+    else:
+        require(bool(args.image_out or args.inline)==plan.get('preview',False),'SELECT_PREVIEW_DESTINATION')
     out=output_path(args.image_out) if args.image_out else None
     start=time.perf_counter()
     win=Desktop()

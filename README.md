@@ -67,6 +67,14 @@ codex --profile jarvis-io
 
 **Esc**를 감지하면 자동 재개하지 않습니다. 이미 전달한 입력을 되돌리지는 못합니다. 직접 실행은 실행 중에, MCP는 작업 호출 및 다음 동작을 준비한 최대 45초 동안 Esc를 확인합니다. 전역 키보드 훅이나 입력 기록을 설치하지 않습니다. `python -I -B bench/v7-indicator.py --show`로 전용 시험 창에서만 상태 표시를 확인할 수 있습니다.
 
+## 그림·화면을 한 번에 확인하기
+
+[영역별 판독](skills/jarvis-io/references/visual.md)은 원본 한 장에서 필요한 글자·수치·범례와 색을 확인합니다. 아래 예시는 개인 정보가 없는 [시험 그림](examples/indicator.png)에서 제목과 버튼을 판독하고 설명 한 줄을 가립니다. Pillow가 필요하며 한국어 글자 인식에는 Windows OCR을 사용합니다.
+
+```powershell
+python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png examples/regions.json --out-dir previews
+```
+
 ## 웹 조사와 검산
 
 같은 공개 탭의 문구는 묶어 읽습니다. 공개 수치표는 연도와 열을 지정해 필요한 자료만 추출합니다. [공개 자료 대조](skills/jarvis-io/web/references/research.md) · [긴 문구 찾기](skills/jarvis-io/web/references/research-simd.md) · [화면과 그림 판독](skills/jarvis-io/web/references/vision.md)

@@ -10,12 +10,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const skills = {
   'jarvis-io': [
     'scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs', 'scripts/text.mjs',
-    'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py',
+    'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py','scripts/local_files.py','scripts/picture.py',
     'windows/GUIDE.md', 'web/GUIDE.md',
     ...['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
      'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
      'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
-     'scripts/jarvis_mcp.py','scripts/interaction.py','scripts/effects.py','references/mcp.md']
+     'scripts/jarvis_mcp.py','scripts/interaction.py','scripts/effects.py','scripts/visual.py','references/mcp.md']
       .map(name=>'windows/'+name),
     ...['references/guard.md','references/vision.md','references/research.md',
       'references/research-simd.md','scripts/research.mjs','asm/research.wat'].map(name=>'web/'+name)

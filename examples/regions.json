@@ -1,0 +1,52 @@
+{
+  "masks": [
+    [
+      77,
+      250,
+      388,
+      42
+    ]
+  ],
+  "regions": [
+    {
+      "id": "header",
+      "crop": [
+        44,
+        132,
+        402,
+        58
+      ],
+      "ocr": true,
+      "find": [
+        "업무 메모"
+      ],
+      "preview": true
+    },
+    {
+      "id": "action",
+      "crop": [
+        634,
+        183,
+        179,
+        92
+      ],
+      "ocr": true,
+      "find": [
+        "저장"
+      ],
+      "points": [
+        [
+          28,
+          30
+        ]
+      ],
+      "palette": true,
+      "preview": true
+    },
+    {
+      "id": "overview",
+      "preview": true,
+      "max_edge": 640
+    }
+  ]
+}

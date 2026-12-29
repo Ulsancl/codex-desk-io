@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS, no_duplicates, require
 
-VERSION='8.0.0'
+VERSION='8.1.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -36,7 +36,15 @@ STR={'type':'string'}
 BOOL={'type':'boolean'}
 REVIEW={'ocr':BOOL,'lang':STR,'crop':vec(4),'preview':BOOL,'scale':{'type':'integer','minimum':1,'maximum':3},
         'expect':STR,'expect_digit':{'type':'string','pattern':'^[0-9]$'}}
+REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
+            'crop':vec(4),'preview':BOOL,'max_edge':{'type':'integer','minimum':96,'maximum':2048},
+            'palette':BOOL,'points':{'type':'array','items':vec(2),'minItems':1,'maxItems':16},
+            'ocr':BOOL,'lang':STR,'scale':{'anyOf':[REVIEW['scale'],{'type':'string','enum':['auto']}]},
+            'contrast':{'type':'string','enum':['original','dark','auto']},
+            'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
 VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
+          'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},
+          'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
           'wait_for_target_ms':{'type':'integer','minimum':1,'maximum':4000}},['app'])
 ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save']},
@@ -45,7 +53,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
-    tool('observe','Read one authorized foreground window. For Word, Excel or Notepad use document (exact filename including extension), editor_only:true and preview:true. With a known hwnd and document, wait_for_target_ms can wait up to 4000 ms for foreground without activation. Add prepare:true only before a requested action. Escape stops the session. Use resume_after_escape:true only on explicit user request to resume with a new observation. Never send credentials.',VIEW,True),
+    tool('observe','Inspect one authorized foreground window. For a named Office or Notepad file supply document (exact filename with extension) and editor_only:true. For read-only tasks use regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional global masks. Never combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true instead. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
 
@@ -123,7 +131,8 @@ class Session:
                 result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
             else:
                 proof,result=native.view_plan(win,plan)
-            require(len(result.get('png',''))<=MAX_PNG,'IMAGE_TOO_LARGE')
+            require(len(result.get('png',''))+sum(len(item['png']) for item in result.get('previews',[]))
+                    <=MAX_PNG,'IMAGE_TOO_LARGE')
             native.check(win)
             if fresh:
                 proof=fresh[0]
@@ -173,9 +182,12 @@ class Session:
             try:
                 result=self.call(params.get('name'),params.get('arguments',{}))
                 image=result.pop('png',None)
+                previews=result.pop('previews',[])
                 content=[{'type':'text','text':json.dumps(result,ensure_ascii=False,separators=(',',':'))}]
                 if image:
                     content.append({'type':'image','mimeType':'image/png','data':image})
+                for item in previews:
+                    content.append({'type':'image','mimeType':'image/png','data':item['png']})
                 out['result']={'content':content,'isError':False}
             except Exception as exc:
                 self.discard()
