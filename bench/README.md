@@ -1,5 +1,18 @@
 # Jarvis IO 측정 기록
 
+## 지정한 편집기에서 커서 이동
+
+[Windows 키 코드](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)와 [키보드 입력 구조](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)를 적용했다. [한글 단축키](https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/view/toolbar/shortcut%28table%29.htm)에서 문서의 시작과 끝은 Ctrl+Page Up과 Ctrl+Page Down이다. 한글 2024에서 처음 Ctrl+Home을 시험했을 때 첫 줄의 끝에 머물렀다. 앱별 키를 분리하고 다시 시험했다.
+
+| 앱과 시험 동작 | 관찰한 결과 | 단일 요청 내부 시간 |
+|---|---|---:|
+| 한글 HWPX 문서 끝 | 마지막 줄 마지막 글자 뒤 | 437ms |
+| 한글 HWPX 문서 처음 | 첫 줄 첫 글자 앞 | 337ms |
+| 메모장 TXT 문서 끝 | 네 번째 줄 마지막 글자 뒤 | 151ms |
+| 메모장 TXT 위로 한 번 | 네 번째 줄에서 세 번째 줄로 이동 | 127ms |
+
+각 행은 고유 문서명으로 연 별도 시험 사본에서 한 번씩 확인했다. 앱 시작과 승인 대기, 새 작업을 위한 사전 판독은 제외했다. 두 파일의 바이트는 그대로였다. Word는 이동 요청과 범위 제약을 모의 시험했다. 사람의 커서 이동, 다른 화면의 입력은 성공으로 해석하지 않는다.
+
 ## 삽입 커서와 글자 인식
 
 한글 2024에서 시험 사본의 숫자와 그 다음 문구가 모두 맞는지 대조했다. 동일 호출에서 얻은 첫 장면과 판독기가 최종 선택한 장면을 각각 같은 OCR로 확인했다. 첫 요청을 제외하고 18회 측정했다. 첫 장면은 11회, 선택한 장면은 18회 모두 정확했다.

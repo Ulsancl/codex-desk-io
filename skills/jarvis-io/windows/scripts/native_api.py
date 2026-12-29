@@ -5,7 +5,7 @@ from ctypes import wintypes as t
 from contextlib import contextmanager
 from typing import NamedTuple
 
-from window_frame import Win, api, informative, require
+from window_frame import Win, api, informative, require, NAV_KEYS
 from interaction import Interaction, check
 
 
@@ -66,6 +66,21 @@ def unicode_pairs(text):
         unit = data[i] + 256*data[i+1]
         for flag in (4, 6):  # KEYEVENTF_UNICODE, with paired keyup
             yield Event(1, Payload(key=Key(0, unit, flag, 0, 0)))
+
+
+def navigation_keys(app,destination):
+    """One fixed navigation gesture. No arbitrary key codes or repeats."""
+    require(type(destination) is str and destination in NAV_KEYS,'BAD_DESTINATION_KEY')
+    require(app in ('notepad','word','hwp'),'ACTION_UNAVAILABLE_FOR_APP')
+    vk=NAV_KEYS[destination]
+    if app=='hwp':
+        # HWP uses Ctrl+Page Up/Down for the document edges. Ctrl+Home
+        # would move only to the top of the viewport.
+        vk={'document_start':0x21,'document_end':0x22}.get(destination,vk)
+    pairs=[(vk,1),(vk,3)]  # extended key down and key up
+    if destination in ('document_start','document_end'):
+        pairs=[(0x11,0),*pairs,(0x11,2)]
+    return [Event(1,Payload(key=Key(key,0,flags,0,0))) for key,flags in pairs]
 
 
 class Desktop(Win):
@@ -247,6 +262,10 @@ class Desktop(Win):
             events=[Event(1,Payload(key=Key(key,0,flag,0,0))) for flag in (0,2)]
         elif op=='commit_cell':
             events=[Event(1,Payload(key=Key(9,0,flag,0,0))) for flag in (0,2)]
+        elif op=='navigate':
+            require(binding.target.app in ('hwp','word','notepad') and
+                    binding.focus_class in EDITORS[binding.target.app],'UNVERIFIED_EDIT_FIELD')
+            events=navigation_keys(binding.target.app,action['to'])
         elif op=='save':
             events=[Event(1,Payload(key=Key(vk,0,flag,0,0))) for vk,flag in
                     ((0x11,0),(0x53,0),(0x53,2),(0x11,2))]

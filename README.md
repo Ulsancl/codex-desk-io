@@ -51,6 +51,8 @@ node jarvis.mjs doctor
 
 한글·한셀·한워드는 편집 영역만 골라 읽을 수 있습니다. 한글에서 이미 열린 HWPX 사본은 커서와 앞뒤 문구를 확인한 뒤 한 줄을 입력하고 저장할 수 있습니다. 저장 결과는 파일을 다시 읽어 확인합니다.
 
+메모장·한글 HWPX·Word는 문서 처음과 끝, 줄의 처음과 끝, 방향키와 화면 단위 [본문 이동](skills/jarvis-io/windows/references/targets.md)을 지원합니다. 편집기와 삽입 위치를 확인한 뒤 요청한 동작을 한 번만 수행합니다. 이동 후 다시 본문을 확인합니다.
+
 정확한 파일명으로 한 창을 선택하는 `locate`, 화면을 확인하는 `observe`, 한 동작을 처리하는 `act`를 제공합니다. [앱별 지원 범위](skills/jarvis-io/windows/references/targets.md)를 확인하세요. PowerPoint 슬라이드 선택과 그림판의 화면·포인터 확인은 실제 앱에서 시험했습니다. Notepad++ 및 Adobe Acrobat·SumatraPDF 규칙은 합성 창으로 검증했습니다. 앱의 읽기·클릭·텍스트·저장 권한은 서로 다릅니다.
 
 사용자가 명시한 경우에만 사용합니다. 현재 PC에 Windows x64, Python 3.12 및 Pillow가 필요합니다. OCR을 쓰려면 해당 언어를 인식하는 Windows OCR과 선택 의존성이 필요합니다. 승인된 Python과 패키지 저장소를 사용하는 환경에서만 아래 명령으로 별도 환경을 준비하세요.

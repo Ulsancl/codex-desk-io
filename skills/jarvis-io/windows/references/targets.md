@@ -5,15 +5,15 @@
 | app | 문서 | 독립 모드의 동작 |
 |---|---|---|
 | `calculator` | 계산기 기본 창 | 마우스, 숫자 한 자리 |
-| `notepad` | .txt | 마우스, 한 줄 텍스트, 저장 |
-| `word` | .docx | 마우스, 한 줄 텍스트, 저장 |
+| `notepad` | .txt | 마우스, 본문 위치 이동, 한 줄 텍스트, 저장 |
+| `word` | .docx | 마우스, 본문 위치 이동, 한 줄 텍스트, 저장 |
 | `excel` | .xlsx | 마우스, 한 줄 텍스트, 편집 중인 셀 확정, 저장 |
 | `powerpoint` | .pptx | 마우스로 슬라이드 선택 및 스크롤 |
 | `paint` | .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp | 마우스 이동·클릭·스크롤 |
 | `notepadpp` | .txt, .md, .csv | Notepad++ 마우스 이동·클릭·스크롤 |
 | `acrobat` | .pdf | Adobe Acrobat의 열린 문서 스크롤 |
 | `sumatra` | .pdf | SumatraPDF의 열린 문서 스크롤 |
-| `hwp` | .hwpx, .hwp | 마우스, 본문 판독, HWPX에서만 한 줄 입력과 저장 |
+| `hwp` | .hwpx, .hwp | 마우스, 본문 판독, HWPX에서만 위치 이동과 한 줄 입력 및 저장 |
 | `hcell` | .xlsx, .cell | 마우스, 편집 영역 판독 |
 | `hshow` | .pptx, .show | 한쇼 마우스 이동·클릭·스크롤 |
 | `hword` | .docx | 마우스, 편집 영역 판독 |
@@ -54,6 +54,20 @@
 한컴오피스는 본문을 읽을 수 있어도 도구 모음이나 탐색 창이 검게 반환될 수 있다. `render_note`를 확인하고 실제로 보이는 문서 내용만 이용한다. 완전히 검은 대상 주변에서 `UNRENDERED_TARGET`이 반환되면 위치를 추측해 다시 누르지 않는다. 화면 전체에 없는 자료는 문서 파일에서 따로 대조한다.
 
 ## 조작과 검증
+
+### 편집기 안에서 한 번 이동하기
+
+사용자가 요청한 메모장 TXT, Word DOCX 또는 한글 HWPX에서 본문 삽입 위치가 확인될 때만 사용한다. `editor_only:true`, `preview:true`와 `prepare:true`를 지정해 편집기를 먼저 확인한다. `act`에 `preview:true`와 해당 확인 정보를 넣는다. 아래는 `action` 인수의 예다.
+
+```json
+{"op":"navigate","document":"연습.hwpx","folder":"C:/자료/연습","to":"document_end"}
+```
+
+`document_start`와 `document_end`는 문서의 처음과 끝, `line_start`와 `line_end`는 줄의 처음과 끝이다. 방향은 `left`, `right`, `up`, `down`을 쓴다. `page_up`과 `page_down`은 화면 단위 이동이며 정확한 인쇄 페이지를 의미하지 않는다. 메모장과 Word에는 `folder`를 넣지 않는다.
+
+각 요청은 한 번만 움직인다. `CHECK_NAVIGATION`에서 `caret_moved`와 본문 미리보기를 함께 확인한다. 위치 변화만으로 목적지까지 도달했다고 말하지 않는다. 위치가 그대로여도 같은 명령을 다시 보내지 않는다. 다른 작업을 하려면 새로 본문을 확인하며 `prepare_next`는 사용할 수 없다.
+
+### 그 밖의 화면 조작
 
 - 입력을 준비할 때는 [전체 대상 확인](standalone.md)을 적용한다. 입력용 미리보기의 원본 물리 픽셀로만 클릭한다. 현재 창에 연결된 편집기와 관련된 동작을 고른다. 새 앱에서는 문서명 없이 입력을 준비할 수 없다.
 - 페이지를 넘기거나 슬라이드를 선택할 때 축소판만 먼저 바뀔 수 있다. `settled:true`는 짧은 간격의 두 화면이 일치했다는 뜻이다. 본문에서 제목, 페이지 또는 특정 숫자를 확인한다. `CHECK_TRANSITION`은 화면이 아직 바뀌고 있음을 뜻한다. 같은 입력을 다시 보내지 말고 읽기만 한다. 글자 위치를 아는 경우 `ocr`와 `crop`, `expect`로 원래 없던 행이 본문에 나타났는지 검증한다.
