@@ -17,15 +17,47 @@ function sample(id,phrases=['마감']) {
     title:async()=>{state.titles++;return state.title},
     playwright:{evaluate:async(fn,input)=>{
       state.reads++;
-      state.queries.push(...input.queries);
+      state.queries.push(...(input.queries??[]));
       await state.before?.();
-      const document={URL:state.address,title:state.title,body:{innerText:state.body}};
+      const document={URL:state.address,title:state.domTitle??state.title,contentType:state.mime,body:{innerText:state.body}};
       const parts=runInNewContext('('+fn.toString()+')(input)',{document,input},{timeout:500});
       await state.after?.();
       return parts;
     }}};
   return {state,request:{public:true,tab,address:state.address,title:state.title,phrases}};
 }
+
+test('plain text title fallback is scoped to already verified query-free HTTPS .txt sources',async()=>{
+  const {state,request}=sample('tab');
+  state.address=request.address='https://example.test/data.txt';
+  state.title=request.title='example.test/data.txt';
+  state.mime='text/plain';state.domTitle='';
+  const io=await bindWebIO(request.tab,state.address,{expectedTitle:state.title});
+  assert.deepEqual(json(await io.passages(['마감'])),['마감 10일']);
+  state.mime='text/html';
+  await assert.rejects(io.passages(['마감']),/Page changed/);
+  state.mime='text/plain';state.domTitle='other';
+  await assert.rejects(io.passages(['마감']),/Page changed/);
+  state.domTitle='';
+  state.address+='?token=secret';state.title+='?token=secret';
+  const bad=await bindWebIO(request.tab,state.address,{expectedTitle:state.title});
+  await assert.rejects(bad.passages(['마감']),/Page changed/);
+});
+test('numericRows preserves precision and fails closed on malformed, excessive or stale results',async()=>{
+  const {state,request}=sample('num');
+  Object.assign(state,{address:'https://example.test/monthly.txt',title:'example.test/monthly.txt',mime:'text/plain',
+    domTitle:'',body:'# note\n2023 12 0 412.34\n2024 01 0 422.80\n2024 02 0 424.55'});
+  const io=await bindWebIO(request.tab,state.address,{expectedTitle:state.title});
+  const plan={public:true,yearFrom:2024,yearTo:2024,columns:[1,3]};
+  assert.deepEqual(json(await io.numericRows(plan)),[['01','422.80'],['02','424.55']]);
+  for(const options of [{public:false},{columns:[1,1]},{columns:[-1]},{yearTo:2023},{maxRows:0}])
+    await assert.rejects(io.numericRows({...plan,...options}),/Invalid/);
+  await assert.rejects(io.numericRows({...plan,maxRows:1}),/Check table/);
+  state.body+='\n2024 03 0 =5+4';
+  await assert.rejects(io.numericRows(plan),/Check table/);
+  state.after=()=>{state.title='next'};
+  await assert.rejects(io.numericRows(plan),/Page changed/);
+});
 
 test('same tab and normalized phrases read once, mapped back without titles or signed links',async()=>{
   const a=sample('a',['마감','대상']), b=sample('b',['마감']);

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, parse, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const usage = 'sheet.mjs create input.json output.xlsx | sheet.mjs create-read input.json output.xlsx A1:D20 [E22 ...] | sheet.mjs read input.xlsx SHEET A1:D20 [E22 ...]';
+const usage = 'sheet.mjs create input.json output.xlsx | sheet.mjs create-read input.json output.xlsx A1:D20 [E22 ...] | sheet.mjs read input.xlsx SHEET A1:D20 [E22 ...] | sheet.mjs read-book input.xlsx SHEET RANGE [SHEET RANGE ...]';
 const formats = { integer: '#,##0', decimal: '#,##0.00', percent: '0.0%', won: '"₩"#,##0' };
 const font = { name: 'Malgun Gothic', size: 10, color: '#203846' };
 
@@ -109,14 +109,19 @@ function letter(col) {
   return s;
 }
 
-export function address(raw) {
+function rectangle(raw) {
+  check(typeof raw==='string','Specify a cell address');
   const m = /^([A-Z]{1,3})([1-9]\d{0,6})(?::([A-Z]{1,3})([1-9]\d{0,6}))?$/i.exec(raw);
   check(m, 'Specify one A1 cell or rectangle');
   const col = s => [...s.toUpperCase()].reduce((n, c) => 26 * n + c.charCodeAt(0) - 64, 0);
   const x = col(m[1]), y = Number(m[2]), right = col(m[3] || m[1]), bottom = Number(m[4] || m[2]);
   check(right >= x && bottom >= y && right <= 16384 && bottom <= 1048576 &&
     (right - x + 1) * (bottom - y + 1) <= 5000, 'Specify up to 5000 cells inside A1:XFD1048576');
-  return raw.toUpperCase();
+  return {range:raw.toUpperCase(),count:(right-x+1)*(bottom-y+1)};
+}
+
+export function address(raw) {
+  return rectangle(raw).range;
 }
 
 function build(Workbook, { sheet, title, cols, rows }) {
@@ -234,6 +239,38 @@ function selectedRanges(tab,ranges) {
 
 export async function runSheet(args) {
   const [cmd, input, target] = args;
+  if(cmd==='read-book'){
+    // Read a single snapshot. All requests and limits are checked before I/O.
+    check(args.length>=4 && args.length%2===0 && args.length<=130,usage);
+    const plan=[];
+    let count=0;
+    for(let i=2;i<args.length;i+=2){
+      const sheet=args[i];
+      validSheet(sheet);
+      const rect=rectangle(args[i+1]);
+      count+=rect.count;
+      check(count<=5000,'Select up to 5000 cells in total');
+      plan.push({sheet,range:rect.range});
+    }
+    await inputFile(input,'.xlsx');
+    const {FileBlob,SpreadsheetFile}=await loadSheets();
+    const book=await SpreadsheetFile.importXlsx(await FileBlob.load(input));
+    const selected=new Map();
+    for(const {sheet} of plan){
+      if(selected.has(sheet))continue;
+      const tab=book.worksheets.getItem(sheet);
+      check(tab?.name===sheet,'Worksheet not found');
+      selected.set(sheet,tab);
+    }
+    let bytes=2;
+    const areas=plan.map(({sheet,range},index)=>{
+      const area={sheet,range,values:selected.get(sheet).getRange(range).values};
+      bytes+=Buffer.byteLength(JSON.stringify(area))+(index?1:0);
+      check(bytes<=1024*1024,'Result exceeds 1 MiB, select fewer cells');
+      return area;
+    });
+    return {areas};
+  }
   if (cmd === 'read' && args.length >= 4) {
     validSheet(target);
     const ranges = args.slice(3).map(address);
