@@ -24,7 +24,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 여러 공개 출처의 근거 확인 | [출처 대조](web/references/research.md), 확보한 긴 공개 원문은 [SIMD 검색](web/references/research-simd.md) | 출처 주소와 시점, 문구별 위치, 중복·불일치 |
 | 로그인 탭·웹 입력 | [웹 안내](web/GUIDE.md)와 연결된 브라우저 설명 | 프로필과 대상, 변경 전후 값 |
 | Windows 앱의 창·버튼·대화상자 | [Windows 안내](windows/GUIDE.md)와 현재 도구 설명 | 대상 기기, 창, 실제 포커스와 작업 후 상태 |
-| PowerPoint·그림판·지원되는 외부 뷰어 | [지원 범위와 창 선택](windows/references/targets.md) | 유일한 대상, 입력 가능 동작, 전환이 끝난 뒤 본문의 실제 변화 |
+| PowerPoint·그림판·한컴오피스·지원되는 외부 뷰어 | [지원 범위와 창 선택](windows/references/targets.md) | 유일한 대상, 입력 가능 동작, 전환이 끝난 뒤 본문의 실제 변화 |
 | 내장 도구 없이 전경 창 판독과 조작 | [독립 모드](windows/references/standalone.md), 지원되는 창의 `native.py` | 화면·대상·활성 입력 칸, 실제 변경 결과 |
 | CLI 전용 MCP로 문서 창 제어 | [CLI 연결](windows/references/mcp.md)과 `jarvis_io`의 `observe`·`act` | 파일명·편집 위치, 입력 후 화면, 디스크의 저장 결과 |
 

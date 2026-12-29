@@ -9,9 +9,9 @@ import time
 
 if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-from window_frame import APPS,PROFILES,no_duplicates,require
+from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='8.4.0'
+VERSION='8.5.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -44,6 +44,7 @@ REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
             'contrast':{'type':'string','enum':['original','dark','auto']},
             'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
 VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
+          'folder':STR,
           'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
@@ -54,7 +55,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
-    tool('locate','Find a single authorized visible window using app and exact document filename. Omit document only for calculator. Returns a window ID and foreground flag, never other titles, screenshots or input. Use observe before acting.',obj({'app':VIEW['properties']['app'],'document':STR},['app']),True),
+    tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. editor_only works only in Word, Excel and Notepad. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
@@ -70,7 +71,7 @@ def capabilities():
         result['ocr']=[lang.language_tag for lang in OcrEngine.available_recognizer_languages]
     except (ImportError,RuntimeError,OSError):
         pass
-    result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),
+    result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),'folder_required':app in HANCOM,
                             'editor_only':app in ('word','excel','notepad')} for app,spec in PROFILES.items()}
     return result
 
