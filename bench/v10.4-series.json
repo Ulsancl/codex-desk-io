@@ -1,0 +1,39 @@
+{
+  "measure": "visible text and three source checks",
+  "columns": [
+    "serialMs",
+    "concurrentMs"
+  ],
+  "warmupPairs": 1,
+  "order": "alternate, serial first in pair 1",
+  "pairs": [
+    [
+      123.57,
+      90
+    ],
+    [
+      140.35,
+      90.16
+    ],
+    [
+      123.03,
+      94.53
+    ],
+    [
+      122.29,
+      99.48
+    ],
+    [
+      111.86,
+      83.15
+    ],
+    [
+      124.06,
+      112.45
+    ]
+  ],
+  "medianMs": [
+    123.3,
+    92.345
+  ]
+}

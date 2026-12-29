@@ -1,0 +1,60 @@
+{
+  "title": "2024년 대기 중 이산화탄소 측정 범위 비교",
+  "measure": "연평균 이산화탄소 농도",
+  "dimensions": ["연도"],
+  "period": "2024년",
+  "unit": "ppm",
+  "basis": "전 지구 해양 표면 평균",
+  "as_of": "2026-12-29",
+  "expected": [["2024"]],
+  "sources": [
+    {
+      "id": "global",
+      "source_rows": [86],
+      "origin": "noaa_gml",
+      "title": "NOAA 전 지구 연평균",
+      "url": "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_gl.txt",
+      "locator": "2024년 행, mean 열",
+      "accessed": "2026-12-29",
+      "version_date": "2026-12-16",
+      "period": "2024년",
+      "basis": "전 지구 해양 표면 평균",
+      "unit": "ppm",
+      "keys": [{"index": 0, "path": ["year"]}],
+      "value": {"index": 1, "path": ["mean"]},
+      "table": {"headers": ["year","mean"], "rows": [["2024","422.79"]]}
+    },
+    {
+      "id": "station",
+      "source_rows": [112],
+      "origin": "noaa_gml",
+      "title": "NOAA 마우나로아 연평균",
+      "url": "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.txt",
+      "locator": "2024년 행, mean 열",
+      "accessed": "2026-12-29",
+      "version_date": "2026-12-16",
+      "period": "2024년",
+      "basis": "마우나로아 관측소",
+      "unit": "ppm",
+      "keys": [{"index": 0, "path": ["year"]}],
+      "value": {"index": 1, "path": ["mean"]},
+      "table": {"headers": ["year","mean"], "rows": [["2024","424.61"]]}
+    },
+    {
+      "id": "bulletin",
+      "source_rows": [null],
+      "origin": "wmo_gaw",
+      "title": "WMO 온실가스 공보 21호",
+      "url": "https://wmo.int/resources/publication-series/greenhouse-gas-bulletin/wmo-greenhouse-gas-bulletin-no-21",
+      "locator": "공보 본문, 2024년 CO₂ 평균",
+      "accessed": "2026-12-29",
+      "version_date": "2025-10-16",
+      "period": "2024년",
+      "basis": "WMO GAW 지표면 관측망",
+      "unit": "ppm",
+      "keys": [{"index": 0, "path": ["연도"]}],
+      "value": {"index": 1, "path": ["농도"]},
+      "table": {"headers": ["연도","농도"], "rows": [["2024","423.9"]]}
+    }
+  ]
+}

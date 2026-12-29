@@ -58,7 +58,8 @@ def verify_word(data,model):
                 'BRIEF_LINK_MISMATCH')
         for i,src in enumerate(model['sources'],2):
             require(i<len(paragraphs) and paragraphs[i].startswith(f'자료 {i-1}  '+src['title']+'  ')
-                    and src['locator'] in paragraphs[i],'BRIEF_SOURCE_MISMATCH')
+                    and src['locator'] in paragraphs[i] and src.get('comparisonNote','') in paragraphs[i],
+                    'BRIEF_SOURCE_MISMATCH')
         tables=body.findall(W+'tbl')
         require(len(tables)==1,'BRIEF_TABLE_COUNT')
         rows=[[_text(cell) for cell in row.findall(W+'tc')] for row in tables[0].findall(W+'tr')]
@@ -156,7 +157,7 @@ def verify_book(data,model):
             if src['url']:expected[f'B{i}']=f'HYPERLINK("{src["url"]}","{safe}")'
             _row([title,src['accessed']+'T00:00:00.000Z',src['period'],src['unit'],
                   f'계통 {src["originGroup"]}',' / '.join(src['valueColumn']['path']),
-                  src['locator'],src.get('conversion')],i,raw)
+                  src['locator'],', '.join(t for t in (src.get('conversion'),src.get('comparisonNote')) if t)],i,raw)
         require(links==expected,'WORKBOOK_LINK_MISMATCH')
         _row([*model['dimensions'],'자료 번호','원문 행','원문 표기','구분'],9+n,raw)
         for i,entry in enumerate(model['raw'],10+n):

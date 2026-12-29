@@ -105,7 +105,8 @@ function overview(sheet,m){
   while(mainWidths.length<6)mainWidths.push(112);
   setup(sheet,m.title,mainWidths,end);
   marker(sheet,5);
-  cell(sheet,'B5',m.period+' 기준 '+m.measure+' ('+m.unit+')');
+  const criteria=[m.period+' 기준 '+m.measure+' ('+m.unit+')',m.basis,m.as_of?'판본 기준일 '+m.as_of:null];
+  cell(sheet,'B5',criteria.filter(Boolean).join(', '));
   line(sheet,5,mainWidths.length).format.font={...font,italic:true};
   for(const [col,v] of [['B','비교 항목'],['D','일치'],['F','확인 필요']]){
     cell(sheet,col+'6',v);at(sheet,col+'6').format.horizontalAlignment='center';
@@ -158,7 +159,9 @@ function originals(sheet,m){
   const top=['자료','확인일','대상 기간','원 단위','발표 계통','선택한 열','절과 표 위치','환산 근거'];
   const sourceRows=m.sources.map(s=>[
     '자료 '+s.number+'   '+s.title, new Date(s.accessed+'T00:00:00.000Z'),s.period,s.unit,
-    '계통 '+s.originGroup,s.valueColumn.path.join(' / '),s.locator||null,s.conversion||null]);
+    '계통 '+s.originGroup,s.valueColumn.path.join(' / '),s.locator||null,
+    [s.conversion,s.comparisonNote].filter(Boolean).join(', ')||null]);
+  if(m.sources.some(s=>s.comparisonNote)){top[7]='범위와 판본, 환산 근거';width[7]=268}
   const headers=[...m.dimensions,'자료 번호','원문 행','원문 표기','구분'];
   const raw=m.raw.map(r=>[...r.key,r.source,r.row,r.raw||null,r.status]);
   setup(sheet,m.title,width,start+raw.length);
@@ -178,7 +181,7 @@ function originals(sheet,m){
       at(sheet,'B'+(7+i)).formulas=[[f]];
       at(sheet,'B'+(7+i)).format.font={...font,color:'#145B83',underline:'single'};
     }
-    line(sheet,7+i,8).format.rowHeight=fit(sourceRows[i].map((v,j)=>j===1?'2026-04-10':v),width,25);
+    line(sheet,7+i,8).format.rowHeight=fit(sourceRows[i].map((v,j)=>j===1?s.accessed:v),width,25);
   }
   marker(sheet,start-1);
   cell(sheet,'B'+(start-1),'원문 행과 값');

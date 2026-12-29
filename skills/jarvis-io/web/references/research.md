@@ -8,6 +8,26 @@
 
 ## Chrome 공개 탭 비교
 
+연도·월 자료가 여러 개일 때 [공개 시계열 판독](../scripts/series.mjs)을 사용한다. 로그인이나 비공개 데이터가 없고 본문 전체의 열람이 허용된 HTTPS 일반 텍스트 표에서만 사용한다. 실제 주소·문서 제목·머리글과 단위 설명을 확인한다. 정해진 열의 숫자를 읽으며 다른 열이나 주석을 결과에 포함하지 않는다.
+
+도구가 읽기 전용 DOM 판독을 지원하면 위 모듈의 함수들을 해당 JS 세션에서 정의한다. 모듈의 `export` 줄은 제외한다. 브라우저에 파일을 읽히거나 페이지에 코드를 삽입하지 않는다. 다음은 예시다.
+
+```js
+const select = {
+  headers: ["year","mean","unc"], unitMarker: "abbreviated as ppm",
+  from: 2016, through: 2025, columns: [0,1,2]
+}
+const summaries = await readSeriesBatch([
+  {tab:first, address:firstURL, title:firstTitle, public:true, select},
+  {tab:second, address:secondURL, title:secondTitle, public:true, select}
+], {parallel:2})
+```
+
+- 각 탭은 이번 요청에서 확인한 핸들만 쓴다. 중복 탭의 원문은 요청 안에서 한 번 읽고 개별 범위를 나눈다. 주소 또는 제목이 바뀌거나 조회 도중 중단되면 부분 결과를 채택하지 않는다.
+- 첫 열은 네 자리 연도다. 월별 표는 `monthColumn`에 0부터 센 월 열의 번호를 추가하고 `columns`에 연도·월을 모두 포함한다. `1`과 `01`은 같은 달이다. 수치와 자리수는 원문 문자열로 유지한다. 연도·월이 중복된 자료는 먼저 원자료를 점검한다.
+- `missing`은 표에 없는 연도나 월을 나타낸다. 숫자로 표시된 결측 코드는 원래 정의를 확인한 뒤 출처별로 따로 지정한다. 마지막 연도의 관측이 진행 중일 수 있으므로 자료의 판본 날짜도 확인한다.
+- `table`과 `lines`는 각각 [출처 대조](tables.md)의 `table`과 `source_rows`에 연결한다. `headerLine`, `lines`는 판독 시점의 원문 줄 번호이며 1부터 센다. 최신 표의 줄 번호가 바뀔 수 있으므로 연도·열의 명칭도 함께 남긴다.
+
 연도가 첫 열인 공개 공백 구분 숫자 표에서 열 이름과 자료 범위를 이미 확인했다면 `const io = await bindWebIO(tab, address, {expectedTitle: title})`로 연결한 뒤 `await io.numericRows({public:true, yearFrom:2015, yearTo:2025, columns:[0,1,2], maxRows:11})`을 쓴다. 열 번호는 0부터 시작한다. 반환값은 표기와 소수 자릿수를 보존한 문자열 배열이다. 추출 뒤 연도·월 키의 개수와 중복, 결측값 코드, 단위와 주석은 따로 대조한다. 형식 오류나 결과 수 초과 시 표 전체를 보류한다. 작업 후 `io.dispose()`로 연결을 해제한다.
 
 공개 HTTPS 자료 중 쿼리가 없는 `.txt` 파일은 브라우저가 빈 문서 제목 대신 호스트와 경로를 탭 제목으로 표시할 수 있다. 실제 문서 형식이 `text/plain`이고 현재 주소, 탭 제목과 경로가 모두 일치할 때만 읽는다. 열 정렬에 공백이 쓰인 표는 줄과 열을 보존해서 처리하고 연도나 달을 키로 대조한다.

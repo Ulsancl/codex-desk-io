@@ -1,5 +1,13 @@
 # Jarvis IO 측정 기록
 
+## 세 공개 출처의 시계열과 관측 범위 대조
+
+Chrome의 임시 탭에서 [NOAA GML의 전 지구 해양 표면 연평균](https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_gl.txt), [마우나로아 관측소 연평균](https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.txt)과 [WMO 온실가스 공보 21호](https://wmo.int/resources/publication-series/greenhouse-gas-bulletin/wmo-greenhouse-gas-bulletin-no-21)를 확인했다. NOAA 두 표에서 2016~2025년의 10개 행, 머리글과 단위, 실제 줄 번호를 대조했다. WMO 공보는 해당 문단과 기준 연도 및 발행일을 확인했다.
+
+[예제](../examples/observation-scopes.json)는 2026년 12월 29일 UTC에 확인한 수치 일부를 담고 있다. NOAA는 2026년 12월 16일로 표시된 파일 생성일을, WMO는 2025년 10월 16일 공보 날짜를 판본 날짜로 사용했다. 관측 범위와 이후 수정 가능성을 확인하려면 [NOAA의 자료 안내](https://gml.noaa.gov/ccgg/trends/gl_data.html)와 원문 주석을 본다.
+
+순차·동시 판독을 각각 한 번 예열하고 [여섯 쌍](v10.4-series.json)을 교차 측정했다. 중앙값은 각각 123.30ms와 92.35ms였다. 12회 결과가 모두 같았다. 이미 페이지가 열린 뒤 본문·열·단위 및 출처 확인만 측정했다. 검색, 탭 열기, 네트워크 탐색, 승인 대기, 문서 작성과 모델의 판단 시간은 제외했다.
+
 ## 엑셀 차트의 원본 셀과 저장값
 
 [숫자 계열의 참조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberreference?view=openxml-3.0.1)와 [차트의 캐시](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberingcache?view=openxml-3.0.1)를 구분한다. 가상의 대출 기록으로 생성한 통합 문서에서 두 차트 모두 범주 B6:B13과 수치 C6:C13을 직접 참조했다. 두 계열의 차트 캐시는 비어 있었고, 명시한 범위에 저장된 값과 [차트 그림](../examples/plot.png)의 추정 구간을 대조해 각각 8개가 범위 안에 드는 것을 확인했다.
