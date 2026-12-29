@@ -1,0 +1,14 @@
+node_modules/
+__pycache__/
+*.py[cod]
+.env*
+*.log
+*.zip
+*.xlsx
+*.docx
+*.inspect.ndjson
+outputs/
+dist/
+.DS_Store
+Thumbs.db
+~$*

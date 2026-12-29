@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const skills = {
+  'desk-io': ['scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs',
+    'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs'],
+  'win-io': ['scripts/window-io.mjs'],
+  'web-io': ['references/guard.md'],
+};
+
+for (const [name, files] of Object.entries(skills)) {
+  test(`shipped ${name} has its entry point, references and tools`, () => {
+    const dir = join(root, 'skills', name);
+    const doc = readFileSync(join(dir, 'SKILL.md'), 'utf8');
+    const header = /^---\r?\n([\s\S]+?)\r?\n---\r?\n/.exec(doc);
+    assert.ok(header, `${name}: missing front matter`);
+    assert.equal(/^name:[ \t]*(\S+)[ \t]*$/m.exec(header[1])?.[1], name);
+    assert.match(header[1], /^description:[ \t]*\S/m);
+    const links = [...doc.matchAll(/\]\((references\/[\w.-]+\.md)\)/g)].map(m => m[1]);
+    for (const file of new Set(['agents/openai.yaml', ...files, ...links])) {
+      assert.ok(readFileSync(join(dir, file), 'utf8').trim(), `${name}/${file} is empty`);
+    }
+  });
+}
+
+test('real package passes read-only preflight for all three skills', t => {
+  // Only the destination is temporary. Never synthesize missing package files.
+  const home = mkdtempSync(join(realpathSync(tmpdir()), 'desk-io package '));
+  t.after(() => rmdirSync(home));
+  const result = spawnSync(process.execPath, [join(root, 'install.mjs'), '--check'], {
+    cwd: home, encoding: 'utf8', windowsHide: true, timeout: 15000,
+    env: { ...process.env, CODEX_HOME: home, NODE_OPTIONS: '' },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const pending = [...result.stdout.matchAll(/^([\w-]+): install$/gm)].map(m => m[1]);
+  assert.deepEqual(pending.sort(), Object.keys(skills).sort());
+  assert.deepEqual(readdirSync(home), []);
+});

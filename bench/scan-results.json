@@ -1,0 +1,30 @@
+{
+  "node": "v24.24.0",
+  "arch": "x64",
+  "bytes": 16777216,
+  "rounds": 9,
+  "rows": [
+    {
+      "bytesPerLine": 80,
+      "lf": 209715,
+      "autoBackend": "wasm-simd",
+      "medianMs": {
+        "js": 9.731,
+        "bufferIndexOf": 4.277,
+        "wasmSIMD": 1.025,
+        "auto": 0.927
+      }
+    },
+    {
+      "bytesPerLine": 4096,
+      "lf": 4096,
+      "autoBackend": "buffer",
+      "medianMs": {
+        "js": 9.689,
+        "bufferIndexOf": 0.816,
+        "wasmSIMD": 0.94,
+        "auto": 0.686
+      }
+    }
+  ]
+}

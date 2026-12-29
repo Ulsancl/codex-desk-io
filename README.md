@@ -1,0 +1,88 @@
+# Desk IO for Codex
+
+Windows · Chrome · Excel · Word · UTF-8 · SVG
+
+**한 번의 요청으로 화면에서 자료를 확인하고 파일로 정리하는 Codex 스킬 모음**입니다. 같은 컴퓨터에서 이미 연결된 도구와 로컬 파일을 사용합니다. 계정·브라우저 프로필·보안 권한을 복제하지 않습니다.
+
+> `$desk-io 공개 페이지에 있는 행사 일정과 준비물을 확인해 줘. 엑셀에는 항목별 수량과 예산을 정리하고, 워드에는 한 페이지 안내문을 만들어 줘. 두 파일의 날짜와 금액도 맞춰 봐.`
+
+[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [성능과 한계](bench/README.md) · [그림 예시](examples/drawing.svg)
+
+## 설치
+
+다른 컴퓨터의 Codex에서 다음과 같이 요청할 수 있습니다.
+
+> https://github.com/Ulsancl/codex-desk-io 의 최신 정식 릴리스 소스와 설치 파일을 검토하고 이 컴퓨터의 사용자 스킬로 설치해 줘. 기존 동명 스킬이 있으면 변경점을 확인하고 백업해 줘. 설치 후에는 --check와 doctor로 확인해 줘. 보안 설정이나 확장은 건드리지 마.
+
+직접 설치하려면 릴리스 ZIP의 SHA-256을 대조하고 압축을 풉니다. `install.mjs`가 있는 폴더에서 **Node.js 20 이상**으로 실행합니다. 별도 패키지 설치는 필요하지 않습니다.
+
+```powershell
+node install.mjs --dry-run
+node install.mjs
+node install.mjs --check
+node skills/desk-io/scripts/doctor.mjs
+```
+
+기본 위치는 `$HOME/.codex/skills`입니다. `CODEX_HOME`을 설정했다면 그 아래의 `skills`를 씁니다. 다른 위치는 `--dest "경로"`로 지정합니다. 새 Codex 대화에서 `$desk-io`, `$win-io`, `$web-io`를 호출하세요.
+
+- 기존 동명 스킬이 다르면 기본 설치는 중단됩니다. 내용 확인 후 `node install.mjs --upgrade`를 실행하면 현재 버전을 먼저 백업합니다. 사용자 작업 파일은 설치 폴더 밖에 보관하세요.
+- 설치 때 출력된 `Backup` 경로를 사용해 `node install.mjs --restore "백업 경로"`로 복구합니다. 최초 설치도 되돌릴 수 있습니다. 이후 직접 수정한 파일은 덮어쓰지 않습니다. 다른 설치 위치를 썼다면 같은 `--dest`를 덧붙입니다.
+- `--check`는 설치본과 지금 실행한 소스의 일치 여부만 검사합니다. 종료 코드 0은 일치, 1은 변경 필요, 2는 오류입니다. `doctor.mjs`는 파일 도구 의존성을 점검합니다. 두 명령 모두 실제 UI를 조작하지 않습니다.
+
+## 바로 쓰기
+
+| 요청 | 동작 |
+|---|---|
+| `$desk-io 이 폴더의 허용된 자료로 비용표와 요약문을 만들어 줘.` | 파일을 직접 처리하고 결과를 다시 읽어 수치 대조 |
+| `$web-io 이 링크 두 개에서 신청 마감과 참석 조건을 비교해 줘.` | 기존 탭을 보존하고 공개 문구를 한 번에 발췌 |
+| `$win-io 지정한 앱의 현재 저장 상태만 확인해 줘.` | 지정한 창만 식별하고 가능한 경우 접근성 정보부터 확인 |
+| `$desk-io 이 텍스트에서 한 문구를 정확히 세 군데만 고쳐 별도 저장해 줘.` | 일치 개수와 충돌을 확인하고 UTF-8 사본 작성 |
+| `$desk-io 해가 뜨는 바다와 돛단배를 편집 가능한 SVG로 만들어 줘.` | 도형과 글자를 묶어 로컬 SVG로 출력 |
+
+![Desk IO로 생성한 물빛의 아침 예제](examples/drawing.svg)
+
+## 실행 조건
+
+| 기능 | 필요한 환경과 범위 |
+|---|---|
+| [Windows](skills/win-io/SKILL.md) | 사용자 PC의 지원되는 내장 Computer Use 도구와 `@oai/sky`. 창을 실제로 읽거나 조작할 수 있어야 합니다. |
+| [Chrome](skills/web-io/SKILL.md) | 연결된 로컬 Chrome과 지원되는 Codex 브라우저 도구. 공개 문구 발췌는 읽기 전용 DOM 조회를 지원할 때 빨라집니다. |
+| [Excel](skills/desk-io/references/sheet.md) | Codex 번들 Node의 `@oai/artifact-tool`. 단일 표 생성, 합계 수식, 여러 범위 읽기를 지원합니다. |
+| [Word](skills/desk-io/references/word.md) | Python 3.10+, python-docx 1.2, lxml. 이미지 삽입 시 Pillow. 새 문서와 문단별 지정 문구 수정에 사용합니다. |
+| [텍스트](skills/desk-io/references/text.md), [그림](skills/desk-io/references/draw.md) | Node.js 20+. UTF-8과 자체 도형 목록을 지원합니다. |
+| [줄 수 집계](skills/desk-io/references/scan.md) | 직접 작성한 [WebAssembly SIMD](skills/desk-io/asm/scan.wat)와 JS 대체 경로가 포함됩니다. |
+
+Excel 패키지를 찾지 못하면 Codex에서 제공하는 Node를 사용하거나 신뢰할 수 있는 패키지 폴더를 `CODEX_NODE_MODULES`로 지정합니다. Word용 Python은 `DESK_IO_PYTHON`에 절대 경로를 지정해 진단할 수 있습니다. 진단기가 Python을 찾지 못해도 해당 환경에서 직접 Python을 선택할 수 있습니다. 설치 도구는 이들 프로그램이나 확장을 자동 설치하지 않습니다.
+
+## 파일 예제
+
+저장소 최상위에서 아래 예제를 실행합니다. 출력 폴더는 비어 있는 새 작업 위치여야 합니다. 생성기는 같은 이름의 파일을 덮어쓰지 않습니다. UI와 별도로 실행되므로 현재 열린 문서의 미저장 변경은 반영되지 않습니다.
+
+```powershell
+New-Item -ItemType Directory -Path ./outputs
+node skills/desk-io/scripts/text.mjs create examples/text.json outputs/notice.txt
+node skills/desk-io/scripts/scan.mjs outputs/notice.txt
+node skills/desk-io/scripts/draw.mjs create examples/drawing.json outputs/art.svg
+node skills/desk-io/scripts/sheet.mjs create examples/sheet.json outputs/stock.xlsx
+node skills/desk-io/scripts/sheet.mjs read outputs/stock.xlsx 준비물 B2 B5:D8 D8
+python -B -X utf8 skills/desk-io/scripts/word.py create examples/word.json outputs/plan.docx
+python -B -X utf8 skills/desk-io/scripts/word.py read outputs/plan.docx --table 1 --rows 2:3
+```
+
+예제 합계는 6,000원입니다. 승인된 로컬 자료만 사용하세요. 매핑된 드라이브와 온라인 전용 파일은 자동으로 식별할 수 없습니다. 인증이나 승인, 보안 정책이 필요한 지점은 사용자의 기존 규칙을 따릅니다. 이 프로젝트는 별도 상주 서비스나 원격 제어 서버를 설치하지 않습니다.
+
+## 성능과 테스트
+
+한 Windows PC에서 v2 대비 창 선택 3.21배, 공개 문구 세 개 발췌 3.38배, 단순 토글 1.58배였습니다. 새 계산기 화면을 받아야 하는 작업은 약 4% 단축됐습니다. 단일 문구 처리에서는 묶음 경로가 오히려 느린 경우도 있었습니다. [측정 절차와 원자료](bench/README.md)를 함께 확인하세요.
+
+```powershell
+node --test tests/*.test.mjs
+python -B -X utf8 -m unittest discover -s tests
+node bench/summary.mjs
+node bench/scan.mjs
+node bench/files.mjs ./outputs
+```
+
+Node의 테스트는 실제 마우스나 키보드를 사용하지 않습니다. Excel 통합 테스트는 패키지가 없을 때 건너뜁니다. 파일 성능 측정은 합성 자료로 새 하위 폴더를 만들어 결과를 남깁니다. SIMD 원본의 선택적 재빌드 절차는 [build.mjs](skills/desk-io/asm/build.mjs)에 있습니다.
+
+Independent Codex skills for Windows, Chrome and local documents. Run `node install.mjs --dry-run`, then `node install.mjs` from the extracted release. Start a new Codex conversation and use `$desk-io`. This project is independent of OpenAI and the third-party IO servers.

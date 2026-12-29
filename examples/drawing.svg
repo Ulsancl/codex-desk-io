@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <title>물빛의 아침</title>
+  <desc>살구빛 해 아래 청록색 산들이 포개지고, 작은 흰 돛단배가 아침 바다의 윤슬을 지난다.</desc>
+  <rect x="0" y="0" width="1200" height="800" fill="#F9EFD9"/>
+  <text x="95" y="164" font-size="76" font-family="Batang, Noto Serif CJK KR, serif" font-weight="700" letter-spacing="2" fill="#153E42">물빛의 아침</text>
+  <path d="M101 207 H142 M151 207 H159" stroke="#DA6543" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="855" cy="256" r="143" fill="#F37A4B"/>
+  <path d="M649 226 H788 M732 241 H833 M1042 182 H1120" stroke="#F9EFD9" stroke-width="6" stroke-linecap="round"/>
+  <path d="M536 277 Q547 274 558 286 Q562 271 581 267 M590 245 Q598 243 605 250 Q612 239 621 240 M521 241 Q528 242 534 248 Q536 240 546 239" fill="none" stroke="#16494B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M0 323 Q156 294 274 363 Q402 282 497 327 Q674 414 765 380 Q864 351 952 364 Q1119 296 1200 326 V457 H0 Z" fill="#B9C8AF"/>
+  <path d="M0 257 Q71 261 183 331 T482 383 Q557 377 604 396 T756 428 L0 458 Z" fill="#73A19A"/>
+  <path d="M1200 237 Q1148 244 1084 299 T958 353 Q917 355 861 397 Q821 419 744 428 L1200 464 Z" fill="#407D7B"/>
+  <path d="M0 321 C131 313 181 385 296 383 S462 424 567 429 H0 Z" fill="#286162"/>
+  <path d="M1200 327 Q1154 327 1088 371 T934 425 L1200 431 Z" fill="#16494B"/>
+  <rect x="0" y="428" width="1200" height="372" fill="#519391"/>
+  <path d="M0 428 H1200" stroke="#F9EFD9" stroke-width="4"/>
+  <path d="M0 451 H207 M228 451 H296 M404 462 H522 M1113 449 H1200 M990 471 H1054 M59 486 H267 M300 486 H329 M235 516 H430 M574 491 H697" stroke="#A3C8B2" stroke-width="4" opacity="0.9"/>
+  <path d="M0 533 Q309 558 563 528 T1200 525 V800 H0 Z" fill="#257373"/>
+  <path d="M669 438 H1044 M714 450 H974 M799 463 H926 M687 473 H773 M765 485 H996 M804 498 H903 M720 514 H865 M917 516 H956 M754 537 H981 M842 553 H917 M688 571 H815 M891 579 H937" stroke="#F8CA8C" stroke-width="6" stroke-linecap="round"/>
+  <path d="M752 442 H925 M785 456 H886 M819 475 H917 M792 504 H837 M849 526 H933 M777 547 H832 M855 567 H886 M843 596 H962" stroke="#FFF2CD" stroke-width="4" stroke-linecap="round"/>
+  <path d="M355 566 H567 M300 579 H467 M504 579 H612 M163 562 H258 M1017 560 H1199 M1062 575 H1113" stroke="#94BCAC" stroke-width="4" stroke-linecap="round"/>
+  <path d="M0 645 Q313 590 604 629 T1200 612 V800 H0 Z" fill="#16565C"/>
+  <path d="M381 605 H747 M411 618 H688 M512 632 H711 M552 645 H632" stroke="#123F44" stroke-width="7" stroke-linecap="round"/>
+  <line x1="568" y1="392" x2="568" y2="588" stroke="#123F44" stroke-width="5"/>
+  <polygon points="571,395 618,408 571,418" fill="#CF5133"/>
+  <path d="M556 407 Q535 476 429 554 Q507 538 556 561 Z" fill="#FFF9E9"/>
+  <path d="M578 437 Q646 503 671 560 Q627 550 578 560 Z" fill="#FFE1A6"/>
+  <path d="M413 570 Q517 589 701 570 L659 601 H468 Q439 590 413 570 Z" fill="#103A40"/>
+  <path d="M455 580 Q559 592 678 579" fill="none" stroke="#F77C49" stroke-width="5"/>
+  <path d="M343 603 H460 M674 603 H718 M441 613 H533 M601 622 H663 M574 642 H610 M501 654 H573" stroke="#FDF0CB" stroke-width="4" stroke-linecap="round"/>
+  <path d="M72 653 H198 M259 681 H410 M385 708 H546 M623 687 H814 M864 691 H932 M843 626 H989 M1031 615 H1114 M971 666 H1200 M1113 643 H1200" stroke="#488B86" stroke-width="5" stroke-linecap="round"/>
+  <path d="M0 604 Q68 597 131 662 Q179 660 235 714 L365 762 Q452 752 580 800 H0 Z M1200 662 L1156 675 L1110 709 L1059 715 L1007 750 Q913 738 792 800 H1200 Z" fill="#103B40"/>
+  <polyline points="0,605 62,614 137,662 192,682 232,714" fill="none" stroke="#286162" stroke-width="5"/>
+  <path d="M420 734 H620 M653 734 H702 M748 709 H879 M628 768 H778" stroke="#377974" stroke-width="6" stroke-linecap="round"/>
+</svg>
