@@ -1,12 +1,10 @@
 // Synthetic only. Same guard, same three concurrent tabs, same twelve requests.
 // Compare separate lookups on reused handles with automatic per-tab grouping.
-import { readFileSync } from 'node:fs';
+import {snippet} from './browser_snippet.mjs';
 import { runInNewContext,createContext,Script } from 'node:vm';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-const snippet=name=>readFileSync(new URL('../skills/jarvis-io/web/references/'+name+'.md',import.meta.url),'utf8')
-  .split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const {readSources,bindWebIO}=runInNewContext(
   snippet('guard')+'\n'+snippet('research')+'\n;({readSources,bindWebIO})',{}, {timeout:500});
 const phrases=['접수일','마감일','요금','대상'];

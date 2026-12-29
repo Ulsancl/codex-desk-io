@@ -24,7 +24,7 @@ node $jarvis health
 
 | 명령 | 작업 |
 |---|---|
-| `text`, `scan` | [UTF-8 파일과 줄 범위](text.md), [바이트와 줄 수](scan.md) |
+| `text`, `scan`, `lines` | [UTF-8 파일 수정](text.md), [바이트와 줄 수 또는 여러 인용 구간](scan.md) |
 | `draw` | [SVG 도형과 글자](draw.md) |
 | `sheet`, `cached` | [엑셀 생성, 범위 조회, 저장된 값](sheet.md) |
 | `chart` | [엑셀 차트의 참조 셀, 저장값과 그림 대조](chart.md) |
