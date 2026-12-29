@@ -83,6 +83,15 @@ python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png 
 
 ## 웹 조사와 검산
 
+표 둘 이상을 확인했다면 [엑셀 대조표와 워드 요약](skills/jarvis-io/references/reports.md)을 한 번에 만들 수 있습니다. 엑셀에서는 원자료와 항목별 차이를, 워드에서는 확인이 필요한 항목과 출처를 봅니다. 별도로 지정한 그림을 두 파일에 함께 넣을 수 있습니다.
+
+```powershell
+python -I -B -X utf8 skills/jarvis-io/scripts/report.py create examples/evidence.json sample-report
+python -I -B -X utf8 skills/jarvis-io/scripts/report.py verify examples/evidence.json sample-report
+```
+
+이 예제에는 Codex에 포함된 Node.js와 `@oai/artifact-tool`, Python과 python-docx가 필요합니다. `sample-report`는 새 폴더여야 합니다. 저장이 끝나면 `comparison.xlsx`, `brief.docx`와 검사 결과 `verification.json`이 생깁니다.
+
 [공개 표를 읽고 비교하는 방법](skills/jarvis-io/web/references/tables.md)을 따라 행과 열이 합쳐진 표를 읽을 수 있습니다. 순서가 달라도 항목 이름과 상위 열 제목으로 대조합니다. 적용 기간이 다르거나 중복·누락이 있는 수치는 따로 표시합니다.
 
 ```powershell

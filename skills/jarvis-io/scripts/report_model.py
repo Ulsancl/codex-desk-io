@@ -1,0 +1,141 @@
+"""Shared, presentation-neutral records for the spreadsheet, brief, and verifier."""
+from __future__ import annotations
+
+from base64 import b64encode
+from decimal import Decimal
+from io import BytesIO
+from pathlib import Path
+
+from evidence import label,reconcile
+from local_files import MIB,read_local,require
+
+STATUS={'agree':'일치','single_origin':'원출처 한 곳','partial':'일부 누락','different':'값 차이',
+        'missing':'자료 없음','duplicate':'중복','invalid':'표기 확인','incompatible':'기준 다름',
+        'unexpected':'목록 외 항목'}
+CELL={'number':'수치','missing':'미집계','merged':'병합 셀','invalid':'표기 확인',
+      'incompatible':'기준 다름','absent':'항목 없음'}
+BOOK='comparison.xlsx'
+BRIEF='brief.docx'
+
+
+def figure(source,filename,caption,source_index):
+    """Only an explicit command-line path may select an image, never web content."""
+    from PIL import Image
+    from picture import FORMATS,image_from_bytes
+    require(source in source_index,'FIGURE_SOURCE_REQUIRED')
+    caption=label(caption,180)
+    data=read_local(filename,FORMATS,12*MIB)
+    img=image_from_bytes(data,Path(filename).suffix.lower())
+    require(min(img.size)>=32 and max(img.size)<=16*min(img.size),'BAD_FIGURE_SIZE')
+    img.thumbnail((1600,1200),Image.Resampling.LANCZOS)
+    stream=BytesIO()
+    img.save(stream,format='PNG',compress_level=3)
+    require(stream.tell()<=4*MIB,'FIGURE_TOO_LARGE')
+    return dict(index=source_index[source],caption=caption,width=img.width,height=img.height,
+                png=b64encode(stream.getvalue()).decode('ascii'))
+
+
+def _typed(value):
+    # Spreadsheet numbers have finite precision. Preserve long decimals as text
+    # throughout the entire comparison row, not just the longest field.
+    digits=value.lstrip('-').replace('.','').lstrip('0')
+    return (len(digits)<=15 and len(value.partition('.')[2])<=12 and
+            abs(Decimal(value))<10**15 and Decimal(str(float(value)))==Decimal(value))
+
+
+def _cell(samples,precision,unit):
+    if not samples:return '항목 없음'
+    if len(samples)>1:return f'중복 {len(samples):,}건'
+    sample=samples[0]
+    if sample['state']!='number':return CELL[sample['state']]
+    text=sample['value']
+    if precision:return text
+    amount=Decimal(text)
+    if unit=='%':amount/=100
+    return int(amount) if amount==int(amount) else float(amount)
+
+
+def _display(cell,unit):
+    if type(cell) is str:return cell
+    value=Decimal(str(cell))*(100 if unit=='%' else 1)
+    digits=max(0,-value.normalize().as_tuple().exponent)
+    return format(value,f',.{digits}f')
+
+
+def _row(row,unit,independent):
+    amounts=[s['value'] for values in row['samples'] for s in values if s['state']=='number']
+    decimals=max((len(v.partition('.')[2]) for v in amounts),default=0)
+    integer_digits=max((len(v.lstrip('-').partition('.')[0].lstrip('0')) for v in amounts),default=0)
+    precision=any(not _typed(v) for v in amounts) or integer_digits+decimals>15
+    status=row['status']
+    cells=[_cell(samples,precision,unit) for samples in row['samples']]
+    display=[_display(c,unit) for c in cells]
+    method='fixed'
+    if (status in ('agree','different','partial','missing') and independent and
+            not (status=='different' and len(amounts)<len(cells))):
+        if not precision:method='number'
+        elif status in ('agree','different') and all(len(x)==1 and x[0]['state']=='number'
+                                                      for x in row['samples']):method='exact'
+    notes=[STATUS[issue] for issue in row['issues'] if issue!=status and issue!='single_origin']
+    if not independent and status!='single_origin':notes.append(STATUS['single_origin'])
+    if precision:notes.append('정밀 수치 원문')
+    spread=None
+    if method=='number' and all(type(x) in (int,float) for x in cells):
+        values=[Decimal(v) for v in amounts]
+        spread=values[1]-values[0] if len(values)==2 else max(values)-min(values)
+    if not notes:
+        addresses=['+'.join(str(e['row']) for e in entries) if len(entries)<4 else f'{len(entries)}건'
+                   for entries in row['samples']]
+        notes=['표 행 '+' / '.join(v or '없음' for v in addresses)]
+    return dict(key=row['key'],values=cells,display=display,status=STATUS[status],method=method,
+                precision=precision,note=', '.join(notes),
+                spread=float(spread) if spread is not None else None,
+                decimals=decimals)
+
+
+def build(plan,figures=()):
+    evidence=reconcile(plan)
+    require(len(figures)<=4,'TOO_MANY_FIGURES')
+    sources=evidence['sources']
+    source_index={src['id']:i for i,src in enumerate(sources)}
+    images=[figure(*args,source_index) for args in figures]
+    require(sum(len(x['png']) for x in images)<=12*MIB,'FIGURES_TOO_LARGE')
+    groups={}
+    for i,src in enumerate(sources,1):
+        group=groups.setdefault(src['group'],len(groups)+1)
+        src.update(number=i,originGroup=group)
+    items=[]
+    originals=[]
+    for row in evidence['rows']:
+        item=_row(row,evidence['unit'],len(groups)>1)
+        items.append(item)
+        for i,samples in enumerate(row['samples'],1):
+            for cell in samples:
+                # Use the original source row number, irrespective of cross-table order.
+                originals.append(dict(key=row['key'],source=i,row=cell['row'],
+                                      raw=cell['raw'] or '',status=CELL[cell['state']]))
+    require(len(items)<=2000 and len(originals)<=8000,'REPORT_TOO_LARGE')
+    decimals=max((item['decimals'] for item in items if not item['precision']),default=0)
+    return dict(title=evidence['title'],dimensions=evidence['dimensions'],unit=evidence['unit'],
+                measure=evidence['measure'],period=evidence['period'],summary=evidence['summary'],
+                sources=sources,items=items,raw=originals,figures=images,decimals=decimals)
+
+
+def excerpt(model):
+    """A short Word brief. Excel retains the complete source and item lists."""
+    rows=model['items']
+    if len(rows)<=18:return rows
+    issues=[r for r in rows if r['status']!=STATUS['agree']]
+    return (issues or rows)[:12]
+
+
+def word_table(model):
+    names=[f'자료 {src["number"]}' for src in model['sources']]
+    item_label=' / '.join(model['dimensions'])
+    wide=len(names)>3
+    rows=[[item_label,*(['출처별 수치'] if wide else names),'판정']]
+    for item in excerpt(model):
+        cells=item['display']
+        if wide:cells=['\n'.join(f'{n}   {v}' for n,v in zip(names,cells))]
+        rows.append([' / '.join(item['key']),*cells,item['status']])
+    return rows
