@@ -672,8 +672,15 @@ def parse(plan,execute):
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
         keys.update({'app','hwnd','title_sha256','prepare','document','folder','editor_only','wait_for_target_ms',
-                     'regions','masks','wait_for_caret_ms'})
+                     'regions','masks','wait_for_caret_ms','controls'})
         batch='regions' in plan
+        controls='controls' in plan
+        if controls:
+            from controls import validate as validate_controls
+            require('hwnd' in plan and (plan.get('app')=='calculator' or 'document' in plan) and
+                    set(plan)<={'op','app','document','folder','hwnd','controls','wait_for_target_ms'},
+                    'CONTROLS_READ_ONLY')
+            validate_controls(plan['controls'])
         if batch:
             from visual import validate as validate_regions
             require(not plan.get('prepare') and not set(plan).intersection(
@@ -705,7 +712,8 @@ def parse(plan,execute):
             require(type(plan.get('title_sha256')) is str and
                     re.fullmatch('[a-f0-9]{64}',plan['title_sha256']),'TITLE_REQUIRED')
         if 'document' not in plan:require('folder' not in plan,'UNEXPECTED_FOLDER')
-        require(batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
+        require(controls or batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,
+                'OBSERVATION_REQUIRED')
         if plan.get('prepare'):
             if editor and plan['app'] in HANCOM:
                 require(plan['app']=='hwp' and plan['document'].lower().endswith('.hwpx'),
@@ -750,6 +758,13 @@ def view_plan(win,plan,*,comparison=None):
     waited=await_target(win,hwnd,plan['wait_for_target_ms']) if 'wait_for_target_ms' in plan else None
     if 'document' in plan:
         hwnd,title=named_target(win,plan['app'],plan['document'],hwnd,plan.get('folder'))
+    if 'controls' in plan:
+        from controls import inspect
+        require(comparison is None and not plan.get('prepare'),'CONTROLS_READ_ONLY')
+        binding=exact_binding(win,hwnd,plan['app'],title)
+        result=inspect(win,binding,plan['controls'])
+        if waited is not None:result['waited_ms']=waited
+        return {},result
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
                         editor=editor,read_plan=plan,compare=comparison is not None)

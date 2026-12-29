@@ -1,5 +1,13 @@
 # Jarvis IO 측정 기록
 
+## 선택한 컨트롤의 읽기 전용 상태 검사
+
+[Microsoft의 지점별 캐시 조회](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation-elementfrompointbuildcache), [스레드 지침](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)과 [Windows SDK 인터페이스](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/UIAutomationClient.h)를 기준으로 구현했다. 화면을 고르거나 시스템의 활성화 설정을 바꾸지 않는다.
+
+`python -I -B bench/native_widgets.py --negative-test`는 같은 프로세스가 만든 보이지 않는 버튼과 빈 비밀번호 칸을 이용한다. 두 개체 모두 차단되었다. 숨겨진 개체에 대한 프레임워크의 상태 보고와 실제 창 상태가 달라질 수 있어 창의 표시 여부도 별도로 확인한다.
+
+`--show-test`는 화면에 별도 시험 창을 여는 선택 검사다. 실행을 요청받은 상황에서만 사용한다. 시험 창이 전경이 아니면 다른 창을 확인하지 않고 종료 코드 2로 건너뛴다. 이번 시험에서 PowerPoint와 그림판은 전경 조건을 충족하지 못했고 Windows가 그림판 전환을 허용하지 않았다. 별도 시험 창도 전경에 오지 않아 실제 표시 컨트롤의 성공률과 시간은 미측정이다. 모의 검사에서만 단일·묶음 확인, 이름 일치, 보호 필드, 다른 프로그램 및 가림 상태를 검증했다.
+
 ## 지정한 편집기에서 커서 이동
 
 [Windows 키 코드](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)와 [키보드 입력 구조](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)를 적용했다. [한글 단축키](https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/view/toolbar/shortcut%28table%29.htm)에서 문서의 시작과 끝은 Ctrl+Page Up과 Ctrl+Page Down이다. 한글 2024에서 처음 Ctrl+Home을 시험했을 때 첫 줄의 끝에 머물렀다. 앱별 키를 분리하고 다시 시험했다.
