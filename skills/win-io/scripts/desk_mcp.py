@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS, no_duplicates, require
 
-VERSION='6.0.0'
+VERSION='7.0.0'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
 MAX_PNG=6*1024*1024
@@ -35,7 +35,7 @@ STR={'type':'string'}
 BOOL={'type':'boolean'}
 REVIEW={'ocr':BOOL,'lang':STR,'crop':vec(4),'preview':BOOL,'scale':{'type':'integer','minimum':1,'maximum':3},
         'expect':STR,'expect_digit':{'type':'string','pattern':'^[0-9]$'}}
-VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,
+VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
           'wait_for_target_ms':{'type':'integer','minimum':1,'maximum':4000}},['app'])
 ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save']},
@@ -44,7 +44,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
-    tool('observe','Read one authorized foreground window. For Word, Excel or Notepad use document (exact filename including extension), editor_only:true and preview:true. With a known hwnd and document, wait_for_target_ms can wait up to 4000 ms for foreground without activating anything. Add prepare:true only before a requested action. Never send credentials.',VIEW,True),
+    tool('observe','Read one authorized foreground window. For Word, Excel or Notepad use document (exact filename including extension), editor_only:true and preview:true. With a known hwnd and document, wait_for_target_ms can wait up to 4000 ms for foreground without activation. Add prepare:true only before a requested action. Escape stops the session. Use resume_after_escape:true only on explicit user request to resume with a new observation. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
 
@@ -67,12 +67,27 @@ class Session:
         self.win=desktop
         self.pending=None
         self.state='new'
+        self.cancelled=None
+
+    def discard(self):
+        self.pending=None
+        if getattr(self.win,'control',None):
+            self.win.control.discard()
+
+    def close(self):
+        self.pending=None
+        if getattr(self.win,'control',None):
+            self.win.control.close()
 
     def call(self,name,args):
         require(isinstance(args,dict) and 'op' not in args,'INVALID_REQUEST')
         if name=='health':
             require(not args,'UNEXPECTED_FIELDS')
-            return capabilities()
+            result=capabilities()
+            control=getattr(self.win,'control',None)
+            result.update(escape_stopped=bool(control and control.stopped.is_set()),
+                          activity='revalidate',effects='target-window')
+            return result
         require(name in ('observe','act'),'UNKNOWN_TOOL')
         # Keep the foreground adapter out of discovery and health checks.
         import native
@@ -81,6 +96,8 @@ class Session:
         pending=self.pending
         self.pending=None
         plan={'op':'act' if execute else 'view',**args}
+        resume=False if execute else plan.pop('resume_after_escape',False)
+        require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
         require(isinstance(prepare_next,bool) and (not prepare_next or (
             plan.get('preview') is True and not plan.get('crop'))),'FULL_TARGET_REVIEW_REQUIRED')
@@ -92,25 +109,34 @@ class Session:
             token=plan.get('ticket')
             require(pending and type(token) is str and token.isascii() and
                     secrets.compare_digest(token,pending[0]),'EXPIRED_OR_USED')
-        if plan.get('ocr'):
-            from local_ocr import engine
-            engine(plan.get('lang'))
         if self.win is None:
             self.win=native.Desktop()
         win=self.win
-        if execute:
-            result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
-        else:
-            proof,result=native.view_plan(win,plan)
-        require(len(result.get('png',''))<=MAX_PNG,'IMAGE_TOO_LARGE')
-        if fresh:
-            proof=fresh[0]
-        if fresh or (not execute and plan.get('prepare')):
-            left=native.TTL_MS-(win.tick64()-proof['tick'])
-            require(0<left<=native.TTL_MS,'EXPIRED')
-            token=secrets.token_hex(16)
-            self.pending=(token,proof)
-            result.update(ticket=token,ttl_ms=left)
+        if getattr(win,'control',None):
+            win.control.cancelled=self.cancelled
+        with native.active_request(win,resume):
+            if plan.get('ocr'):
+                from local_ocr import engine
+                engine(plan.get('lang'))
+            if execute:
+                result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
+            else:
+                proof,result=native.view_plan(win,plan)
+            require(len(result.get('png',''))<=MAX_PNG,'IMAGE_TOO_LARGE')
+            native.check(win)
+            if fresh:
+                proof=fresh[0]
+            left=0
+            if fresh or (not execute and plan.get('prepare')):
+                left=native.TTL_MS-(win.tick64()-proof['tick'])
+                require(0<left<=native.TTL_MS,'EXPIRED')
+                token=secrets.token_hex(16)
+                self.pending=(token,proof)
+                result.update(ticket=token,ttl_ms=left)
+            control=getattr(win,'control',None)
+            if control:
+                control.finish(left)
+                result.update(rechecks=control.rechecks,effects=bool(control.effects and control.effects.available))
         result['ms']=round((time.perf_counter()-start)*1000,3)
         return result
 
@@ -123,7 +149,7 @@ class Session:
             if method=='notifications/initialized' and self.state=='starting':
                 self.state='ready'
             elif method=='notifications/cancelled':
-                self.pending=None
+                self.discard()
             return None
         mid=message['id']
         if type(mid) not in (str,int) or not isinstance(method,str):
@@ -151,12 +177,25 @@ class Session:
                     content.append({'type':'image','mimeType':'image/png','data':image})
                 out['result']={'content':content,'isError':False}
             except Exception as exc:
-                self.pending=None
+                self.discard()
                 reason=str(exc)
                 if type(exc) not in (ValueError,RuntimeError) or not re.fullmatch(r'[A-Za-z0-9 _/.;:-]{1,110}',reason):
                     reason=type(exc).__name__
                 message={'error':reason,'retry':False,'instruction':'Inspect state before any further action.'}
-                out['result']={'isError':True,'content':[{'type':'text','text':json.dumps(message)}]}
+                if reason=='ESC_STOPPED':
+                    message.update(status='stopped',instruction='Stop. Wait for the user to explicitly resume. Do not repeat prior input.')
+                elif reason=='REQUEST_CANCELLED':
+                    message.update(status='cancelled',instruction='Client cancelled. Do not replay the action.')
+                elif reason in ('REVIEW_REQUIRED','TARGET_NOT_FOREGROUND','CARET_CHANGED','SCENE_CHANGED','USER_ACTIVE','FOREGROUND_CHANGED','FOCUS_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE'):
+                    message.update(status='needs_review',instruction='Keep task progress. Observe the authorized target again before deciding. Never replay an unconfirmed action.')
+                control=getattr(self.win,'control',None)
+                if control and params.get('name')=='act' and 'status' in message:
+                    message['delivery']=control.delivery
+                paused=message.get('status')=='needs_review' and message.get('delivery','not_sent')=='not_sent'
+                if paused:
+                    message['reason']=message.pop('error')
+                    message['dispatched']=False
+                out['result']={'isError':not paused,'content':[{'type':'text','text':json.dumps(message)}]}
         else:
             return error(mid,-32601,'Method not found')
         return out
@@ -167,28 +206,86 @@ def error(mid,code,message):
 
 
 def serve(reader,writer):
+    # Process commands serially on one desktop thread. The reader can still
+    # cancel a current or queued call while it waits for the user to finish.
+    import queue
     session=Session()
-    while True:
-        line=reader.readline(MAX_INPUT+1)
-        if not line:return
-        if len(line)>MAX_INPUT:
-            return
-        timer=threading.Timer(12,os._exit,args=(124,))
-        timer.daemon=True
-        timer.start()
+    inbox=queue.Queue(maxsize=16)
+    lock=threading.Lock()
+    active={}
+    def drain():
         try:
+            while True:
+                item=inbox.get()
+                if item is None:return
+                req,key,event=item
+                session.cancelled=event
+                try:
+                    respond(session,req,writer)
+                finally:
+                    if event is not None:
+                        with lock:
+                            active.pop(key,None)
+        finally:
+            session.close()
+    worker=threading.Thread(target=drain,name='DeskIO-requests',daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            line=reader.readline(MAX_INPUT+1)
+            if not line or len(line)>MAX_INPUT:break
             try:
                 req=json.loads(line.decode('utf-8'),object_pairs_hook=no_duplicates)
             except (ValueError,RecursionError):
-                session.pending=None
-                res=error(None,-32700,'Parse error')
-            else:
-                res=session.request(req)
-            if res is not None:
-                writer.write(json.dumps(res,ensure_ascii=False,separators=(',',':')).encode('utf-8')+b'\n')
-                writer.flush()
-        finally:
-            timer.cancel()
+                req=UNPARSABLE
+            key=event=None
+            if isinstance(req,dict) and req.get('jsonrpc')=='2.0':
+                params=req.get('params')
+                if req.get('method')=='notifications/cancelled' and 'id' not in req:
+                    rid=params.get('requestId') if isinstance(params,dict) else None
+                    with lock:
+                        if type(rid) in (str,int) and rid in active:
+                            active[rid].set()
+                elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
+                      and isinstance(params,dict) and params.get('name') in ('observe','act')):
+                    key=req['id']
+                    with lock:
+                        if key in active:break
+                        event=active[key]=threading.Event()
+            try:
+                inbox.put_nowait((req,key,event))
+            except queue.Full:
+                break
+    finally:
+        with lock:
+            for event in active.values():event.set()
+        while worker.is_alive():
+            try:
+                inbox.put(None,timeout=.1)
+                break
+            except queue.Full:
+                continue
+        worker.join()
+
+
+UNPARSABLE=object()
+
+
+def respond(session,req,writer):
+    timer=threading.Timer(12,os._exit,args=(124,))
+    timer.daemon=True
+    timer.start()
+    try:
+        if req is UNPARSABLE:
+            session.discard()
+            res=error(None,-32700,'Parse error')
+        else:
+            res=session.request(req)
+        if res is not None:
+            writer.write(json.dumps(res,ensure_ascii=False,separators=(',',':')).encode('utf-8')+b'\n')
+            writer.flush()
+    finally:
+        timer.cancel()
 
 
 if __name__=='__main__':

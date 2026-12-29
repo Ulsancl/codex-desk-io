@@ -19,7 +19,8 @@ import unicodedata
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from window_frame import APPS, require, no_duplicates
-from native_api import Desktop
+from native_api import Desktop, InputRace
+from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
 
 TTL_MS=45000
@@ -187,14 +188,31 @@ def bind_editor(proof,image,scope):
     return proof
 
 
-def observe(win,app,expected=None,hwnd=None,*,prepare=False,editor=False):
+def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False):
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
-    activity=win.activity()
-    b=exact_binding(win,active,app,expected)
-    scope=win.editor(b) if editor else None
-    image=stable_frame(win,b)
-    require(activity==win.activity(),'USER_ACTIVE')
+    control=getattr(win,'control',None)
+    deadline=time.monotonic()+4
+    while True:
+        check(win)
+        try:
+            activity=win.activity()
+            b=exact_binding(win,active,app,expected)
+            indicate(win,b,'observe')
+            scope=win.editor(b) if editor else None
+            image=stable_frame(win,b)
+            check(win)
+            if prepare:
+                require(activity==win.activity(),'USER_ACTIVE')
+            break
+        except ValueError as exc:
+            if not control or str(exc) not in ('USER_ACTIVE','GUI_BUSY','FOREGROUND_CHANGED'):
+                raise
+            control.settle(active,deadline)
+    if not prepare:
+        if editor:
+            require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+        return {'editor':scope} if editor else {},image
     proof=ticket(win,b,image,activity,scope)
     if editor:
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
@@ -209,17 +227,17 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None):
         return _act(win,proof,action,timeout,verify,handoff)
 
 
-def _act(win,proof,action,timeout,verify,handoff):
-    validate(action)
-    require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
+def _preflight(win,proof,action,verify,baseline):
     def valid():
+        check(win)
         require(0<=win.tick64()-proof['tick']<=TTL_MS,'EXPIRED')
         require(win.active()==proof['hwnd'],'FOREGROUND_CHANGED')
-        require(list(win.activity())==proof['activity'],'USER_ACTIVE')
+        require(win.activity()==baseline,'USER_ACTIVE')
     valid()
     b=exact_binding(win,proof['hwnd'],proof['app'],proof['title'])
     require(digest(b)==proof['window'],'TARGET_CHANGED')
     check_action(b,action)
+    indicate(win,b,'act',action.get('point'))
     scope=proof.get('editor')
     if scope:
         require(action['op'] in ('save','commit_cell','type'),'EDITOR_ONLY')
@@ -252,13 +270,42 @@ def _act(win,proof,action,timeout,verify,handoff):
     valid()
     if scope:
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
-    count=win.dispatch(b,action,tuple(proof['activity']))
+    return b,scope
+
+
+def _act(win,proof,action,timeout,verify,handoff):
+    validate(action)
+    require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
+    control=getattr(win,'control',None)
+    deadline=time.monotonic()+5
+    baseline=tuple(proof['activity'])
+    while True:
+        try:
+            b,scope=_preflight(win,proof,action,verify,baseline)
+        except ValueError as exc:
+            if not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
+                raise
+        else:
+            check(win)
+            try:
+                count=win.dispatch(b,action,baseline)
+                if control:control.delivery='sent'
+                break
+            except InputRace:
+                if not control:raise
+            except Exception:
+                if control:control.delivery='unknown'
+                raise
+        # Only the known pre-dispatch branch can arrive here. A fresh frame must
+        # still match the reviewed frame, process, editor, selection and caret.
+        baseline=control.settle(proof['hwnd'],deadline)
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
     deadline=time.perf_counter()+timeout/1000
     t=b.target
     while True:
         try:
+            check(win)
             new=exact_binding(win,t.hwnd,t.app,t.title_digest)
             if new.target!=t or new.process_start!=b.process_start or new.dpi!=b.dpi:
                 raise ValueError('TARGET_CHANGED')
@@ -432,6 +479,7 @@ def await_target(win,hwnd,timeout_ms):
     deadline=start+timeout_ms/1000
     arrived=False
     while True:
+        check(win)
         require(win.valid(hwnd),'TARGET_GONE')
         front=win.active()
         now=time.monotonic()
@@ -503,23 +551,39 @@ def main():
     parse(plan,args.execute)
     require(bool(args.image_out or args.inline)==plan.get('preview',False),'SELECT_PREVIEW_DESTINATION')
     out=output_path(args.image_out) if args.image_out else None
+    start=time.perf_counter()
+    win=Desktop()
+    control=getattr(win,'control',None)
+    try:
+        with active_request(win):
+            run_cli(win,args,plan,out,start)
+    finally:
+        if control:
+            control.close()
+
+
+def run_cli(win,args,plan,out,start):
     if plan.get('ocr'):
         from local_ocr import engine
         engine(plan.get('lang'))
-    start=time.perf_counter()
-    win=Desktop()
     if args.execute:
         proof=consume(plan['ticket'])
         outcome=act_plan(win,proof,plan)
     else:
         proof,outcome=view_plan(win,plan)
+    check(win)
     if out and 'png' in outcome:
         with out.open('xb') as file:
             file.write(base64.b64decode(outcome.pop('png'),validate=True))
         outcome['image_written']=True
+    check(win)
     if not args.execute and plan.get('prepare'):
         require(win.tick64()-proof['tick']<TTL_MS,'EXPIRED')
         outcome.update(ticket=save_proof(proof),ttl_ms=TTL_MS)
+    control=getattr(win,'control',None)
+    if control:
+        outcome['rechecks']=control.rechecks
+        control.finish()
     outcome['ms']=round((time.perf_counter()-start)*1000,3)
     print(json.dumps(outcome,ensure_ascii=True))
 

@@ -13,8 +13,9 @@ const skills = {
   'win-io': ['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
     'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
     'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
-    'scripts/desk_mcp.py','references/mcp.md'],
-  'web-io': ['references/guard.md','references/vision.md'],
+    'scripts/desk_mcp.py','scripts/interaction.py','scripts/effects.py','references/mcp.md'],
+  'web-io': ['references/guard.md','references/vision.md','references/research.md',
+    'references/research-simd.md','scripts/research.mjs','asm/research.wat'],
 };
 
 for (const [name, files] of Object.entries(skills)) {

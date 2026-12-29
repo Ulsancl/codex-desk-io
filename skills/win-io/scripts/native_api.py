@@ -6,6 +6,11 @@ from contextlib import contextmanager
 from typing import NamedTuple
 
 from window_frame import Win, api, informative, require
+from interaction import Interaction, check
+
+
+class InputRace(ValueError):
+    """Raised exclusively before SendInput, never after possible delivery."""
 
 
 class Mouse(c.Structure):
@@ -82,6 +87,7 @@ class Desktop(Win):
         self.clip = api(u, 'GetClipCursor', t.BOOL, c.POINTER(t.RECT))
         self.mutex = api(k,'CreateMutexW',t.HANDLE,t.LPVOID,t.BOOL,t.LPCWSTR)
         self.release = api(k,'ReleaseMutex',t.BOOL,t.HANDLE)
+        self.control=Interaction(self)
 
     @contextmanager
     def exclusive(self):
@@ -101,6 +107,7 @@ class Desktop(Win):
     def observation_ready(self):
         # Only before an explicitly requested observation. A click used to bring
         # this window forward must have ended before we sample the first image.
+        check(self)
         require(not (self.get_key(0x1B) & 0x8000),'USER_ACTIVE')
         if any(self.get_key(vk) & 0x8000 for vk in (0x10,0x11,0x12,0x5B,0x5C,1,2,4,5,6)):
             return False
@@ -110,6 +117,7 @@ class Desktop(Win):
         return 250<=age<0x80000000
 
     def activity(self):
+        check(self)
         # Query only escape, modifiers and mouse buttons. No input hook or key history.
         require(not any(self.get_key(vk) & 0x8000 for vk in
                         (0x1B,0x10,0x11,0x12,0x5B,0x5C,1,2,4,5,6)), "USER_ACTIVE")
@@ -236,7 +244,13 @@ class Desktop(Win):
         require(self.binding(t0.hwnd,t0.app,t0.title_digest)==binding, "TARGET_CHANGED")
         if op in ('click','scroll','move'):
             require(child==self.point_events(binding,action)[1],"HIT_CHANGED")
-        require(self.activity()==activity and self.active()==t0.hwnd, "USER_ACTIVE")
+        try:
+            unchanged=self.activity()==activity and self.active()==t0.hwnd
+        except ValueError as exc:
+            if str(exc)!='USER_ACTIVE':raise
+            raise InputRace('USER_ACTIVE') from exc
+        if not unchanged:raise InputRace('USER_ACTIVE')
+        check(self)
         sent=self.send(len(events),buf,c.sizeof(Event))
         if sent!=len(events):
             raise RuntimeError(f'DELIVERY_UNKNOWN {sent}/{len(events)}; inspect before any subsequent action')

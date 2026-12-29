@@ -6,7 +6,18 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 > `$desk-io 공개 페이지에 있는 행사 일정과 준비물을 확인해 줘. 엑셀에는 항목별 수량과 예산을 정리하고, 워드에는 한 페이지 안내문을 만들어 줘. 두 파일의 날짜와 금액도 맞춰 봐.`
 
-[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v6 실측과 한계](bench/v6.md) · [CLI 연결 안내](skills/win-io/references/mcp.md) · [독립 모드](skills/win-io/references/standalone.md)
+[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v7 실측과 한계](bench/v7.md) · [CLI 연결 안내](skills/win-io/references/mcp.md) · [독립 모드](skills/win-io/references/standalone.md)
+
+## v7 작업 표시와 Esc 중지
+
+![직접 그린 예시 문서에 실행 중 표시와 클릭 위치가 보이는 예시](examples/indicator.png)
+
+독립 모드에서 작업 중인 창에 테두리와 상태가 나타납니다. 마우스를 움직이거나 키를 누르면 입력이 끝난 뒤 선택된 창과 화면을 다시 확인합니다. 기존 내용과 편집 위치가 같으면 이어서 실행합니다. 창·문서·선택이 달라진 경우에는 진행 상황을 유지하고 새 화면을 검토합니다. 창을 강제로 전환하지 않습니다.
+
+- **Esc**는 현재 작업을 중지합니다. 키를 떼도 자동 재개하지 않습니다. 사용자 요청으로 재개할 때는 새 화면을 확인합니다. 이미 전달된 입력을 되돌리거나 별도 앱·다른 도구까지 중지하지는 않습니다.
+- 직접 실행은 실행 중에만, CLI 연결은 화면 요청과 입력 처리 중 및 다음 동작을 준비한 최대 45초 동안 Esc를 확인합니다. 임의 키를 기록하거나 키보드 훅을 설치하지 않습니다. 보호된 창, 승인 거절, 앱의 접근 제한은 그대로 적용합니다.
+- Windows에서 독립 모드를 준비한 뒤 `python -I -B bench/v7-indicator.py --show`로 전용 창에서만 표시를 시험할 수 있습니다. 직접 Esc를 눌러 보려면 `--show` 대신 `--until-escape`를 씁니다.
+- [공개 탭의 근거 대조](skills/web-io/references/research.md)는 같은 탭에 대한 요청을 묶습니다. 이미 확인한 공개 원문의 [문구 검색](skills/web-io/references/research-simd.md)과 두 이미지의 [픽셀 비교](skills/win-io/asm/changes.wat)는 직접 작성한 WebAssembly SIMD를 사용합니다. Windows 제어와 MCP 연결은 Python, 웹 도구 연동은 JavaScript를 사용합니다.
 
 ## v6 CLI 전용 MCP와 문서 작업
 
@@ -23,7 +34,7 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 활성 창 확인, 이미지 읽기, 한글 OCR, 마우스 이동·클릭·스크롤, 한 줄 텍스트와 계산기 숫자 입력을 로컬 프로세스에서 처리합니다. 원본 IO 서버나 내장 Computer Use 없이 동작합니다. CLI의 로컬 명령 실행 권한과 정상적인 Windows 데스크톱은 필요합니다. 실행 중인 다른 앱을 무작정 조작하거나 Windows 보호 정책을 바꾸지 않습니다.
 
-- **전경 창 하나, 화면 확인 한 번당 입력 한 건**이 원칙입니다. 포커스·창·화면·활동 상태가 바뀌면 중단합니다. 제어할 때는 포인터를 함께 사용하지 마세요.
+- **전경 창 하나, 화면 확인 한 번당 입력 한 건**이 원칙입니다. v5에서는 사용자 입력이 감지되면 요청을 중단했습니다. v7의 재확인 동작은 위에서 설명합니다.
 - v5에서 실기로 검증한 대상은 Windows 계산기와 일회용 Win32 테스트 창입니다. v6에서 기존 파일명이 보이는 문서 창 세 종류를 추가 검증했습니다.
 - [x64 SSE2 소스](skills/win-io/asm/pixels.S)는 실험용입니다. 시험 PC의 애플리케이션 제어 정책이 DLL 로드를 차단해 바이너리는 제공하지 않습니다. [화면 변화 비교](skills/win-io/asm/changes.wat)와 [줄 수 집계](skills/desk-io/asm/scan.wat)는 WebAssembly SIMD로 구현했습니다.
 
@@ -141,6 +152,10 @@ node bench/summary.mjs
 node bench/v4.mjs
 node bench/v5.mjs
 node bench/v6.mjs
+node bench/v7-changes.mjs
+node bench/research.mjs
+node bench/web-batch.mjs
+python -I -B bench/v7-preview.py
 node bench/changes.mjs
 node bench/scan.mjs
 node bench/files.mjs ./outputs

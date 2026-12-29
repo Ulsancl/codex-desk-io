@@ -3,26 +3,39 @@
 반복해서 대상을 검증할 때 현재 Chrome 도구의 JS 세션 안에 아래 함수를 한 번 정의한다. 외부 모듈이나 페이지 스크립트를 주입하지 않는다. 사용 중인 도구가 `tab.url`, `tab.title`과 아래 Playwright 메서드를 지원하는지 먼저 확인한다. URL은 관찰한 **정확한 주소**와 대조한다. 리디렉션, 화면 전환 또는 제목 변경 시 먼저 실제 도착 지점을 점검한다.
 
 ```js
+class WebEvidenceError extends Error {
+  constructor(message,status="changed"){super(message);this.status=status}
+}
 const bindWebIO = (() => {
   const tabs=new Map();
   const text=x=>typeof x==="string" && x.trim();
   const tidy=x=>x.replace(/\s+/g," ").trim();
-  return async (tab,address) => {
+  return async (tab,address,{expectedTitle,signal}={}) => {
     const key=tab.id ?? tab;
+    signal?.throwIfAborted();
     if (tabs.get(key)?.busy) throw Error("Action in progress");
     const slot={rev:0,busy:false};
     tabs.set(key,slot);
     const live=n=>{
-      if (tabs.get(key)!==slot || n!==slot.rev) throw Error("Inspect again");
+      signal?.throwIfAborted();
+      if ((tab.id??tab)!==key || tabs.get(key)!==slot || n!==slot.rev) throw Error("Inspect again");
     };
-    if (!text(address) || !/^https?:\/\/[^/?#\s@]+(?:[/?#]|$)/i.test(address) ||
-        /[\s\\]/.test(address) || await tab.url()!==address) throw Error("Check destination");
-    const title=await tab.title();
-    live(0);
+    let title;
+    try {
+      if (!text(address) || !/^https?:\/\/[^/?#\s@]+(?:[/?#]|$)/i.test(address) ||
+          /[\s\\]/.test(address) || await tab.url()!==address) throw new WebEvidenceError("Check destination");
+      live(0);
+      title=await tab.title();
+      live(0);
+      if (expectedTitle!==undefined && title!==expectedTitle) throw new WebEvidenceError("Page changed");
+    } catch (error) {
+      if (tabs.get(key)===slot) tabs.delete(key);
+      throw error;
+    }
     const check=async n=>{
       live(n);
       const [url,heading]=await Promise.all([tab.url(),tab.title()]);
-      if (url!==address || heading!==title) throw Error("Page changed");
+      if (url!==address || heading!==title) throw new WebEvidenceError("Page changed");
       live(n);
     };
     const unique=async loc=>{
@@ -58,7 +71,10 @@ const bindWebIO = (() => {
     async function passages(phrases,limit=120) {
       if (!Array.isArray(phrases)||!phrases.length||!phrases.every(text)||
           !Number.isInteger(limit)||limit<1||limit>500) throw Error("Check query");
-      if (!tab.playwright.evaluate) return readMany(phrases,limit);
+      if (typeof tab.playwright.evaluate!=="function") {
+        if (expectedTitle!==undefined) throw Error("Public DOM read unavailable");
+        return readMany(phrases,limit);
+      }
       const n=idle();
       const parts=await tab.playwright.evaluate(({address,title,queries,size})=>{
         if(document.URL!==address||document.title!==title) return null;
@@ -71,11 +87,10 @@ const bindWebIO = (() => {
         });
       },{address,title,queries:phrases.map(tidy),size:limit});
       live(n);
-      if (parts===null) throw Error("Page changed");
+      if (parts===null) throw new WebEvidenceError("Page changed");
       if (!Array.isArray(parts)||parts.length!==phrases.length||
-          parts.some(p=>typeof p!=="string"||!p.length)) throw Error("Check target");
-      if (await tab.url()!==address) throw Error("Page changed");
-      live(n);
+          parts.some(p=>typeof p!=="string"||!p.length)) throw new WebEvidenceError("Check target","unresolved");
+      await check(n);
       return parts;
     }
     const read=async(q,limit)=>(await readMany([q],limit))[0];

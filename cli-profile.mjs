@@ -26,7 +26,7 @@ const scripts='skills/win-io/scripts';
 const server=resolve(base,scripts,'desk_mcp.py');
 const source=resolve(dirname(fileURLToPath(import.meta.url)),scripts);
 requireLocal(py);
-for(const name of ['desk_mcp.py','native.py','native_api.py','window_frame.py','local_ocr.py','numerals.py']){
+for(const name of ['desk_mcp.py','native.py','native_api.py','window_frame.py','local_ocr.py','numerals.py','effects.py','interaction.py']){
   const installed=resolve(base,scripts,name);
   requireLocal(installed);
   if(!readFileSync(installed).equals(readFileSync(resolve(source,name))))
