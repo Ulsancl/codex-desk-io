@@ -1,0 +1,336 @@
+"""Reconcile selected public table values without web access or formula evaluation."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter,defaultdict
+import csv
+from datetime import date
+from decimal import Decimal,localcontext
+import io
+from pathlib import Path
+import re
+import sys
+import unicodedata
+from urllib.parse import urlsplit,urlunsplit
+
+if __package__ in ('',None):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+from local_files import MIB,decode,encode,read_local,require,safe_error
+
+
+NUMBER=re.compile(r'(?P<sign>[+\-−]?)(?P<amount>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?)(?P<percent>%?)')
+ID=re.compile(r'[a-z][a-z0-9_-]{0,39}')
+STATES=('agree','single_origin','partial','different','missing','duplicate','invalid','incompatible')
+MAX_KEYS=4096
+MAX_ROWS=12000
+
+
+def schema(obj,required,optional=()):
+    require(type(obj) is dict and set(required)<=obj.keys()<=set(required)|set(optional),'BAD_SCHEMA')
+
+
+def label(text,limit=120,blank=False):
+    require(type(text) is str and len(text)<=limit and (blank or text.strip()) and
+            not re.search(r'[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ud800-\udfff\ufffe\uffff]',text),
+            'INVALID_LABEL')
+    return unicodedata.normalize('NFC',text).strip()
+
+
+def link(value):
+    """Only explicit, readable public citations. Never request or follow a URL."""
+    value=label(value,512)
+    require(value.isascii() and value.startswith('https://') and
+            not re.search(r'''[\s@\\?<>"']|%(?:00|0[ad]|2f|5c|3f|40)''',value,re.I),
+            'PUBLIC_CITATION_REQUIRED')
+    try:parts=urlsplit(value)
+    except ValueError:raise ValueError('PUBLIC_CITATION_REQUIRED') from None
+    host=parts.netloc.lower()
+    require(0<len(host)<=253 and re.fullmatch(
+        r'(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}',host)
+        and not host.endswith(('.localhost','.local','.internal','.invalid','.test'))
+        and not re.search(r'(?:^|/)(?:\.{1,2}|%2e(?:%2e)?)(?:/|$)',parts.path,re.I),
+        'PUBLIC_CITATION_REQUIRED')
+    return urlunsplit(('https',host,parts.path or '/', '',parts.fragment))
+
+
+def value_of(text,unit,power=0):
+    """Accept unambiguous decimal strings only. Preserve raw notation separately."""
+    require(type(power) is int and -9<=power<=9,'BAD_POWER')
+    text=label(text,96)
+    match=NUMBER.fullmatch(text)
+    if not match or (match['percent'] and unit!='%'):return None
+    amount=match['amount'].replace(',','')
+    if len(amount.replace('.',''))>28 or len(amount.partition('.')[2])>12:return None
+    with localcontext() as ctx:
+        ctx.prec=64
+        val=Decimal(amount).scaleb(power)
+        if match['sign'] in ('-','−'):val=-val
+        if not val:return '0'
+        return format(val.normalize(),'f')
+
+
+def _headings(raw):
+    require(type(raw) is list and 1<=len(raw)<=64,'BAD_HEADERS')
+    paths=[]
+    for path in raw:
+        require(type(path) is list and 1<=len(path)<=8,'BAD_HEADER_PATH')
+        paths.append(tuple(label(x,256,True) for x in path))
+    return paths
+
+
+def _simple(headers,rows):
+    require(type(headers) is list and type(rows) is list,'BAD_TABLE')
+    paths=_headings([[text] for text in headers])
+    return paths,[{'index':i,'section':'TBODY','values':r,'rowHeaders':[]} for i,r in enumerate(rows,1)],[]
+
+
+def _table(table):
+    if type(table) is dict and 'columns' in table:
+        schema(table,('columns','data','spans'),('caption',))
+        label(table.get('caption',''),512,True)
+        return _headings(table['columns']),table['data'],table['spans']
+    if type(table) is dict and 'delimited' in table:
+        schema(table,('delimited','delimiter'))
+        content,sep=table['delimited'],table['delimiter']
+        require(type(content) is str and len(content)<=MIB and sep in (',','\t',';'),'BAD_DELIMITED')
+        try:
+            reader=csv.reader(io.StringIO(content.lstrip('\ufeff'),newline=''),delimiter=sep,strict=True)
+            headers=next(reader,None)
+            rows=[]
+            for row in reader:
+                require(len(rows)<MAX_ROWS,'TOO_MANY_ROWS')
+                rows.append(row)
+        except csv.Error:
+            raise ValueError('BAD_DELIMITED') from None
+        return _simple(headers,rows)
+    schema(table,('headers','rows'))
+    return _simple(table['headers'],table['rows'])
+
+
+def _selector(value,columns):
+    schema(value,('index','path'))
+    i=value['index']
+    require(type(i) is int and 0<=i<len(columns) and _headings([value['path']])[0]==columns[i],
+            'HEADER_CHANGED')
+    return i
+
+
+def _validate_rows(rows,columns,spans):
+    require(type(rows) is list and 1<=len(rows)<=MAX_ROWS and type(spans) is list and
+            len(spans)<=4096,'BAD_ROW_COUNT')
+    width=len(columns)
+    indexed={}
+    for row in rows:
+        schema(row,('index','values','section','rowHeaders'))
+        n=row['index']
+        require(type(n) is int and 1<=n<=MAX_ROWS+8 and
+                (not indexed or n==next(reversed(indexed))+1) and
+                row['section'] in ('TBODY','TFOOT'),'ROW_SEQUENCE')
+        require(type(row['values']) is list and len(row['values'])==width and
+                type(row['rowHeaders']) is list and len(row['rowHeaders'])<=width,'BAD_ROW_WIDTH')
+        for v in row['values']:
+            if v is not None:label(v,512,True)
+        for v in row['rowHeaders']:label(v,512,True)
+        indexed[n]=row
+    first=next(iter(indexed))
+    require(first<=8,'BAD_HEADER_DEPTH')
+    merged={}
+    used=set()
+    for sp in spans:
+        require(type(sp) is list and len(sp)==4 and all(type(x) is int for x in sp),'BAD_SPAN')
+        r,c,h,w=sp
+        require(1<=h<=400 and 1<=w<=64 and h*w>1 and 0<=r<r+h<=first+len(rows)
+                and 0<=c<c+w<=width and not r<first<r+h,'BAD_SPAN')
+        for y in range(r,r+h):
+            for x in range(c,c+w):
+                require((y,x) not in used and len(used)<8192,'BAD_SPAN')
+                used.add((y,x))
+                if y<first:continue
+                origin=y==r and x==c
+                require(indexed[y]['section']==indexed[r]['section'] and
+                        (indexed[y]['values'][x] is not None)==origin,'BAD_SPAN')
+                merged[y,x]=(r,c,h,w)
+    for y,row in indexed.items():
+        for x,v in enumerate(row['values']):
+            require(v is not None or (y,x) in merged,'MISSING_MERGE_ORIGIN')
+    return indexed,merged
+
+
+def _key(row,indices,indexed,merged):
+    key=[]
+    for x in indices:
+        val=row['values'][x]
+        span=merged.get((row['index'],x))
+        if span:
+            r,c,_,w=span
+            initial=indexed[r]['values'][c]
+            # Reuse only an explicitly scoped row header, never a data value.
+            require(w==1 and initial in row['rowHeaders'] and initial in indexed[r]['rowHeaders'],
+                    'AMBIGUOUS_MERGED_KEY')
+            val=initial
+        key.append(label(val,128))
+    return tuple(key)
+
+
+def _source(source,plan):
+    schema(source,('id','origin','title','url','accessed','period','unit','keys','value','table'),
+           ('missing','power','conversion','locator'))
+    for k in ('id','origin'):
+        require(type(source[k]) is str and ID.fullmatch(source[k]),'BAD_SOURCE_ID')
+    meta={k:label(source[k],160) for k in ('id','origin','title','period','unit','accessed')}
+    meta['url']=link(source['url'])
+    meta['locator']=label(source.get('locator',''),120,True)
+    try:valid=date.fromisoformat(meta['accessed']).isoformat()==meta['accessed']
+    except ValueError:valid=False
+    require(valid,'BAD_ACCESS_DATE')
+    power=source.get('power',0)
+    require(type(power) is int and -9<=power<=9,'BAD_POWER')
+    if power:
+        require(meta['unit']!=plan['unit'] and 'conversion' in source and
+                '%' not in (meta['unit'],plan['unit']),'CHECK_CONVERSION')
+        meta['conversion']=label(source['conversion'],120)
+    else:require('conversion' not in source,'CHECK_CONVERSION')
+    meta['power']=power
+    compatible=meta['period']==plan['period'] and (meta['unit']==plan['unit'] or bool(power))
+    meta['compatible']=compatible
+    missing=source.get('missing',[])
+    require(type(missing) is list and len(missing)<=20,'BAD_MISSING_CODES')
+    missing={label(v,40) for v in missing}
+    require(all(value_of(v,meta['unit'])!='0' for v in missing),'ZERO_IS_DATA')
+    columns,rows,spans=_table(source['table'])
+    indexed,merged=_validate_rows(rows,columns,spans)
+    require(type(source['keys']) is list and len(source['keys'])==len(plan['dimensions']),'BAD_KEY_COLUMNS')
+    ids=[_selector(item,columns) for item in source['keys']]
+    selected=_selector(source['value'],columns)
+    require(len(set(ids+[selected]))==len(ids)+1,'COLUMN_OVERLAP')
+    meta.update(keyColumns=[dict(index=i,path=list(columns[i])) for i in ids],
+                valueColumn=dict(index=selected,path=list(columns[selected])),footerRows=0)
+    records=defaultdict(list)
+    for n,row in indexed.items():
+        if row['section']=='TFOOT':
+            meta['footerRows']+=1
+            continue
+        key=_key(row,ids,indexed,merged)
+        raw=row['values'][selected]
+        cell={'row':n+1,'raw':raw}
+        if (n,selected) in merged:
+            cell['state']='merged'
+        elif not raw.strip() or label(raw,512) in missing:
+            cell['state']='missing'
+        elif not compatible:
+            cell['state']='incompatible'
+        else:
+            val=value_of(raw,meta['unit'],power) if len(raw)<=96 else None
+            if val is not None:cell.update(state='number',value=val)
+            else:cell['state']='invalid'
+        records[key].append(cell)
+    require(records,'NO_BODY_ROWS')
+    return meta,records,len(rows)
+
+
+def _groups(sources):
+    # Different anchors on the same page and declared republications never count twice.
+    ids={}
+    for i,src in enumerate(sources):
+        label_id=src['origin']
+        candidates={label_id}
+        for old in sources[:i]:
+            if old['origin']==src['origin'] or old['url'].split('#')[0]==src['url'].split('#')[0]:
+                candidates.add(ids[old['id']])
+        common=min(candidates)
+        ids={k:(common if v in candidates else v) for k,v in ids.items()}
+        ids[src['id']]=common
+    return ids
+
+
+def _evaluate(samples,meta,groups):
+    problems=[]
+    values=set()
+    lineage=set()
+    for entries,source in zip(samples,meta):
+        if len(entries)>1:problems.append('duplicate')
+        if not source['compatible']:problems.append('incompatible')
+        for cell in entries:
+            if cell['state']=='number':
+                values.add(cell['value'])
+                lineage.add(groups[source['id']])
+            elif cell['state'] in ('merged','invalid'):problems.append('invalid')
+    present=sum(1 for records in samples if any(c['state']=='number' for c in records))
+    if len(values)>1:problems.append('different')
+    if not present:problems.append('missing')
+    elif present<len(samples):problems.append('partial')
+    if present and len(lineage)==1:problems.append('single_origin')
+    problems=list(dict.fromkeys(problems))
+    state=next((s for s in ('duplicate','invalid','incompatible','different','missing','partial','single_origin')
+                if s in problems),'agree')
+    return dict(status=state,issues=problems,sourcesWithValues=present,origins=len(lineage),
+                agreedValue=next(iter(values)) if state=='agree' else None)
+
+
+def reconcile(plan):
+    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected',))
+    info={k:label(plan[k],140) for k in ('title','measure','period','unit')}
+    require(type(plan['dimensions']) is list and 1<=len(plan['dimensions'])<=3,'BAD_DIMENSIONS')
+    info['dimensions']=[label(v,48) for v in plan['dimensions']]
+    require(len(set(info['dimensions']))==len(info['dimensions']),'BAD_DIMENSIONS')
+    require(type(plan['sources']) is list and 2<=len(plan['sources'])<=8,'BAD_SOURCE_COUNT')
+    expected=plan.get('expected',[])
+    require(type(expected) is list and len(expected)<=MAX_KEYS,'BAD_EXPECTATIONS')
+    order={}
+    for item in expected:
+        require(type(item) is list and len(item)==len(info['dimensions']),'BAD_EXPECTATIONS')
+        key=tuple(label(s,128) for s in item)
+        require(key not in order,'DUPLICATE_EXPECTATION')
+        order[key]=True
+    sources=[]
+    records=[]
+    total=0
+    for source in plan['sources']:
+        meta,items,count=_source(source,info)
+        total+=count
+        require(total<=MAX_ROWS,'TOO_MANY_ROWS')
+        require(not any(s['id']==meta['id'] for s in sources),'DUPLICATE_SOURCE')
+        sources.append(meta)
+        records.append(items)
+        for key in items:order.setdefault(key,False)
+        require(len(order)<=MAX_KEYS,'TOO_MANY_KEYS')
+    groups=_groups(sources)
+    for src in sources:src['group']=groups[src['id']]
+    rows=[]
+    for key,wanted in order.items():
+        entries=[rec.get(key,[]) for rec in records]
+        verdict=_evaluate(entries,sources,groups)
+        if expected and not wanted:
+            verdict['issues'].append('unexpected')
+            verdict['status']='unexpected'
+            verdict['agreedValue']=None
+        rows.append(dict(key=list(key),samples=entries,**verdict))
+    tally=Counter(r['status'] for r in rows)
+    counts={state:tally[state] for state in (*STATES,'unexpected')}
+    return dict(**info,read_only=True,sources=sources,rows=rows,
+                summary={'keys':len(rows),'review':len(rows)-counts['agree'],'counts':counts})
+
+
+def load_request(raw):
+    data=sys.stdin.buffer.read(4*MIB+1) if raw=='-' else read_local(raw,{'.json'},4*MIB)
+    require(len(data)<=4*MIB,'REQUEST_TOO_LARGE')
+    return decode(data)
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(allow_abbrev=False,description=__doc__)
+    parser.add_argument('plan')
+    parser.add_argument('--details',action='store_true')
+    args=parser.parse_args(argv)
+    try:
+        result=reconcile(load_request(args.plan))
+        payload=encode(result if args.details else result['summary'])
+        require(len(payload)<=8*MIB,'OUTPUT_TOO_LARGE')
+        sys.stdout.buffer.write(payload+b'\n')
+        return 0
+    except Exception as exc:
+        sys.stderr.buffer.write(encode({'error':safe_error(exc)})+b'\n')
+        return 1
+
+
+if __name__=='__main__':sys.exit(main())

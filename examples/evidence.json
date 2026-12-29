@@ -1,0 +1,55 @@
+{
+  "title": "봄 학기 프로그램 등록 인원 대조",
+  "measure": "등록 인원",
+  "dimensions": ["과정"],
+  "period": "2026년 봄 학기",
+  "unit": "명",
+  "expected": [["그림"], ["공예"], ["연극"], ["합창"], ["영상"]],
+  "sources": [
+    {
+      "id": "desk",
+      "origin": "registration",
+      "title": "접수 현황 예시",
+      "url": "https://example.org/registration",
+      "accessed": "2026-04-10",
+      "locator": "접수 표의 등록 열",
+      "period": "2026년 봄 학기",
+      "unit": "명",
+      "keys": [{"index": 0, "path": ["과정"]}],
+      "value": {"index": 2, "path": ["등록"]},
+      "table": {
+        "headers": ["과정", "신청", "등록"],
+        "rows": [
+          ["그림", "36", "32"],
+          ["공예", "24", "20"],
+          ["연극", "11", "0"],
+          ["합창", "80", "61"],
+          ["영상", "34", "29"]
+        ]
+      }
+    },
+    {
+      "id": "rooms",
+      "origin": "coordinator",
+      "title": "반별 집계 예시",
+      "url": "https://example.net/classes",
+      "accessed": "2026-04-10",
+      "locator": "반별 인원 표의 확정 열",
+      "period": "2026년 봄 학기",
+      "unit": "명",
+      "keys": [{"index": 1, "path": ["과정"]}],
+      "value": {"index": 0, "path": ["확정"]},
+      "missing": ["미집계"],
+      "table": {
+        "headers": ["확정", "과정"],
+        "rows": [
+          ["29", "영상"],
+          ["32", "그림"],
+          ["미집계", "합창"],
+          ["0", "연극"],
+          ["21", "공예"]
+        ]
+      }
+    }
+  ]
+}

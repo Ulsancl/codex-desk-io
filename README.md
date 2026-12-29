@@ -83,6 +83,14 @@ python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png 
 
 ## 웹 조사와 검산
 
+[공개 표를 읽고 비교하는 방법](skills/jarvis-io/web/references/tables.md)을 따라 행과 열이 합쳐진 표를 읽을 수 있습니다. 순서가 달라도 항목 이름과 상위 열 제목으로 대조합니다. 적용 기간이 다르거나 중복·누락이 있는 수치는 따로 표시합니다.
+
+```powershell
+python -I -B -X utf8 skills/jarvis-io/scripts/evidence.py examples/evidence.json
+```
+
+예제는 가상의 접수 현황과 반별 집계를 비교합니다. 다섯 항목 중 세 항목이 일치하고, 한 항목은 숫자가 다르며, 나머지 한 항목은 한쪽 숫자가 없습니다. 0명과 미집계를 구분합니다. 공개 주소는 출처 표시용입니다. 이 명령은 웹에 연결하지 않습니다.
+
 [한글 HWPX와 PowerPoint](skills/jarvis-io/references/office.md)는 원본을 수정하지 않고 문단·병합 표·삽입 그림을 읽습니다. PowerPoint의 범주형 차트는 저장된 계열 값도 읽습니다. 한글 구역 번호와 인쇄된 쪽 번호는 다를 수 있습니다. 예전 `.hwp` 형식은 지원하지 않습니다.
 
 [PDF 페이지 읽기](skills/jarvis-io/references/pdf.md)에서는 한 번에 최대 16쪽을 선택해 본문, 그림과 문구 위치를 대조합니다. 이미지로만 구성된 페이지에는 선택적으로 Windows OCR을 사용합니다. 주석과 상호작용 양식 값은 별도 확인이 필요합니다. 로컬 PDF 처리에는 Pillow와 pypdfium2가 필요하며 시험에 사용한 버전은 13.0.0과 5.13.0입니다.
