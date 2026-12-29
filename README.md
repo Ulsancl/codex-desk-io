@@ -79,6 +79,8 @@ python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png 
 
 ## 웹 조사와 검산
 
+[PDF 페이지 읽기](skills/jarvis-io/references/pdf.md)에서는 한 번에 최대 16쪽을 선택해 본문, 그림과 문구 위치를 대조합니다. 이미지로만 구성된 페이지에는 선택적으로 Windows OCR을 사용합니다. 주석과 상호작용 양식 값은 별도 확인이 필요합니다. 로컬 PDF 처리에는 Pillow와 pypdfium2가 필요하며 시험에 사용한 버전은 13.0.0과 5.13.0입니다.
+
 같은 공개 탭의 문구는 묶어 읽습니다. 공개 수치표는 연도와 열을 지정해 필요한 자료만 추출합니다. [공개 자료 대조](skills/jarvis-io/web/references/research.md) · [긴 문구 찾기](skills/jarvis-io/web/references/research-simd.md) · [화면과 그림 판독](skills/jarvis-io/web/references/vision.md)
 
 입력 복사 비용과 정확도를 측정해 [공개 원문의 위치 검색](skills/jarvis-io/web/asm/research.wat), [두 이미지의 변경 영역](skills/jarvis-io/windows/asm/changes.wat), [큰 파일의 줄 수 집계](skills/jarvis-io/asm/scan.wat)에 직접 작성한 WebAssembly SIMD를 사용합니다. JS와 Python은 앱 연결, 문서 형식과 결과 검증을 맡습니다. 벤치마크의 개별 처리 속도를 전체 업무 속도로 해석하지 마세요.

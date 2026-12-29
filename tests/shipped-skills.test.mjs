@@ -11,6 +11,7 @@ const skills = {
   'jarvis-io': [
     'scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs', 'scripts/text.mjs',
     'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py','scripts/local_files.py','scripts/picture.py',
+    'scripts/pdf_reader.py','references/pdf.md',
     'windows/GUIDE.md', 'web/GUIDE.md',
     ...['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
      'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',

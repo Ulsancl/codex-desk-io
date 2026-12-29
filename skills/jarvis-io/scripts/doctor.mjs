@@ -25,7 +25,7 @@ const capabilities={
   text:existsSync(resolve(here,'text.mjs')),
   svg:existsSync(resolve(here,'draw.mjs')),
   picture:existsSync(resolve(here,'picture.py'))&&existsSync(resolve(location,'windows/scripts/visual.py')),
-  docx:false,imagesInWord:false,xlsx:false,
+  docx:false,imagesInWord:false,xlsx:false,pdf:false,
   windowsUI:'not tested',chrome:'not tested'
 };
 if(py){
@@ -33,6 +33,9 @@ if(py){
     {encoding:'utf8',timeout:15000,windowsHide:true});
   capabilities.docx=p.status===0;
   capabilities.imagesInWord=capabilities.docx&&p.stdout.trim()==='1';
+  const pdf=spawnSync(py,['-I','-B','-c','import PIL, pypdfium2'],
+      {encoding:'utf8',timeout:10000,windowsHide:true});
+  capabilities.pdf=pdf.status===0&&existsSync(resolve(here,'pdf_reader.py'));
 }
 try {
   const {Workbook,SpreadsheetFile}=await loadSheets();

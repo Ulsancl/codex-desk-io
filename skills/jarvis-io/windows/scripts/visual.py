@@ -241,7 +241,7 @@ def _masked(image,rect,masks):
     return part,hits
 
 
-def analyze(image,plan,*,check=lambda:None,reader=None):
+def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
     """OCR coordinates use the original plane even for downscaled preview images."""
     require(image.mode=='RGB' and image.width>0 and image.height>0 and
             image.width*image.height<=MAX_PIXELS,'BAD_FRAME')
@@ -254,7 +254,9 @@ def analyze(image,plan,*,check=lambda:None,reader=None):
                for a in plan['regions'] if a.get('preview')}
     frames=[]
     results=[]
-    budget=MAX_ENCODED
+    if encoded_limit is None:encoded_limit=MAX_ENCODED
+    require(type(encoded_limit) is int and 0<encoded_limit<=MAX_ENCODED,'IMAGE_TOO_LARGE')
+    budget=encoded_limit
     text_budget=MAX_TEXT
     last_rect=None
     for area in plan['regions']:
