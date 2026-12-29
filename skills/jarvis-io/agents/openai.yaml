@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jarvis IO"
+  short_description: "Windows와 Chrome을 문서·표·그림 작업에 연결하고 결과를 확인합니다"
+  default_prompt: "$jarvis-io로 지정한 자료를 정리해서 원본을 보존한 채 새 파일로 만들고 내용을 검증해 줘."

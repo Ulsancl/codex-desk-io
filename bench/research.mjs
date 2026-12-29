@@ -1,6 +1,6 @@
 // Synthetic public release notes. No external data, network, UI, or disk writes.
 import assert from 'node:assert/strict';
-import { searchSources } from '../skills/web-io/scripts/research.mjs';
+import { searchSources } from '../skills/jarvis-io/web/scripts/research.mjs';
 
 const phrases = ['첫 베타', '정식 배포', '최종 후보', '다음 회의', '시험판 공개',
   '이전 버전', '누락된 문구', '지원 종료', '[소식]', '미정', '검토 중', '🚀'];

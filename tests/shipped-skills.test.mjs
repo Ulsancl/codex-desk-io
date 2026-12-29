@@ -8,14 +8,18 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const skills = {
-  'desk-io': ['scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs',
-    'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py'],
-  'win-io': ['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
-    'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
-    'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
-    'scripts/desk_mcp.py','scripts/interaction.py','scripts/effects.py','references/mcp.md'],
-  'web-io': ['references/guard.md','references/vision.md','references/research.md',
-    'references/research-simd.md','scripts/research.mjs','asm/research.wat'],
+  'jarvis-io': [
+    'scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs', 'scripts/text.mjs',
+    'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py',
+    'windows/GUIDE.md', 'web/GUIDE.md',
+    ...['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
+     'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
+     'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
+     'scripts/jarvis_mcp.py','scripts/interaction.py','scripts/effects.py','references/mcp.md']
+      .map(name=>'windows/'+name),
+    ...['references/guard.md','references/vision.md','references/research.md',
+      'references/research-simd.md','scripts/research.mjs','asm/research.wat'].map(name=>'web/'+name)
+  ]
 };
 
 for (const [name, files] of Object.entries(skills)) {
@@ -26,16 +30,16 @@ for (const [name, files] of Object.entries(skills)) {
     assert.ok(header, `${name}: missing front matter`);
     assert.equal(/^name:[ \t]*(\S+)[ \t]*$/m.exec(header[1])?.[1], name);
     assert.match(header[1], /^description:[ \t]*\S/m);
-    const links = [...doc.matchAll(/\]\((references\/[\w.-]+\.md)\)/g)].map(m => m[1]);
+    const links = [...doc.matchAll(/\]\(((?:web\/|windows\/)?(?:references\/)?[\w.-]+\.md)\)/g)].map(m => m[1]);
     for (const file of new Set(['agents/openai.yaml', ...files, ...links])) {
       assert.ok(readFileSync(join(dir, file), 'utf8').trim(), `${name}/${file} is empty`);
     }
   });
 }
 
-test('real package passes read-only preflight for all three skills', t => {
+test('real package passes read-only preflight for the single unified skill', t => {
   // Only the destination is temporary. Never synthesize missing package files.
-  const home = mkdtempSync(join(realpathSync(tmpdir()), 'desk-io package '));
+  const home = mkdtempSync(join(realpathSync(tmpdir()), 'jarvis-io package '));
   t.after(() => rmdirSync(home));
   const result = spawnSync(process.execPath, [join(root, 'install.mjs'), '--check'], {
     cwd: home, encoding: 'utf8', windowsHide: true, timeout: 15000,

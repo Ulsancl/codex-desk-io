@@ -2,7 +2,7 @@
 // and clearing in both versions. PNG decoding and disk access are excluded.
 import assert from 'node:assert/strict';
 import {changes as v6} from './v7-changes-v6.mjs';
-import {changes as v7} from '../skills/win-io/scripts/changes.mjs';
+import {changes as v7} from '../skills/jarvis-io/windows/scripts/changes.mjs';
 
 const warmup=8, rounds=24;
 const median=values=>{

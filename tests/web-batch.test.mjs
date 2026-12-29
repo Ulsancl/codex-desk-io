@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // Execute the two published snippets, including the page callback. No browser.
-const snippet=name=>readFileSync(new URL('../skills/web-io/references/'+name+'.md',import.meta.url),'utf8')
+const snippet=name=>readFileSync(new URL('../skills/jarvis-io/web/references/'+name+'.md',import.meta.url),'utf8')
   .split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const {readSources,bindWebIO}=runInNewContext(
   snippet('guard')+'\n'+snippet('research')+'\n;({readSources,bindWebIO})',{}, {timeout:500});

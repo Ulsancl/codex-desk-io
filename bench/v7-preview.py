@@ -7,8 +7,8 @@ import time
 from PIL import Image,ImageDraw
 
 base=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(base/'skills/win-io/scripts'),str(base/'tests')]
-from test_desk_mcp import Doc
+sys.path[:0]=[str(base/'skills/jarvis-io/windows/scripts'),str(base/'tests')]
+from test_jarvis_mcp import Doc
 import native
 
 

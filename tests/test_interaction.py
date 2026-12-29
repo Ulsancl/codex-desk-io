@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 HERE=Path(__file__).resolve().parent
-sys.path[:0]=[str(HERE.parent/'skills'/'win-io'/'scripts'),str(HERE)]
-from test_desk_mcp import Doc,rpc,tool
-from desk_mcp import Session,serve
+sys.path[:0]=[str(HERE.parent/'skills'/'jarvis-io'/'windows'/'scripts'),str(HERE)]
+from test_jarvis_mcp import Doc,rpc,tool
+from jarvis_mcp import Session,serve
 from interaction import Interaction
 from native_api import InputRace
 import native
@@ -237,7 +237,7 @@ class Continuation(unittest.TestCase):
         class Writer(io.BytesIO):
             def flush(self):done.set()
         writer=Writer()
-        with patch('desk_mcp.Session',return_value=self.s):
+        with patch('jarvis_mcp.Session',return_value=self.s):
             serve(Reader(),writer)
         out=json.loads(writer.getvalue())['result']
         self.assertTrue(out['isError'])

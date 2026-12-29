@@ -5,9 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderSvg } from '../skills/desk-io/scripts/draw.mjs';
+import { renderSvg } from '../skills/jarvis-io/scripts/draw.mjs';
 
-const script = fileURLToPath(new URL('../skills/desk-io/scripts/draw.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../skills/jarvis-io/scripts/draw.mjs', import.meta.url));
 const example = fileURLToPath(new URL('../examples/drawing.json', import.meta.url));
 const draw = (...shapes) => renderSvg({ width: 320, height: 200, shapes });
 const label = { type: 'text', x: 10, y: 50, text: '한글' };

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Jarvis IO · Windows"
+  short_description: "대상 창을 표시하고 일반 입력 후 이어서 작업하며 Esc로 중지합니다"

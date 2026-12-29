@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { searchSources } from '../skills/web-io/scripts/research.mjs';
+import { searchSources } from '../skills/jarvis-io/web/scripts/research.mjs';
 
-const cli = fileURLToPath(new URL('../skills/web-io/scripts/research.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../skills/jarvis-io/web/scripts/research.mjs', import.meta.url));
 const rows = text => [{ id: 's1', text }];
 const results = (text, phrases, backend) => searchSources(rows(text), phrases, { backend })[0];
 const verify = (text, phrases) => {
@@ -91,7 +91,7 @@ test('CLI accepts BOM JSON, emits only labels and positions, keeps malformed inp
 });
 
 test('auto falls back when SIMD is unavailable, explicitly requested SIMD fails', async () => {
-  const { searchSources: isolated } = await import('../skills/web-io/scripts/research.mjs?no-simd');
+  const { searchSources: isolated } = await import('../skills/jarvis-io/web/scripts/research.mjs?no-simd');
   const saved = globalThis.WebAssembly;
   try {
     globalThis.WebAssembly = undefined;

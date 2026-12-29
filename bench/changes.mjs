@@ -1,4 +1,4 @@
-import {changes} from '../skills/win-io/scripts/changes.mjs';
+import {changes} from '../skills/jarvis-io/windows/scripts/changes.mjs';
 import assert from 'node:assert/strict';
 const w=1920,h=1080;
 const a=Buffer.alloc(w*h*4,240), b=Buffer.from(a);

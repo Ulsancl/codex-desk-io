@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { scanBytes, scanFile } from '../skills/desk-io/scripts/scan.mjs';
+import { scanBytes, scanFile } from '../skills/jarvis-io/scripts/scan.mjs';
 
-const fixture = fileURLToPath(new URL('../skills/desk-io/scripts/scan.mjs', import.meta.url));
+const fixture = fileURLToPath(new URL('../skills/jarvis-io/scripts/scan.mjs', import.meta.url));
 const chunk = 256 * 1024;
 // Independent feature probe: (module (func (drop (i8x16.splat (i32.const 0))))).
 // A damaged embedded kernel must fail tests on a SIMD-capable runtime.
@@ -76,7 +76,7 @@ test('auto falls back if WebAssembly is unavailable', async () => {
   const original = globalThis.WebAssembly;
   try {
     globalThis.WebAssembly = undefined;
-    const fallback = await import('../skills/desk-io/scripts/scan.mjs?unsupported');
+    const fallback = await import('../skills/jarvis-io/scripts/scan.mjs?unsupported');
     assert.deepEqual(fallback.scanBytes(Buffer.alloc(9000, 10)),
       { bytes: 9000, lf: 9000, lines: 9000, backend: 'js' });
     assert.throws(() => fallback.scanBytes(Buffer.alloc(9000), { backend: 'wasm-simd' }), /unavailable/);

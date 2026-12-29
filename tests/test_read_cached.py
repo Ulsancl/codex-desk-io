@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile, ZIP_DEFLATED
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "desk-io" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / 'skills'/'jarvis-io' / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import read_cached as reader
 
