@@ -23,6 +23,7 @@ def read(path,plan,*,values=False):
           'columns':table['columns'],'rows':len(table['data']),'merges':len(table['spans']),
           'cached_formulas':value['local']['formula_count'],'recalculated':False,'read_only':True}
     if values:data['table']=table
+    if kind=='.pdf':data.update(x=value['x'],y=value['y'],text_source='pdf_layer')
     return data
 
 
@@ -60,6 +61,7 @@ def collect(request,sources):
         source=read_local(path,{kind},min(remaining,32*MIB))
         remaining-=len(source)
         fields=table_source.inspect(source,kind,item.pop('select'))
+        for axis in ('x','y'):fields.pop(axis,None)
         resolved.append(item|fields)
     plan=request|{'sources':resolved}
     require(len(encode(plan))<=8*MIB,'RESULT_TOO_LARGE')

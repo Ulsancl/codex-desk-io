@@ -1,0 +1,169 @@
+"""Extract an explicitly selected PDF table using text boxes and a rendered page.
+
+No guesses from nearby text. Unreadable, hidden and boundary-spanning text
+is withheld. This is not a redaction or document authentication tool.
+"""
+from __future__ import annotations
+
+from bisect import bisect_right
+from contextlib import closing
+import ctypes as c
+import math
+import unicodedata
+
+from local_files import MIB,require
+from pdf_reader import MIN_DPI,MAX_DPI
+from local_ocr import region
+import table_vision
+
+
+def validate(plan):
+    allowed={'page','dpi','x','y','area','shape','header_rows','source_sha256','row_headers'}
+    require(type(plan) is dict and plan.keys()<=allowed and 'page' in plan,'BAD_PDF_TABLE')
+    require(type(plan['page']) is int and 1<=plan['page']<=10000,'BAD_PAGE')
+    dpi=plan.get('dpi',120)
+    require(type(dpi) is int and MIN_DPI<=dpi<=MAX_DPI,'BAD_DPI')
+    if 'area' in plan:
+        require('shape' in plan and not {'x','y'}.intersection(plan) and type(plan['area']) is list,
+                'BAD_PDF_TABLE')
+        box=region((16384,16384),plan['area'])
+        table_vision.validate({'shape':plan['shape']},(box[2]-box[0],box[3]-box[1]))
+        rows,cols=plan['shape']
+    else:
+        require('shape' not in plan,'BAD_PDF_TABLE')
+        for key in ('x','y'):
+            seq=plan.get(key)
+            require(type(seq) is list and 2<=len(seq)<=129 and
+                    all(type(x) is int and 0<=x<=16384 for x in seq) and
+                    all(b-a>=6 for a,b in zip(seq,seq[1:])),'BAD_PDF_TABLE_EDGES')
+        rows,cols=len(plan['y'])-1,len(plan['x'])-1
+    require(2<=rows<=128 and 1<=cols<=32 and rows*cols<=512,'PDF_TABLE_LIMIT')
+    return 1,1,cols,rows
+
+
+def _box(raw_box,converter):
+    l,b,r,t=raw_box
+    require(all(math.isfinite(v) and abs(v)<1e7 for v in raw_box),'BAD_PDF_GEOMETRY')
+    a,c0=converter.to_bitmap(l,b)
+    d,e=converter.to_bitmap(r,t)
+    return min(a,d),min(c0,e),max(a,d),max(c0,e)
+
+
+def _overlaps(box,area):
+    return box[0]<area[2] and box[2]>area[0] and box[1]<area[3] and box[3]>area[1]
+
+
+def _annotations(raw,page,conv,area):
+    count=raw.FPDFPage_GetAnnotCount(page)
+    require(0<=count<=1024,'CHECK_ANNOTATIONS')
+    for i in range(count):
+        item=raw.FPDFPage_GetAnnot(page,i)
+        require(item,'CHECK_ANNOTATIONS')
+        try:
+            rect=raw.FS_RECTF()
+            require(raw.FPDFAnnot_GetRect(item,c.byref(rect)),'CHECK_ANNOTATIONS')
+            box=_box((rect.left,rect.bottom,rect.right,rect.top),conv)
+            require(not _overlaps(box,area),'ANNOTATED_TABLE')
+        finally:raw.FPDFPage_CloseAnnot(item)
+
+
+def _visible_char(raw,text,i,frame,box):
+    require(raw.FPDFText_IsGenerated(text,i)==0 and raw.FPDFText_HasUnicodeMapError(text,i)==0,
+            'UNRELIABLE_PDF_TEXT')
+    obj=raw.FPDFText_GetTextObject(text,i)
+    require(obj and raw.FPDFTextObj_GetTextRenderMode(obj) in (
+        raw.FPDF_TEXTRENDERMODE_FILL,raw.FPDF_TEXTRENDERMODE_FILL_STROKE),'UNRENDERED_PDF_TEXT')
+    require(abs(raw.FPDFText_GetCharAngle(text,i))<.02,'ROTATED_TEXT')
+    channels=[c.c_uint() for _ in range(4)]
+    require(raw.FPDFText_GetFillColor(text,i,*map(c.byref,channels)) and channels[3].value,
+            'UNRENDERED_PDF_TEXT')
+    extrema=frame.crop(box).getextrema()
+    require(any(b-a>=12 for a,b in extrema) and
+            all(lo-80<=color.value<=hi+80 for color,(lo,hi) in zip(channels,extrema)),
+            'TEXT_RENDER_MISMATCH')
+
+
+def _collect(raw,text,frame,converter,xs,ys):
+    count=text.count_chars()
+    require(0<count<=80000,'NO_USABLE_TEXT_LAYER')
+    area=(xs[0],ys[0],xs[-1],ys[-1])
+    cells=[[[] for _ in xs[:-1]] for _ in ys[:-1]]
+    seen=set()
+    for i in range(count):
+        box=_box(text.get_charbox(i),converter)
+        if not _overlaps(box,area):continue
+        value=raw.FPDFText_GetUnicode(text,i)
+        require(0<value<=0x10FFFF,'UNRELIABLE_PDF_TEXT')
+        glyph=chr(value)
+        if glyph.isspace():continue
+        require(unicodedata.category(glyph) not in ('Cc','Cf','Cs','Co','Cn') and glyph!='\ufffd',
+                'UNRELIABLE_PDF_TEXT')
+        l,t,r,b=box
+        col=bisect_right(xs,l)-1
+        row=bisect_right(ys,t)-1
+        require(0<=col<len(xs)-1 and 0<=row<len(ys)-1 and l<r<=xs[col+1] and t<b<=ys[row+1],
+                'TEXT_CROSSES_EDGE')
+        require(box not in seen and len(seen)<32768,'OVERLAPPING_OR_EXCESS_TEXT')
+        seen.add(box)
+        inset=(max(xs[col],l-1),max(ys[row],t-1),min(xs[col+1],r+1),min(ys[row+1],b+1))
+        _visible_char(raw,text,i,frame,inset)
+        cells[row][col].append(glyph)
+    require(seen,'NO_USABLE_TEXT_LAYER')
+    matrix=[]
+    for i,chars in enumerate(cells):
+        row=[]
+        for j,visible in enumerate(chars):
+            a,b=converter.to_page(xs[j],ys[i+1])
+            d,e=converter.to_page(xs[j+1],ys[i])
+            piece=text.get_text_bounded(min(a,d),min(b,e),max(a,d),max(b,e))
+            # Whitespace may be generated by the PDF reader. Every returned
+            # non-space character must also have passed geometry/visibility checks.
+            require(''.join(piece.split())==''.join(visible),'AMBIGUOUS_PDF_TEXT')
+            require(len(piece)<=1024,'CELL_TOO_LONG')
+            if not visible:
+                # An illustration, scan or outline-only number is not an empty cell.
+                pad=min(4,(xs[j+1]-xs[j]-1)//2,(ys[i+1]-ys[i]-1)//2)
+                patch=frame.crop((xs[j]+pad,ys[i]+pad,xs[j+1]-pad,ys[i+1]-pad))
+                require(not any(hi-lo>=12 for lo,hi in patch.getextrema()),'CELL_WITHOUT_TEXT_LAYER')
+            row.append(' '.join(piece.split()))
+        matrix.append(row)
+    return matrix
+
+
+def extract(data,plan):
+    validate(plan)
+    require(type(data) is bytes and len(data)<=32*MIB and data.startswith(b'%PDF-'),'INVALID_PDF')
+    try:
+        import pypdfium2 as pdf
+        import pypdfium2.raw as raw
+    except ImportError:raise ValueError('PDFIUM_UNAVAILABLE') from None
+    try:
+        with closing(pdf.PdfDocument(data)) as doc:
+            require(raw.FPDF_GetSecurityHandlerRevision(doc)==-1,'PROTECTED_PDF')
+            require(1<=plan['page']<=len(doc)<=10000,'PAGE_OUT_OF_RANGE')
+            with closing(doc[plan['page']-1]) as page:
+                scale=plan.get('dpi',120)/72
+                width,height=page.get_size()
+                require(page.get_rotation()==0,'ROTATED_PAGE')
+                require(all(math.isfinite(x) and 0<x<=14400 for x in (width,height)),'BAD_PAGE_SIZE')
+                dims=math.ceil(width*scale),math.ceil(height*scale)
+                require(max(dims)<=16384 and math.prod(dims)<=16777216,'PAGE_TOO_LARGE')
+                if 'area' in plan:rect=region(dims,plan['area'])
+                else:require(plan['x'][-1]<=dims[0] and plan['y'][-1]<=dims[1],'OUTSIDE_PDF_PAGE')
+                with closing(page.render(scale=scale,may_draw_forms=False,draw_annots=False)) as bitmap:
+                    require((bitmap.width,bitmap.height)==dims,'PAGE_SIZE_CHANGED')
+                    with bitmap.to_pil() as image:frame=image.convert('RGB')
+                    if 'area' in plan:
+                        layout=table_vision.geometry(frame.crop(rect),{'shape':plan['shape']})
+                        require(layout is not None,'GRID_NOT_CONFIRMED')
+                        xs=[rect[0]+i for i in layout[0]]
+                        ys=[rect[1]+i for i in layout[1]]
+                    else:xs,ys=plan['x'],plan['y']
+                    conv=bitmap.get_posconv(page)
+                    _annotations(raw,page,conv,(xs[0],ys[0],xs[-1],ys[-1]))
+                    with closing(page.get_textpage()) as text:
+                        return _collect(raw,text,frame,conv,xs,ys),xs,ys
+    except (pdf.PdfiumError,OverflowError):
+        raise ValueError('UNREADABLE_OR_PROTECTED_PDF') from None
+    except AttributeError:
+        raise ValueError('PDFIUM_API_REQUIRED') from None

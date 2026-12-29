@@ -141,7 +141,7 @@ Excel 패키지를 찾지 못하면 Codex에서 제공하는 Node를 사용하�
 
 ## 파일 예제
 
-[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWPX·PPTX·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. 표의 필요한 부분만 골라서 원래 행 번호를 남기고, 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
+[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWPX·PPTX·PDF·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
 
 ```powershell
 node jarvis.mjs report create examples/evidence.json sample-source
