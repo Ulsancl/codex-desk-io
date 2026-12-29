@@ -17,6 +17,7 @@ description: "Windows 앱, Chrome, Excel·Word 문서, UTF-8 텍스트와 SVG �
 | UTF-8 문서 작성, 줄 단위 읽기, 여러 문구 수정 | [text.mjs](references/text.md) | 인코딩·줄바꿈·치환 횟수와 원본 보존 |
 | 큰 로컬 파일의 바이트 수와 줄 수 | [scan.mjs](references/scan.md) | 마지막 줄과 LF 개수, 선택된 처리 방식 |
 | 도형·벡터 일러스트·안내 그림 | [draw.mjs](references/draw.md) | SVG 렌더링, 한글 표시와 잘림 |
+| 로컬 그림·창의 여러 영역에서 글자·색·그래프 대조 | [사진·화면 분석](references/visual.md)에서 `regions`와 `masks` 설정 | 같은 장면인지, 원본 크기, 중복·누락 문구와 범례 |
 | Chrome 탭 분석, 요약, 차트와 그림 읽기 | [웹 안내](web/GUIDE.md)와 [탭 화면 분석](web/references/vision.md) | 실제 픽셀, 표·본문 근거, 화면에 없는 정보의 구분 |
 | 여러 공개 출처의 근거 확인 | [출처 대조](web/references/research.md), 확보한 긴 공개 원문은 [SIMD 검색](web/references/research-simd.md) | 출처 주소와 시점, 문구별 위치, 중복·불일치 |
 | 로그인 탭·웹 입력 | [웹 안내](web/GUIDE.md)와 연결된 브라우저 설명 | 프로필과 대상, 변경 전후 값 |

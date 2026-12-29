@@ -24,6 +24,7 @@ const capabilities={
   scan:scanBytes(Buffer.alloc(8192,10)).backend,
   text:existsSync(resolve(here,'text.mjs')),
   svg:existsSync(resolve(here,'draw.mjs')),
+  picture:existsSync(resolve(here,'picture.py'))&&existsSync(resolve(location,'windows/scripts/visual.py')),
   docx:false,imagesInWord:false,xlsx:false,
   windowsUI:'not tested',chrome:'not tested'
 };
@@ -43,7 +44,7 @@ const suite=process.env.LOCALAPPDATA && resolve(process.env.LOCALAPPDATA,'DeskIO
 const runner=process.env.JARVIS_IO_NATIVE_PYTHON || process.env.DESK_IO_NATIVE_PYTHON ||
   (fresh&&existsSync(fresh)?fresh:suite&&existsSync(suite)?suite:py);
 capabilities.nativeWindows={files:['native.py','window_frame.py','local_ocr.py','native_api.py','numerals.py',
-  'jarvis_mcp.py','interaction.py','effects.py'].every(n=>existsSync(resolve(desktop,n))),pillow:false,ocrLanguages:[],input:'not tested'};
+  'jarvis_mcp.py','interaction.py','effects.py','visual.py'].every(n=>existsSync(resolve(desktop,n))),pillow:false,ocrLanguages:[],input:'not tested'};
 if(process.platform==='win32' && runner && isAbsolute(runner) && !/^[/\\]{2}/.test(runner)){
   const test=spawnSync(runner,['-I','-B','-X','utf8','-c',[
     'import json,PIL',
