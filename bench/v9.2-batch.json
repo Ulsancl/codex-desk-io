@@ -1,0 +1,84 @@
+[
+  {
+    "sizes": [
+      5,
+      6,
+      7,
+      8
+    ],
+    "pairs": 4,
+    "milliseconds": [
+      {
+        "individual": 5180.989,
+        "individualCheck": 70.254,
+        "batch": 1606.375,
+        "batchCheck": 68.124
+      },
+      {
+        "batch": 1575.189,
+        "batchCheck": 69.967,
+        "individual": 4994.639,
+        "individualCheck": 69.664
+      },
+      {
+        "individual": 5002.586,
+        "individualCheck": 63.917,
+        "batch": 1554.258,
+        "batchCheck": 63.857
+      },
+      {
+        "batch": 1589.242,
+        "batchCheck": 62.429,
+        "individual": 5080.196,
+        "individualCheck": 76.038
+      }
+    ],
+    "medianMs": {
+      "individual": 5041.391,
+      "individualCheck": 69.959,
+      "batch": 1582.216,
+      "batchCheck": 65.99
+    }
+  },
+  {
+    "sizes": [
+      100,
+      101,
+      102,
+      103
+    ],
+    "pairs": 4,
+    "milliseconds": [
+      {
+        "individual": 6205.454,
+        "individualCheck": 97.333,
+        "batch": 2589.69,
+        "batchCheck": 93.615
+      },
+      {
+        "batch": 2528.04,
+        "batchCheck": 90.708,
+        "individual": 6169.515,
+        "individualCheck": 97.582
+      },
+      {
+        "individual": 6245.928,
+        "individualCheck": 94.658,
+        "batch": 2528.539,
+        "batchCheck": 92.359
+      },
+      {
+        "batch": 2518.307,
+        "batchCheck": 92.979,
+        "individual": 6183.548,
+        "individualCheck": 98.258
+      }
+    ],
+    "medianMs": {
+      "individual": 6194.501,
+      "individualCheck": 97.457,
+      "batch": 2528.289,
+      "batchCheck": 92.669
+    }
+  }
+]

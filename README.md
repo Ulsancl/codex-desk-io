@@ -92,6 +92,8 @@ python -I -B -X utf8 skills/jarvis-io/scripts/report.py verify examples/evidence
 
 이 예제에는 Codex에 포함된 Node.js와 `@oai/artifact-tool`, Python과 python-docx가 필요합니다. `sample-report`는 새 폴더여야 합니다. 저장이 끝나면 `comparison.xlsx`, `brief.docx`와 검사 결과 `verification.json`이 생깁니다.
 
+여러 대조 작업을 준비했다면 [여러 보고서 만들기](skills/jarvis-io/references/reports.md)에서 `batch`와 `verify-batch`를 사용하세요. 한 번 실행할 때 최대 12개 계획을 처리하고 각 결과를 별도 폴더에 보관합니다.
+
 [공개 표를 읽고 비교하는 방법](skills/jarvis-io/web/references/tables.md)을 따라 행과 열이 합쳐진 표를 읽을 수 있습니다. 순서가 달라도 항목 이름과 상위 열 제목으로 대조합니다. 적용 기간이 다르거나 중복·누락이 있는 수치는 따로 표시합니다.
 
 ```powershell

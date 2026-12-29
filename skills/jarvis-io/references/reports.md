@@ -20,6 +20,20 @@ python -I -B -X utf8 "$scripts/report.py" create research.json reports-01 --figu
 python -I -B -X utf8 "$scripts/report.py" verify research.json reports-01 --figure first chart.png "보고서에 표시된 월별 수치"
 ```
 
+## 여러 보고서 만들기
+
+여러 독립적인 대조 작업의 입력을 준비했다면 JSON 배열에 각 계획을 순서대로 넣는다. 파일 경로 목록이나 여러 자료를 같은 행으로 합친 계획과 구별한다. 모두 같은 출처로 합산해도 되는지 불확실하면 각각 독립된 계획으로 유지한다.
+
+```powershell
+python -I -B -X utf8 "$scripts/report.py" batch plans.json reports-02
+python -I -B -X utf8 "$scripts/report.py" verify-batch plans.json reports-02
+```
+
+- 엑셀 처리기를 한 번 시작해 보고서마다 별도의 통합 문서를 만든 뒤 종료한다. 각각 다른 엑셀·워드 사본을 열어 대조한다. 첫 보고서는 `report-01`, 두 번째는 `report-02`에 저장한다. 파일명은 원문에서 가져오지 않는다.
+- 그림을 추가할 때는 번호를 명시한다. 예를 들어 `--figure 2:desk graph.png "두 번째 보고서의 접수 현황"`은 두 번째 계획의 `desk` 자료에 연결한다. 검증 때도 같은 옵션을 전달한다.
+- 배열은 1~12개 계획을 받는다. 전체 4,000항목, 원문 12,000행, 입력 JSON 4MiB, 그림 데이터 인코딩 후 합계 12MiB 이내다. 개별 계획의 크기 상한도 유지한다.
+- 전체 검증을 끝내기 전에는 결과 폴더를 만들지 않는다. 디스크에 쓰다가 실패하면 일부 파일이 남을 수 있다. `batch.json`은 모든 쌍을 저장·확인한 뒤에만 기록한다. 이 파일이 없거나 `verify-batch`에서 거부되면 완료된 묶음으로 취급하지 않는다.
+
 ## 결과 확인
 
 - `comparison.xlsx`의 **대조** 시트에서는 자료 번호 순으로 비교용 수치와 판정을 본다. 두 자료의 차이는 자료 2에서 자료 1을 뺀 값이다. 세 자료 이상은 최댓값에서 최솟값을 뺀다. 비율은 퍼센트포인트로 비교한다. 원래 자릿수를 지키기 위해 엑셀 숫자로 정확히 다루기 어려운 값은 행 전체를 십진 문자열로 비교하고 차이 계산은 보류한다.
