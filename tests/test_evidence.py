@@ -29,6 +29,42 @@ def document(a='0',b='0'):
 
 
 class Evidence(unittest.TestCase):
+    def test_public_example_distinguishes_valid_but_incomparable_measurements(self):
+        plan=ev.load_request(ROOT/'examples/observation-scopes.json')
+        evidence=ev.reconcile(plan)
+        self.assertEqual(evidence['summary']['counts']['incompatible'],1)
+        first=evidence['rows'][0]
+        self.assertNotIn('partial',first['issues'])
+        self.assertNotIn('different',first['issues'])
+        self.assertIsNone(first['agreedValue'])
+        self.assertEqual([v[0]['row'] for v in first['samples']],[86,112,None])
+        self.assertEqual([s['reasons'] for s in evidence['sources']],[[],['basis'],['basis']])
+
+    def test_edition_cutoff_not_access_or_observation_date(self):
+        p=document()
+        p.update(as_of='2026-04-05',basis='program count')
+        for src in p['sources']:src.update(basis='program count',version_date='2026-04-05')
+        self.assertEqual(ev.reconcile(p)['rows'][0]['status'],'agree')
+        p['sources'][1]['version_date']='2026-04-06'
+        self.assertEqual(ev.reconcile(p)['sources'][1]['reasons'],['newer_version'])
+        del p['sources'][1]['version_date']
+        self.assertEqual(ev.reconcile(p)['sources'][1]['reasons'],['undated'])
+        del p['sources'][1]['basis']
+        self.assertEqual(ev.reconcile(p)['sources'][1]['reasons'],['basis','undated'])
+        p['sources'][1]['version_date']='2026-05-01'
+        with self.assertRaisesRegex(ValueError,'VERSION_AFTER_ACCESS'):ev.reconcile(p)
+        for value in ('2026-02-30','2025-13-01','20261229',None):
+            with self.assertRaisesRegex(ValueError,'BAD_VERSION_DATE'):ev.reconcile(p|dict(as_of=value))
+
+    def test_source_lines_are_exact_and_cannot_duplicate_or_forge_locations(self):
+        p=fixture()
+        for values in ([1,2,3,4,4],[True,2,3,4,5],[2],['one',2,3,4,5],None):
+            p['sources'][0]['source_rows']=values
+            with self.assertRaises(ValueError):ev.reconcile(p)
+        p['sources'][0].update(source_rows=[1,2,3,4,5],local=dict(
+            sha256='1'*64,first_row=81,format='xlsx',formula_count=0))
+        with self.assertRaisesRegex(ValueError,'BAD_SOURCE_ROWS'):ev.reconcile(p)
+
     def test_browser_matrix_to_offline_evidence(self):
         # Feed the actual JS output across the UTF-8 boundary, without network access.
         code="""

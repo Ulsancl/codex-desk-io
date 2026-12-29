@@ -112,6 +112,11 @@ def overview(model):
     matches=model['summary']['counts']['agree']
     review=n-matches
     line=f"{model['period']} 기준으로 {n:,}개 항목을 비교했습니다. "
+    if model.get('basis'):line+=f"비교 대상은 {model['basis']}입니다. "
+    if model.get('as_of'):line+=f"판본 기준일은 {model['as_of']}입니다. "
+    exceptions=[s for s in model['sources'] if s.get('reasons')]
+    if exceptions and all(s['reasons']==['basis'] for s in exceptions):
+        return line+f'{len(exceptions)}개 자료는 대상 범위가 달라 수치의 일치 여부를 판단하지 않았습니다.'
     if not review:return line+'모든 항목의 수치가 일치합니다.'
     if not matches:return line+'모든 항목에 추가 확인이 필요합니다.'
     return line+f'{matches:,}개 항목의 수치가 일치하며 {review:,}개 항목은 추가 확인이 필요합니다.'
@@ -135,7 +140,7 @@ def build_word(model):
         if src['url']:_link(p,src['title'],src['url'])
         else:p.add_run(src['title']).bold=True
         suffix=', '.join(v for v in (src['locator'],src['period'],src['unit'],
-                          src.get('conversion'),src['accessed']+' 확인') if v)
+                          src.get('conversion'),src.get('comparisonNote'),src['accessed']+' 확인') if v)
         p.add_run('  '+suffix).font.size=Pt(10)
     doc.add_heading(f"{model['measure']} 비교 ({model['unit']})",level=1)
     sample=excerpt(model)

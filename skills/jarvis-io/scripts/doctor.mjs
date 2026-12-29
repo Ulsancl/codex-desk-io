@@ -53,7 +53,7 @@ export async function doctor({quick=false}={}){
     picture:has(here,['picture.py'])&&has(desktop,['visual.py']),
     officeRead:has(here,['office_read.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
     officeCopy:has(here,['office_edit.py','xml_edits.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
-    publicTables:has(home,['web/scripts/public-table.mjs','scripts/evidence.py']),
+    publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','scripts/evidence.py']),
     fileModules:{
       chart:has(here,['chart_check.py','pptx_reader.py','read_cached.py']),
       tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py']),

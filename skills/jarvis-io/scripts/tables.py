@@ -29,7 +29,7 @@ def read(path,plan,*,values=False):
 
 def collect(request,sources):
     """Only command-line arguments can name files. No indirect files or URI loads."""
-    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected',))
+    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of'))
     items=request['sources']
     require(type(items) is list and 2<=len(items)<=8,'BAD_SOURCE_COUNT')
     paths={}

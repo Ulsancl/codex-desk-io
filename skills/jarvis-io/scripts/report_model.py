@@ -14,6 +14,8 @@ STATUS={'agree':'일치','single_origin':'원출처 한 곳','partial':'일부 �
         'unexpected':'목록 외 항목'}
 CELL={'number':'수치','missing':'미집계','merged':'병합 셀','invalid':'표기 확인',
       'incompatible':'기준 다름','absent':'항목 없음'}
+REASONS={'basis':'대상 범위 다름','period':'기간 다름','unit':'단위 다름',
+         'undated':'판본 날짜 미확인','newer_version':'기준일 이후 자료'}
 BOOK='comparison.xlsx'
 BRIEF='brief.docx'
 
@@ -62,13 +64,20 @@ def _display(cell,unit):
     return format(value,f',.{digits}f')
 
 
-def _row(row,unit,independent):
+def _row(row,unit,independent,sources):
     amounts=[s['value'] for values in row['samples'] for s in values if s['state']=='number']
     decimals=max((len(v.partition('.')[2]) for v in amounts),default=0)
     integer_digits=max((len(v.lstrip('-').partition('.')[0].lstrip('0')) for v in amounts),default=0)
     precision=any(not _typed(v) for v in amounts) or integer_digits+decimals>15
     status=row['status']
     cells=[_cell(samples,precision,unit) for samples in row['samples']]
+    for i,(src,samples) in enumerate(zip(sources,row['samples'])):
+        # Give comparable units their original notation, but never silently
+        # coerce values from different observation populations into a calculation.
+        if (src.get('reasons')==['basis'] and src['unit']==unit and len(samples)==1 and
+                samples[0]['state']=='incompatible'):
+            raw=samples[0]['raw'].strip()
+            if len(raw)<=24 and all(c in '0123456789.,−-+%' for c in raw):cells[i]=raw+' (참고)'
     display=[_display(c,unit) for c in cells]
     method='fixed'
     if (status in ('agree','different','partial','missing') and independent and
@@ -84,7 +93,8 @@ def _row(row,unit,independent):
         values=[Decimal(v) for v in amounts]
         spread=values[1]-values[0] if len(values)==2 else max(values)-min(values)
     if not notes:
-        addresses=['+'.join(str(e['row']) for e in entries) if len(entries)<4 else f'{len(entries)}건'
+        addresses=['+'.join(str(e['row']) if e['row'] is not None else '본문' for e in entries)
+                   if len(entries)<4 else f'{len(entries)}건'
                    for entries in row['samples']]
         notes=['표 행 '+' / '.join(v or '없음' for v in addresses)]
     return dict(key=row['key'],values=cells,display=display,status=STATUS[status],method=method,
@@ -104,21 +114,26 @@ def build(plan,figures=()):
     for i,src in enumerate(sources,1):
         group=groups.setdefault(src['group'],len(groups)+1)
         src.update(number=i,originGroup=group)
+        if 'reasons' in src:
+            detail=[src.get('basis'),src.get('version_date') and '판본 '+src['version_date'],
+                    *(REASONS[reason] for reason in src['reasons'])]
+            src['comparisonNote']=', '.join(x for x in detail if x)
     items=[]
     originals=[]
     for row in evidence['rows']:
-        item=_row(row,evidence['unit'],len(groups)>1)
+        item=_row(row,evidence['unit'],len(groups)>1,sources)
         items.append(item)
         for i,samples in enumerate(row['samples'],1):
             for cell in samples:
                 # Use the original source row number, irrespective of cross-table order.
-                originals.append(dict(key=row['key'],source=i,row=cell['row'],
+                originals.append(dict(key=row['key'],source=i,row=cell['row'] if cell['row'] is not None else '본문',
                                       raw=cell['raw'] or '',status=CELL[cell['state']]))
     require(len(items)<=2000 and len(originals)<=8000,'REPORT_TOO_LARGE')
     decimals=max((item['decimals'] for item in items if not item['precision']),default=0)
+    context={k:evidence[k] for k in ('basis','as_of') if k in evidence}
     return dict(title=evidence['title'],dimensions=evidence['dimensions'],unit=evidence['unit'],
                 measure=evidence['measure'],period=evidence['period'],summary=evidence['summary'],
-                sources=sources,items=items,raw=originals,figures=images,decimals=decimals)
+                sources=sources,items=items,raw=originals,figures=images,decimals=decimals,**context)
 
 
 def excerpt(model):

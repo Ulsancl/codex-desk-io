@@ -106,6 +106,8 @@ python -I -B -X utf8 skills/jarvis-io/scripts/picture.py examples/indicator.png 
 
 ## 웹 조사와 검산
 
+연도와 단위가 같아도 대상 범위가 다를 수 있습니다. [NOAA 전 지구 해양 표면 자료](https://gml.noaa.gov/ccgg/trends/gl_data.html), [마우나로아 관측값](https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.txt), [WMO 공보](https://wmo.int/resources/publication-series/greenhouse-gas-bulletin/wmo-greenhouse-gas-bulletin-no-21)의 2024년 수치를 [판본과 범위를 지정한 예제](examples/observation-scopes.json)에서 비교해 보세요. `node jarvis.mjs evidence examples/observation-scopes.json`은 관측 범위가 달라 세 수치를 하나로 합치지 않습니다.
+
 표 둘 이상을 확인했다면 [엑셀 대조표와 워드 요약](skills/jarvis-io/references/reports.md)을 한 번에 만들 수 있습니다. 엑셀에서는 원자료와 항목별 차이를, 워드에서는 확인이 필요한 항목과 출처를 봅니다. 별도로 지정한 그림을 두 파일에 함께 넣을 수 있습니다.
 
 ```powershell

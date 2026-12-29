@@ -53,6 +53,14 @@ def link(value):
     return urlunsplit(('https',host,parts.path or '/', '',parts.fragment))
 
 
+def as_date(value):
+    require(type(value) is str and len(value)==10,'BAD_VERSION_DATE')
+    try:valid=date.fromisoformat(value).isoformat()==value
+    except ValueError:valid=False
+    require(valid,'BAD_VERSION_DATE')
+    return value
+
+
 def value_of(text,unit,power=0):
     """Accept unambiguous decimal strings only. Preserve raw notation separately."""
     require(type(power) is int and -9<=power<=9,'BAD_POWER')
@@ -174,7 +182,7 @@ def _key(row,indices,indexed,merged):
 
 def _source(source,plan):
     schema(source,('id','origin','title','accessed','period','unit','keys','value','table'),
-           ('missing','power','conversion','locator','url','local'))
+           ('missing','power','conversion','locator','url','local','basis','version_date','source_rows'))
     for k in ('id','origin'):
         require(type(source[k]) is str and ID.fullmatch(source[k]),'BAD_SOURCE_ID')
     meta={k:label(source[k],160) for k in ('id','origin','title','period','unit','accessed')}
@@ -203,7 +211,21 @@ def _source(source,plan):
         meta['conversion']=label(source['conversion'],120)
     else:require('conversion' not in source,'CHECK_CONVERSION')
     meta['power']=power
-    compatible=meta['period']==plan['period'] and (meta['unit']==plan['unit'] or bool(power))
+    reasons=[]
+    if meta['period']!=plan['period']:reasons.append('period')
+    if meta['unit']!=plan['unit'] and not power:reasons.append('unit')
+    if 'basis' in source:
+        require('basis' in plan,'TARGET_BASIS_REQUIRED')
+        meta['basis']=label(source['basis'],120)
+    if 'basis' in plan and meta.get('basis')!=plan['basis']:reasons.append('basis')
+    if 'version_date' in source:
+        meta['version_date']=as_date(source['version_date'])
+        require(meta['version_date']<=meta['accessed'],'VERSION_AFTER_ACCESS')
+    if 'as_of' in plan:
+        if 'version_date' not in meta:reasons.append('undated')
+        elif meta['version_date']>plan['as_of']:reasons.append('newer_version')
+    if 'basis' in plan or 'as_of' in plan or 'version_date' in meta:meta['reasons']=reasons
+    compatible=not reasons
     meta['compatible']=compatible
     missing=source.get('missing',[])
     require(type(missing) is list and len(missing)<=20,'BAD_MISSING_CODES')
@@ -211,6 +233,13 @@ def _source(source,plan):
     require(all(value_of(v,meta['unit'])!='0' for v in missing),'ZERO_IS_DATA')
     columns,rows,spans=_table(source['table'])
     indexed,merged=_validate_rows(rows,columns,spans)
+    locations=source.get('source_rows')
+    if 'source_rows' in source:
+        require('local' not in source and type(locations) is list and len(locations)==len(rows) and
+                all((i is None and meta['locator']) or (type(i) is int and 1<=i<=10000000)
+                    for i in locations),'BAD_SOURCE_ROWS')
+        numbered=[v for v in locations if v is not None]
+        require(len(numbered)==len(set(numbered)),'DUPLICATE_SOURCE_ROW')
     require(type(source['keys']) is list and len(source['keys'])==len(plan['dimensions']),'BAD_KEY_COLUMNS')
     ids=[_selector(item,columns) for item in source['keys']]
     selected=_selector(source['value'],columns)
@@ -218,13 +247,13 @@ def _source(source,plan):
     meta.update(keyColumns=[dict(index=i,path=list(columns[i])) for i in ids],
                 valueColumn=dict(index=selected,path=list(columns[selected])),footerRows=0)
     records=defaultdict(list)
-    for n,row in indexed.items():
+    for order,(n,row) in enumerate(indexed.items()):
         if row['section']=='TFOOT':
             meta['footerRows']+=1
             continue
         key=_key(row,ids,indexed,merged)
         raw=row['values'][selected]
-        cell={'row':n+1+offset,'raw':raw}
+        cell={'row':locations[order] if locations else n+1+offset,'raw':raw}
         if (n,selected) in merged:
             cell['state']='merged'
         elif not raw.strip() or label(raw,512) in missing:
@@ -271,8 +300,9 @@ def _evaluate(samples,meta,groups):
             elif cell['state'] in ('merged','invalid'):problems.append('invalid')
     present=sum(1 for records in samples if any(c['state']=='number' for c in records))
     if len(values)>1:problems.append('different')
-    if not present:problems.append('missing')
-    elif present<len(samples):problems.append('partial')
+    missing=sum(not entries or all(v['state']=='missing' for v in entries) for entries in samples)
+    if missing==len(samples):problems.append('missing')
+    elif missing:problems.append('partial')
     if present and len(lineage)==1:problems.append('single_origin')
     problems=list(dict.fromkeys(problems))
     state=next((s for s in ('duplicate','invalid','incompatible','different','missing','partial','single_origin')
@@ -282,8 +312,10 @@ def _evaluate(samples,meta,groups):
 
 
 def reconcile(plan):
-    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected',))
+    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of'))
     info={k:label(plan[k],140) for k in ('title','measure','period','unit')}
+    if 'basis' in plan:info['basis']=label(plan['basis'],120)
+    if 'as_of' in plan:info['as_of']=as_date(plan['as_of'])
     require(type(plan['dimensions']) is list and 1<=len(plan['dimensions'])<=3,'BAD_DIMENSIONS')
     info['dimensions']=[label(v,48) for v in plan['dimensions']]
     require(len(set(info['dimensions']))==len(info['dimensions']),'BAD_DIMENSIONS')
