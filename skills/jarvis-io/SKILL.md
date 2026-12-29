@@ -20,6 +20,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 도형·벡터 일러스트·안내 그림 | [draw.mjs](references/draw.md) | SVG 렌더링, 한글 표시와 잘림 |
 | 로컬 그림·창의 여러 영역에서 글자·색·그래프 대조 | [사진·화면 분석](references/visual.md)에서 `regions`와 `masks` 설정 | 같은 장면인지, 원본 크기, 중복·누락 문구와 범례 |
 | 표 화면, 스캔된 표와 문서 속 표 그림 | [행과 열 판독](references/visual.md)에서 `grid`와 실제 모양 지정 | 칸 경계와 머리글, 가림, 숫자 열 모양, 판독을 보류한 값 |
+| 표 이미지와 엑셀 원본 비교 | [셀별 대조](references/visual.md)의 `grid_check.py` | 같은 행·열과 단위, 불일치 위치, 수식의 저장값과 실제 재계산 구분 |
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
 | 한글 HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표·그림·차트 조회 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | Chrome 탭 분석, 요약, 차트와 그림 읽기 | [웹 안내](web/GUIDE.md)와 [탭 화면 분석](web/references/vision.md) | 실제 픽셀, 표·본문 근거, 화면에 없는 정보의 구분 |
