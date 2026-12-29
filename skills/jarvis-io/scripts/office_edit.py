@@ -1,4 +1,4 @@
-"""Copy one trusted HWPX or PPTX and change explicitly addressed text only."""
+"""Copy one trusted DOCX, HWPX or PPTX and change explicitly addressed text only."""
 from __future__ import annotations
 
 import argparse
@@ -21,8 +21,9 @@ from local_files import MIB,checked_path,decode,encode,read_local,require,safe_e
 from package_io import Package,tag
 from pptx_reader import A,P,Pptx,_paragraph
 from xml_edits import update
+import docx_edit
 
-READERS={'.hwpx':Hwpx,'.pptx':Pptx}
+READERS={'.hwpx':Hwpx,'.pptx':Pptx,'.docx':docx_edit.Docx}
 REQUIRED={'part','paragraph','before','after'}
 CELL={'table','row','column'}
 
@@ -56,8 +57,9 @@ def validate(plan):
 
 
 def _safe_package(archive,kind):
-    printer_type='application/vnd.openxmlformats-officedocument.presentationml.printerSettings'
-    types=list(archive.xml('[Content_Types].xml')) if kind=='.pptx' else []
+    family='wordprocessingml' if kind=='.docx' else 'presentationml'
+    printer_type='application/vnd.openxmlformats-officedocument.'+family+'.printerSettings'
+    types=list(archive.xml('[Content_Types].xml')) if kind in ('.pptx','.docx') else []
     defaults=[e.get('ContentType') for e in types if e.get('Extension','').lower()=='bin']
     for name in archive.paths:
         low=name.lower()
@@ -68,7 +70,8 @@ def _safe_package(archive,kind):
         if low.endswith('.bin'):
             # Ordinary PowerPoint templates can include a passive printer-settings part.
             override=[e.get('ContentType') for e in types if e.get('PartName')=='/'+name]
-            require(re.fullmatch(r'ppt/printerSettings/printerSettings[0-9]+\.bin',name)
+            folder='word' if kind=='.docx' else 'ppt'
+            require(re.fullmatch(folder+r'/printerSettings/printerSettings[0-9]+\.bin',name)
                     and (override or defaults)==[printer_type],'PROTECTED_OR_ACTIVE_CONTENT')
         if low.endswith('.rels'):
             for rel in archive.xml(name):
@@ -80,7 +83,7 @@ def _safe_package(archive,kind):
         root=archive.xml('ppt/presentation.xml')
         require(not any(tag(e) in ('modifyVerifier','writeProtection','documentProtection')
                         for e in root.iter()),'PROTECTED_DOCUMENT')
-    else:
+    elif kind=='.hwpx':
         for filename in ('Contents/header.xml','META-INF/manifest.xml','settings.xml'):
             if filename not in archive.paths:continue
             root=archive.xml(filename)
@@ -90,6 +93,9 @@ def _safe_package(archive,kind):
 
 
 def _objects(root,kind):
+    if kind=='.docx':
+        body=root.find(docx_edit.W+'body')
+        return body.findall(docx_edit.W+'p'),body.findall(docx_edit.W+'tbl')
     paragraphs=[]
     tables=[]
     if kind=='.hwpx':
@@ -118,6 +124,7 @@ def _choose(items,index):
 
 
 def _cell_paragraphs(kind,node,grid,r,c):
+    if kind=='.docx':return docx_edit.cell_paragraphs(node,r,c)
     require((r,c) in grid.data,'CELL_ANCHOR_REQUIRED')
     if kind=='.hwpx':
         cells=[]
@@ -139,6 +146,9 @@ def _cell_paragraphs(kind,node,grid,r,c):
 
 
 def _runs(para,kind):
+    if kind=='.docx':
+        yield from docx_edit.runs(para)
+        return
     if kind=='.hwpx':
         for child in para:
             require(child.tag in (H+'run',H+'linesegarray'),'UNSUPPORTED_PARAGRAPH')
@@ -169,8 +179,8 @@ def _replace(para,kind,edits):
         if text:nodes.append((el,chars,chars+len(text),style))
         chars+=len(text)
     original=''.join(node.text for node,_,_,_ in nodes)
-    require(original==(direct_text(para) if kind=='.hwpx' else _paragraph(para)),
-            'UNSUPPORTED_PARAGRAPH')
+    read={'.hwpx':direct_text,'.pptx':_paragraph,'.docx':docx_edit.text}[kind]
+    require(original==read(para),'UNSUPPORTED_PARAGRAPH')
     positions=[]
     for item in edits:
         old=item['before']
@@ -260,16 +270,17 @@ def _patch_part(archive,reader,kind,index,edits):
     changes={}
     drop=[]
     expectations={}
-    order={para:n for n,para in enumerate(root.iter(H+'p' if kind=='.hwpx' else A+'p'))}
+    name={'.hwpx':H,'.pptx':A,'.docx':docx_edit.W}[kind]+'p'
+    order={para:n for n,para in enumerate(root.iter(name))}
     for para,work in targets.items():
         content,expected=_replace(para,kind,work)
         changes.update(content)
         expectations[order[para]]=expected
         if kind=='.hwpx':drop.extend(para.findall(H+'linesegarray'))
-    output=update(archive.get(path),root,changes,drop)
+    output=update(archive.get(path),root,changes,drop,word_spaces=kind=='.docx')
     xml=ET.fromstring(output,parser=ET.XMLParser(encoding='utf-8'))
-    sections=list(xml.iter(H+'p' if kind=='.hwpx' else A+'p'))
-    read=direct_text if kind=='.hwpx' else _paragraph
+    sections=list(xml.iter(name))
+    read={'.hwpx':direct_text,'.pptx':_paragraph,'.docx':docx_edit.text}[kind]
     require(len(order)==len(sections) and all(read(sections[k])==v for k,v in expectations.items()),
             'POSTCONDITION_FAILED')
     return path,output,len(drop)

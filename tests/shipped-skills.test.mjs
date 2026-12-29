@@ -24,7 +24,7 @@ const skills = {
     'windows/scripts/controls.py','windows/scripts/uia_point.py',
     'windows/scripts/plot_read.py',
     'scripts/grid_check.py',
-    'scripts/office_edit.py','scripts/xml_edits.py',
+    'scripts/office_edit.py','scripts/xml_edits.py','scripts/docx_edit.py',
     'scripts/tables.py','scripts/table_source.py','scripts/pdf_table.py',
     'scripts/chart_check.py',
     'scripts/find.mjs','scripts/search_scope.py',
