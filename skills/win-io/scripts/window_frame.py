@@ -90,10 +90,13 @@ class Win:
         title=c.create_unicode_buffer(1024)
         kind=c.create_unicode_buffer(256)
         require(0<self.title(hwnd,title,len(title))<len(title)-1 and self.kind(hwnd,kind,len(kind)),"Cannot verify window")
-        digest=validate_identity(app,PureWindowsPath(path.value).name,title.value,kind.value,self.active()==hwnd,expected)
+        digest=self.check_owner(hwnd,pid.value,app,PureWindowsPath(path.value).name,title.value,kind.value,expected)
         rect=t.RECT()
         require(self.bounds(hwnd,c.byref(rect)),"Cannot read window size")
         return Target(hwnd,pid.value,app,digest,kind.value,(rect.left,rect.top,rect.right,rect.bottom))
+
+    def check_owner(self,hwnd,pid,app,process,title,kind,expected):
+        return validate_identity(app,process,title,kind,self.active()==hwnd,expected)
 
     def frame(self,target,width,height):
         from PIL import Image

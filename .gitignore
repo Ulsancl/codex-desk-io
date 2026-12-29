@@ -11,4 +11,12 @@ outputs/
 dist/
 .DS_Store
 Thumbs.db
+*.obj
+*.dll
+*.exe
+*.pyd
+*.pdb
+*.lib
+*.claim
+.venv/
 ~$*

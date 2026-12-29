@@ -6,7 +6,17 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 > `$desk-io 공개 페이지에 있는 행사 일정과 준비물을 확인해 줘. 엑셀에는 항목별 수량과 예산을 정리하고, 워드에는 한 페이지 안내문을 만들어 줘. 두 파일의 날짜와 금액도 맞춰 봐.`
 
-[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v4 실측과 한계](bench/v4.md) · [그림 판독 문제](examples/scene/index.html)
+[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v5 실측과 한계](bench/v5.md) · [독립 모드](skills/win-io/references/standalone.md)
+
+## v5 독립 Windows 모드
+
+`$win-io 독립 모드로 지금 선택한 계산기 숫자를 화면에서 확인해 줘. 내장 Computer Use는 쓰지 마.`
+
+활성 창 확인, 이미지 읽기, 한글 OCR, 마우스 이동·클릭·스크롤, 한 줄 텍스트와 계산기 숫자 입력을 로컬 프로세스에서 처리합니다. 원본 IO 서버나 내장 Computer Use 없이 동작합니다. CLI의 로컬 명령 실행 권한과 정상적인 Windows 데스크톱은 필요합니다. 실행 중인 다른 앱을 무작정 조작하거나 Windows 보호 정책을 바꾸지 않습니다.
+
+- **전경 창 하나, 화면 확인 한 번당 입력 한 건**이 원칙입니다. 포커스·창·화면·활동 상태가 바뀌면 중단합니다. 제어할 때는 포인터를 함께 사용하지 마세요.
+- 실기 검증 범위는 Windows 계산기와 일회용 Win32 테스트 창입니다. 문서 앱은 별도 확인이 필요합니다. 일반 파일 작업에는 파일 도구를 권합니다.
+- [x64 SSE2 소스](skills/win-io/asm/pixels.S)는 실험용입니다. 시험 PC의 애플리케이션 제어 정책이 DLL 로드를 차단해 바이너리는 제공하지 않습니다. [화면 변화 비교](skills/win-io/asm/changes.wat)와 [줄 수 집계](skills/desk-io/asm/scan.wat)는 WebAssembly SIMD로 구현했습니다.
 
 ## v4의 화면 분석
 
@@ -39,6 +49,21 @@ node skills/desk-io/scripts/doctor.mjs
 - 설치 때 출력된 `Backup` 경로를 사용해 `node install.mjs --restore "백업 경로"`로 복구합니다. 최초 설치도 되돌릴 수 있습니다. 이후 직접 수정한 파일은 덮어쓰지 않습니다. 다른 설치 위치를 썼다면 같은 `--dest`를 덧붙입니다.
 - `--check`는 설치본과 지금 실행한 소스의 일치 여부만 검사합니다. 종료 코드 0은 일치, 1은 변경 필요, 2는 오류입니다. `doctor.mjs`는 파일 도구 의존성을 점검합니다. 두 명령 모두 실제 UI를 조작하지 않습니다.
 
+## 독립 모드 추가 준비
+
+Windows x64에서 Python 3.12와 Pillow가 필요합니다. 한국어 OCR은 Windows에 해당 인식 언어가 있어야 합니다. 아래는 신뢰할 수 있는 Python과 PyPI 사용을 승인한 환경에서 **새 가상 환경**을 만드는 선택 절차입니다. 기존 환경이 있으면 먼저 상태를 확인하세요. 기본 스킬 설치만으로 패키지가 설치되지는 않습니다.
+
+```powershell
+$envPath = Join-Path $env:LOCALAPPDATA 'DeskIO\python-ocr-v5'
+if (Test-Path -LiteralPath $envPath) { throw '기존 환경을 확인하세요.' }
+python -m venv $envPath
+$py = Join-Path $envPath 'Scripts\python.exe'
+& $py -I -m pip install --only-binary=:all: -r skills/win-io/requirements-ocr.txt
+node skills/desk-io/scripts/doctor.mjs
+```
+
+사용할 때는 [준비 → 입력 → 결과 확인](skills/win-io/references/standalone.md) 순서를 따르세요. 테스트를 직접 실행하려면 [측정 안내](bench/v5.md)를 확인하세요. 설치 프로그램은 로컬 권한, 보안 설정, 병렬 작업 한도를 바꾸지 않습니다.
+
 ## 바로 쓰기
 
 | 요청 | 동작 |
@@ -55,7 +80,8 @@ node skills/desk-io/scripts/doctor.mjs
 
 | 기능 | 필요한 환경과 범위 |
 |---|---|
-| [Windows](skills/win-io/SKILL.md) | 사용자 PC의 지원되는 내장 Computer Use 도구와 `@oai/sky`. 창을 실제로 읽거나 조작할 수 있어야 합니다. |
+| [Windows 독립](skills/win-io/references/standalone.md) | 전경 창, Windows x64, Python 3.12와 Pillow. OCR은 선택 의존성이 필요합니다. |
+| [Windows 기존 경로](skills/win-io/SKILL.md) | 지원되는 Computer Use 도구와 `@oai/sky` 또는 명시적으로 지정한 IO 연결. |
 | [Chrome](skills/web-io/SKILL.md) | 연결된 로컬 Chrome과 지원되는 Codex 브라우저 도구. 공개 문구 발췌는 읽기 전용 DOM 조회를 지원할 때 빨라집니다. |
 | [Excel](skills/desk-io/references/sheet.md) | Codex 번들 Node의 `@oai/artifact-tool`. 단일 표 생성, 합계 수식, 여러 범위 읽기를 지원합니다. |
 | [Word](skills/desk-io/references/word.md) | Python 3.10+, python-docx 1.2, lxml. 이미지 삽입 시 Pillow. 새 문서와 문단별 지정 문구 수정에 사용합니다. |
@@ -83,13 +109,15 @@ python -B -X utf8 skills/desk-io/scripts/word.py read outputs/plan.docx --table 
 
 ## 성능과 테스트
 
-한 Windows PC에서 v3 대비 공개 본문 발췌 시간은 약 16%, 단순 토글은 약 18% 줄었습니다. 전용 계산기 판독은 프로세스 시작 포함 약 221ms였습니다. 샌드박스의 승인 대기, 실제 클릭과 모델 응답은 이 수치에 들어가지 않습니다. [v4 측정](bench/v4.md)과 [이전 v3 기록](bench/README.md)을 함께 확인하세요.
+한 Windows PC에서 예열한 독립 경로의 계산기 판독은 16.31ms, 숫자 클릭과 초기화는 검증 포함 233.65ms였습니다. 별도 셸 시작, 승인 대기, 모델 응답은 이 수치에 들어가지 않습니다. 실제 작업 전체가 100배 빨라졌다는 뜻은 아닙니다. [v5 결과](bench/v5.md), [v4 결과](bench/v4.md)와 [v3 기록](bench/README.md)을 함께 확인하세요.
 
 ```powershell
 node --test tests/*.test.mjs
 python -B -X utf8 -m unittest discover -s tests
 node bench/summary.mjs
 node bench/v4.mjs
+node bench/v5.mjs
+node bench/changes.mjs
 node bench/scan.mjs
 node bench/files.mjs ./outputs
 ```

@@ -36,4 +36,22 @@ try {
 } catch { /* The optional package is not installed or cannot load. */ }
 capabilities.windowFrame = process.platform==='win32' && capabilities.imagesInWord &&
   existsSync(resolve(here,'../../win-io/scripts/window_frame.py')) ? 'available, permission and live test required' : 'check Windows and Pillow';
+const desktop=resolve(here,'../../win-io/scripts');
+const suite=process.env.LOCALAPPDATA && resolve(process.env.LOCALAPPDATA,'DeskIO','python-ocr-v5','Scripts','python.exe');
+const runner=process.env.DESK_IO_NATIVE_PYTHON || (suite&&existsSync(suite)?suite:py);
+capabilities.nativeWindows={files:['native.py','window_frame.py','local_ocr.py','native_api.py','numerals.py'].every(n=>existsSync(resolve(desktop,n))),pillow:false,ocrLanguages:[],input:'not tested'};
+if(process.platform==='win32' && runner && isAbsolute(runner) && !/^[/\\]{2}/.test(runner)){
+  const test=spawnSync(runner,['-I','-B','-X','utf8','-c',[
+    'import json,PIL',
+    'from winrt.windows.media.ocr import OcrEngine',
+    'print(json.dumps([x.language_tag for x in OcrEngine.available_recognizer_languages]))'
+  ].join('\n')],{encoding:'utf8',timeout:10000,windowsHide:true});
+  if(test.status===0){
+    capabilities.nativeWindows.pillow=true;
+    capabilities.nativeWindows.ocrLanguages=JSON.parse(test.stdout);
+  }else{
+    capabilities.nativeWindows.pillow=spawnSync(runner,['-I','-B','-c','import PIL'],
+      {timeout:10000,windowsHide:true}).status===0;
+  }
+}
 console.log(JSON.stringify(capabilities,null,2));
