@@ -9,14 +9,14 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 function fixture(t){
   const parent=realpathSync(tmpdir());
-  const home=mkdtempSync(join(parent,'desk-io cli 한글 '));
+  const home=mkdtempSync(join(parent,'jarvis-io cli 한글 '));
   t.after(()=>{
     assert.equal(dirname(realpathSync(home)),parent);
     rmSync(home,{recursive:true});
   });
-  const scripts=join(home,'skills/win-io/scripts');
-  cpSync(join(root,'skills/win-io/scripts'),scripts,{recursive:true});
-  const profile=join(home,'desk-io.config.toml'),base=join(home,'config.toml');
+  const scripts=join(home,'skills/jarvis-io/windows/scripts');
+  cpSync(join(root,'skills/jarvis-io/windows/scripts'),scripts,{recursive:true});
+  const profile=join(home,'jarvis-io.config.toml'),base=join(home,'config.toml');
   const sentinel='# existing user settings\n';
   writeFileSync(base,sentinel);
   const run=(args=[],py=process.execPath)=>{
@@ -33,9 +33,9 @@ test('profile preview and check have no side effects',t=>{
   const {run,profile}=fixture(t);
   const {status,stdout}=run();
   assert.equal(status,0);
-  assert.match(stdout,/^\[mcp_servers\.desk_native\]$/m);
+  assert.match(stdout,/^\[mcp_servers\.jarvis_io\]$/m);
   assert.match(stdout,/default_tools_approval_mode = "prompt"/);
-  assert.match(stdout,/\[mcp_servers\.desk_native\.tools\.health\]\r?\napproval_mode = "auto"/);
+  assert.match(stdout,/\[mcp_servers\.jarvis_io\.tools\.health\]\r?\napproval_mode = "auto"/);
   assert.equal(stdout.match(/"auto"/g)?.length,1);
   assert.doesNotMatch(stdout,/sandbox_mode|approval_policy|trust_level|web_search|model\s*=/);
   assert.equal(run(['--check']).status,1);
@@ -45,7 +45,7 @@ test('named profile is idempotent and refuses to overwrite existing settings',t=
   const {run,profile,scripts}=fixture(t);
   assert.equal(run(['--install']).status,0);
   const content=readFileSync(profile,'utf8');
-  assert.ok(content.includes(JSON.stringify(join(scripts,'desk_mcp.py'))));
+  assert.ok(content.includes(JSON.stringify(join(scripts,'jarvis_mcp.py'))));
   assert.equal(run(['--check']).status,0);
   assert.equal(run(['--install']).status,0);
   assert.equal(readFileSync(profile,'utf8'),content);
@@ -79,7 +79,7 @@ test('a project entry added by Codex is preserved without accepting changes to M
   for(const flag of ['--check','--install'])assert.equal(run([flag]).status,0);
   assert.equal(readFileSync(profile,'utf8'),server+project);
   for(const changed of [server.replace('"prompt"','"auto"')+project,
-    server+project+'[mcp_servers.desk_native.tools.act]\napproval_mode = "auto"\n',
+    server+project+'[mcp_servers.jarvis_io.tools.act]\napproval_mode = "auto"\n',
     server+'[projects.anything]\nunknown = true\n']){
     writeFileSync(profile,changed);
     assert.notEqual(run(['--check']).status,0);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {changes} from '../skills/win-io/scripts/changes.mjs';
+import {changes} from '../skills/jarvis-io/windows/scripts/changes.mjs';
 
 test('every SIMD lane, RGB/alpha and tail element',()=>{
   for(const w of [1,2,3,4,5,7,8,13,15,16,17,31,32,33,47,48,49,63,64,65]){
@@ -70,7 +70,7 @@ test('maximum image size and pixel count',()=>{
 });
 
 test('embedded assembly has fixed memory, no imports and strict block bounds',()=>{
-  const source=readFileSync(new URL('../skills/win-io/scripts/changes.mjs',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../skills/jarvis-io/windows/scripts/changes.mjs',import.meta.url),'utf8');
   const data=Buffer.from(/^const CORE = '([^']+)';/m.exec(source)[1],'base64');
   const mod=new WebAssembly.Module(data);
   assert.deepEqual(WebAssembly.Module.imports(mod),[]);

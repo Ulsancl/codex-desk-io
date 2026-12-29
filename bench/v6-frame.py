@@ -7,7 +7,7 @@ import sys
 from time import perf_counter_ns
 from PIL import Image,ImageDraw
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'win-io'/'scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'jarvis-io'/'windows'/'scripts'))
 from window_frame import informative,rgb_from_dib
 
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from PIL import Image
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/win-io/scripts/window_frame.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/jarvis-io/windows/scripts/window_frame.py"
 spec = importlib.util.spec_from_file_location("window_frame", SCRIPT)
 frame = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(frame)

@@ -6,13 +6,13 @@ import {resolve,dirname,join,isAbsolute} from 'node:path';
 import assert from 'node:assert/strict';
 import {homedir} from 'node:os';
 const base=dirname(fileURLToPath(import.meta.url));
-const dir=resolve(base,'../skills/desk-io/scripts');
-const python=process.env.DESK_IO_PYTHON || join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python',
+const dir=resolve(base,'../skills/jarvis-io/scripts');
+const python=process.env.JARVIS_IO_PYTHON || process.env.DESK_IO_PYTHON || join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python',
   process.platform==='win32'?'python.exe':'bin/python3');
 const parent=process.argv[2];
 if(!parent||!existsSync(parent)||!isAbsolute(python)||!existsSync(python))
   throw Error('Usage: node bench/files.mjs EXISTING_WORK_DIRECTORY. Set DESK_IO_PYTHON to the absolute path of a Python executable with python-docx.');
-const work=mkdtempSync(join(resolve(parent),'desk-io-'));
+const work=mkdtempSync(join(resolve(parent),'jarvis-io-'));
 const plan=(name,obj)=>{const p=join(work,name+'.json');writeFileSync(p,JSON.stringify(obj),{flag:'wx'});return p};
 const mat=Array.from({length:1000},(_,i)=>['품목 '+(i+1),'분류 '+(i%5+1),i+1,1000,1000*(i+1)]);
 const cols=['품목','분류','수량','단가','금액'];

@@ -1,7 +1,7 @@
 // In-memory only. Includes the copy into Wasm and clearing of its staging area.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { scanBytes } from '../skills/desk-io/scripts/scan.mjs';
+import { scanBytes } from '../skills/jarvis-io/scripts/scan.mjs';
 
 const bytes = 16 * 1024 ** 2;
 const rounds = 9;

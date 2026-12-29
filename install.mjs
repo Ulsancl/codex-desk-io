@@ -6,11 +6,16 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const names = ['desk-io', 'win-io', 'web-io'];
+const product='jarvis-io';
+const aliases=new Map([['desk-io',''],['win-io','windows'],['web-io','web']]);
+const names=[product,...aliases.keys()];
 const source = fileURLToPath(new URL('./skills/', import.meta.url));
+const compat = fileURLToPath(new URL('./compat/', import.meta.url));
 const usage = `node install.mjs [--dest <skills directory>] [--check | --dry-run]
                  [--upgrade | --restore <backup directory>]
-Copies three local skills to CODEX_HOME/skills (default ~/.codex/skills).
+Installs Jarvis IO into CODEX_HOME/skills (default ~/.codex/skills).
+  --compat   Include the optional v7 command aliases. Existing Jarvis IO
+             aliases and recognized previous modules are maintained on upgrade.
   --check    Read only. Exit 0 if current, 1 if changes needed, 2 on error.
   --dry-run  Preview changes without writing files.
   --upgrade  Back up and replace different existing skills.
@@ -51,24 +56,73 @@ function contains(a, b) {
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep);
 }
 
-// A null digest means absent. Hash names, empty directories and file bytes.
-function digest(dir) {
-  if (!directory(dir)) return null;
-  const hash = createHash('sha256');
+// Keep the v1 backup hash order (depth first, sorted by path component).
+function index(dir, {skip=[], clean=false}={}) {
+  const files=new Map();
+  requireSafe(directory(dir),'Source folder missing: '+dir);
   function visit(sub) {
     for (const name of fs.readdirSync(path.join(dir, sub)).sort()) {
+      if (!sub && skip.includes(name)) continue;
       const rel = path.join(sub, name);
       const file = path.join(dir, rel);
       const info = fs.lstatSync(file);
       requireSafe(!info.isSymbolicLink() && (info.isFile() || info.isDirectory()),
         `Unsupported link or special file: ${file}`);
-      const value = info.isDirectory() ? null : createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-      hash.update(JSON.stringify([rel, value]));
-      if (info.isDirectory()) visit(rel);
+      if(clean && (name==='__pycache__'||/\.py[co]$/i.test(name)))continue;
+      if(info.isDirectory()){
+        files.set(rel,null);
+        const size=files.size;
+        visit(rel);
+        if(clean&&files.size===size)files.delete(rel);
+      }else files.set(rel,file);
     }
   }
   visit('');
+  return files;
+}
+
+function fingerprint(files){
+  const hash=createHash('sha256');
+  const sorted=Array.from(files.keys(),rel=>[rel.split(path.sep).join('\0'),rel])
+    .sort(([a],[b])=>a<b?-1:a>b?1:0);
+  for(const [,rel] of sorted){
+    const from=files.get(rel);
+    const value=from===null?null:createHash('sha256').update(fs.readFileSync(from)).digest('hex');
+    hash.update(JSON.stringify([rel,value]));
+  }
   return hash.digest('hex');
+}
+
+function digest(dir) {
+  return directory(dir)?fingerprint(index(dir)):null;
+}
+
+// On a fresh PC only the unified skill is installed. Older local command
+// paths receive the same, current module sources and a small routing alias.
+function packageFiles(name){
+  const dir=path.join(source,product);
+  const src=name===product?dir:path.join(dir,aliases.get(name));
+  const files=index(src,{clean:true,skip:name==='desk-io'?['windows','web','agents','SKILL.md']:[]});
+  if(name!==product){
+    for(const [rel,file] of index(path.join(compat,name),{clean:true})){
+      requireSafe(!files.has(rel)||(!files.get(rel)&&!file),'Conflicting compatibility file: '+rel);
+      files.set(rel,file);
+    }
+  }
+  requireSafe(files.get('SKILL.md')&&stat(files.get('SKILL.md'))?.size>0,'Missing SKILL.md in '+name);
+  return files;
+}
+
+function isLegacy(dir,name){
+  const skill=path.join(dir,'SKILL.md');
+  if(!directory(dir)||!stat(skill)?.isFile())return false;
+  const doc=fs.readFileSync(skill,'utf8');
+  if(!doc.split(/\r?\n/).includes('name: '+name))return false;
+  if(doc.includes('<!-- jarvis-io:compat-v1 -->'))return true;
+  const marker={'desk-io':'# Desk IO','win-io':'# Win IO','web-io':'# Web IO'}[name];
+  const script={'desk-io':'scripts/doctor.mjs','win-io':'scripts/window-io.mjs','web-io':'references/guard.md'}[name];
+  const file=path.join(dir,script);
+  return doc.split(/\r?\n/).includes(marker)&&directory(path.dirname(file))&&stat(file)?.isFile();
 }
 
 function readBackup(backup, root, dest) {
@@ -89,7 +143,7 @@ function readBackup(backup, root, dest) {
   return records;
 }
 
-function apply(dest, root, changes, input) {
+function apply(dest, root, changes, planned) {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const backup = fs.mkdtempSync(path.join(root, 'run-'));
@@ -100,7 +154,16 @@ function apply(dest, root, changes, input) {
   for (const { name, after } of changes) {
     if (after === null) continue;
     const temp = path.join(stage, name);
-    fs.cpSync(path.join(input, name), temp, { recursive: true, force: false, errorOnExist: true });
+    fs.mkdirSync(temp);
+    for(const [rel,file] of planned.get(name)){
+      const out=path.join(temp,rel);
+      requireSafe(contains(temp,out),'Invalid package path.');
+      if(file===null)fs.mkdirSync(out,{recursive:true});
+      else{
+        requireSafe(stat(file)?.isFile(),'Package source changed.');
+        fs.copyFileSync(file,out,fs.constants.COPYFILE_EXCL);
+      }
+    }
     requireSafe(digest(temp) === after, `Copy verification failed: ${name}`);
   }
   fs.writeFileSync(path.join(backup, 'manifest.json'),
@@ -139,21 +202,22 @@ function main() {
   const { values: args } = parseArgs({ args: process.argv.slice(2), options: {
     dest: { type: 'string' }, restore: { type: 'string' },
     check: { type: 'boolean' }, 'dry-run': { type: 'boolean' },
-    upgrade: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    upgrade: { type: 'boolean' }, compat:{ type:'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (args.help) return console.log(usage);
-  requireSafe(!(args.check && args['dry-run']) && !(args.upgrade && args.restore !== undefined), usage);
+  requireSafe(!(args.check && args['dry-run']) && !((args.upgrade||args.compat) && args.restore !== undefined), usage);
   const home = process.env.CODEX_HOME || path.join(homedir(), '.codex');
   const defaultSkills = path.resolve(home, 'skills');
   const dest = safePath(args.dest ?? defaultSkills);
-  const root = safePath(path.join(path.dirname(dest), '.desk-io-backups'));
-  requireSafe(!contains(source, dest) && !contains(dest, source) && !contains(root, dest)
-    && !contains(root, source) && !contains(defaultSkills, root)
-    && !dest.split(path.sep).some(part => part.toLowerCase() === '.desk-io-backups'),
-    'Source, destination and backups must be separate.');
   const backup = args.restore === undefined ? null : safePath(args.restore);
+  const legacyRoot=path.join(path.dirname(dest),'.desk-io-backups');
+  const root = safePath(backup&&path.dirname(backup)===legacyRoot?legacyRoot:path.join(path.dirname(dest), '.jarvis-io-backups'));
+  requireSafe([source,compat].every(d=>!contains(d,dest)&&!contains(dest,d)&&!contains(root,d)&&!contains(d,root))
+    && !contains(root,dest) && !contains(defaultSkills, root)
+    && !dest.split(path.sep).some(part => ['.jarvis-io-backups','.desk-io-backups'].includes(part.toLowerCase())),
+    'Source, destination and backups must be separate.');
   const records = backup && readBackup(backup, root, dest);
-  const input = backup ? path.join(backup, 'previous') : source;
+  const planned=new Map();
   const changes = [];
   let conflict = false;
   console.log(`Destination: ${dest}`);
@@ -161,6 +225,7 @@ function main() {
     const record = records?.get(name);
     if (records && !record) continue;
     const target = path.join(dest, name);
+    if(!record && name!==product && !args.compat && !isLegacy(target,name))continue;
     if (!record && directory(target)) {
       requireSafe(stat(path.join(target, 'SKILL.md'))?.isFile(),
         `Refusing to replace a directory without SKILL.md: ${target}`);
@@ -171,14 +236,16 @@ function main() {
       after = record.before;
       if (before !== after) {
         requireSafe(before === null || before === record.after, `Edited since installation: ${name}`);
-        if (after !== null) requireSafe(digest(path.join(input, name)) === after,
-          `Missing or modified backup: ${name}`);
+        if(after!==null){
+          const old=path.join(backup,'previous',name);
+          requireSafe(digest(old)===after,`Missing or modified backup: ${name}`);
+          planned.set(name,index(old));
+        }
       }
     } else {
-      const dir = path.join(input, name);
-      after = digest(dir);
-      const skill = after && stat(path.join(dir, 'SKILL.md'));
-      requireSafe(skill?.isFile() && skill.size > 0, `Missing SKILL.md in ${dir}`);
+      const files=packageFiles(name);
+      planned.set(name,files);
+      after=fingerprint(files);
     }
     const blocked = before !== after && !record && before !== null && !args.upgrade;
     const status = before === after ? 'unchanged' : record ? 'restore' : before === null
@@ -193,7 +260,7 @@ function main() {
   }
   if (args['dry-run'] || !changes.length) return;
   requireSafe(!conflict, 'No changes made. Review differences before using --upgrade.');
-  apply(dest, root, changes, input);
+  apply(dest, root, changes, planned);
   console.log(backup ? 'Restored.' : 'Installed.');
 }
 

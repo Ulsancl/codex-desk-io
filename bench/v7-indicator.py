@@ -7,7 +7,7 @@ import time
 import json
 from types import SimpleNamespace
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'win-io'/'scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'jarvis-io'/'windows'/'scripts'))
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     import tkinter as tk
     win=Desktop()
     root=tk.Tk()
-    root.title('Desk IO  •  표시 효과 확인')
+    root.title('Jarvis IO  •  표시 효과 확인')
     root.configure(bg='#f7f9fe')
     root.resizable(False,False)
     u=c.WinDLL('user32',use_last_error=True)
@@ -32,7 +32,7 @@ def main():
     cv.pack(fill='both',expand=True)
     def label(y,text,sz,color,weight='normal'):
         cv.create_text(w/2,round(y*scale),text=text,font=('Malgun Gothic',-round(sz*scale),weight),fill=color)
-    label(75,'Desk IO',25,'#163061','bold')
+    label(75,'Jarvis IO',25,'#163061','bold')
     label(112,'마우스를 움직여 보고 Esc를 눌러 주세요.' if manual else '작업 중에는 대상 창에만 표시됩니다.',15,'#33547d')
     label(142,'Esc를 누르면 표시가 멈추고 이 창이 닫힙니다.' if manual else '입력 없이 잠시 후 닫힙니다.  Esc로 중지할 수 있습니다.',12,'#527098')
     cv.create_oval(w//2-5,190*scale-5,w//2+5,190*scale+5,fill='#4064e0',outline='')

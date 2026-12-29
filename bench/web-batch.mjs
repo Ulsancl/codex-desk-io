@@ -5,7 +5,7 @@ import { runInNewContext,createContext,Script } from 'node:vm';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-const snippet=name=>readFileSync(new URL('../skills/web-io/references/'+name+'.md',import.meta.url),'utf8')
+const snippet=name=>readFileSync(new URL('../skills/jarvis-io/web/references/'+name+'.md',import.meta.url),'utf8')
   .split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const {readSources,bindWebIO}=runInNewContext(
   snippet('guard')+'\n'+snippet('research')+'\n;({readSources,bindWebIO})',{}, {timeout:500});

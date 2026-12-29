@@ -9,8 +9,8 @@ import {dirname,join,resolve,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const base=dirname(fileURLToPath(import.meta.url));
-const scripts=resolve(base,'../skills/desk-io/scripts');
-const py=process.env.DESK_IO_PYTHON || join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python',
+const scripts=resolve(base,'../skills/jarvis-io/scripts');
+const py=process.env.JARVIS_IO_PYTHON || process.env.DESK_IO_PYTHON || join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python',
   process.platform==='win32'?'python.exe':'bin/python3');
 const [parent,mode='combined',input]=process.argv.slice(2);
 if(!parent||!isAbsolute(py)||!['parallel','serial','combined'].includes(mode))

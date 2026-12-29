@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 // Run the actual skill snippet against synthetic tabs only.
-const doc=readFileSync(new URL('../skills/web-io/references/guard.md',import.meta.url),'utf8');
+const doc=readFileSync(new URL('../skills/jarvis-io/web/references/guard.md',import.meta.url),'utf8');
 const snippet=doc.split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const bind=runInNewContext(snippet+'\nbindWebIO;',Object.create(null),{timeout:500});
 const url='https://example.com/data';

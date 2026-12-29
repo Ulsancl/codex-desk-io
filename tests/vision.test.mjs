@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const read = name=>readFileSync(new URL('../skills/web-io/references/'+name+'.md',import.meta.url),'utf8')
+const read = name=>readFileSync(new URL('../skills/jarvis-io/web/references/'+name+'.md',import.meta.url),'utf8')
   .split(/```js\r?\n/)[1].split(/\r?\n```/)[0];
 const {reviewTab,wholeView}=runInNewContext(read('vision')+'\n;({reviewTab,wholeView})',{}, {timeout:500});
 const bind=runInNewContext(read('guard')+'\n;bindWebIO',{}, {timeout:500});

@@ -5,16 +5,16 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, parse } from 'node:path';
 
-const names = ['desk-io', 'web-io', 'win-io'];
+const names = ['jarvis-io'];
 
 function fixture(t) {
-  const temp = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'desk-io 한글 '));
+  const temp = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'jarvis-io 한글 '));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }));
   const script = join(temp, 'install.mjs');
   const source = join(temp, 'skills');
   const home = join(temp, 'test home');
   const dest = join(home, 'skills');
-  const backups = join(home, '.desk-io-backups');
+  const backups = join(home, '.jarvis-io-backups');
   fs.copyFileSync(new URL('../install.mjs', import.meta.url), script);
   for (const name of names) {
     fs.mkdirSync(join(source, name, 'references'), { recursive: true });
@@ -59,7 +59,7 @@ test('read-only checks, first install, idempotence and undo', t => {
   const backup = backupOf(run());
   assert.equal(dirname(backup), backups);
   assert.deepEqual(fs.readdirSync(dest).sort(), names);
-  assert.equal(fs.readFileSync(join(dest, 'desk-io', 'references', '문서.txt'), 'utf8'), '한국어');
+  assert.equal(fs.readFileSync(join(dest, 'jarvis-io', 'references', '문서.txt'), 'utf8'), '한국어');
   run(['--check']);
   assert.match(run(), /unchanged/);
   run(['--upgrade']);
@@ -73,16 +73,16 @@ test('explicit destination, collision preflight, verified upgrade, and restore',
   const { run, home, temp } = fixture(t);
   const dest = join(temp, '스킬 폴더');
   const args = ['--dest', dest];
-  const old = join(dest, 'web-io', 'SKILL.md');
+  const old = join(dest, 'jarvis-io', 'SKILL.md');
   fs.mkdirSync(dirname(old), { recursive: true });
   fs.writeFileSync(old, 'user version');
   fs.writeFileSync(join(dest, 'unrelated'), 'keep');
   assert.match(run(args, 2), /--upgrade/);
   run([...args, '--dry-run', '--upgrade']);
-  assert.deepEqual(fs.readdirSync(dest).sort(), ['unrelated', 'web-io']);
+  assert.deepEqual(fs.readdirSync(dest).sort(), ['jarvis-io','unrelated']);
   const backup = backupOf(run([...args, '--upgrade']));
-  assert.equal(fs.readFileSync(join(backup, 'previous', 'web-io', 'SKILL.md'), 'utf8'), 'user version');
-  assert.equal(fs.readFileSync(old, 'utf8'), 'web-io');
+  assert.equal(fs.readFileSync(join(backup, 'previous', 'jarvis-io', 'SKILL.md'), 'utf8'), 'user version');
+  assert.equal(fs.readFileSync(old, 'utf8'), 'jarvis-io');
   run([...args, '--restore', backup, '--check'], 1);
   run([...args, '--restore', backup]);
   assert.equal(fs.readFileSync(old, 'utf8'), 'user version');
@@ -93,14 +93,14 @@ test('explicit destination, collision preflight, verified upgrade, and restore',
 test('restore refuses later edits, backup corruption and path traversal', t => {
   const { run, dest, source } = fixture(t);
   run();
-  const installed = join(dest, 'desk-io', 'SKILL.md');
-  fs.writeFileSync(join(source, 'desk-io', 'SKILL.md'), 'new');
+  const installed = join(dest, 'jarvis-io', 'SKILL.md');
+  fs.writeFileSync(join(source, 'jarvis-io', 'SKILL.md'), 'new');
   const backup = backupOf(run(['--upgrade']));
   fs.writeFileSync(installed, 'local edit');
   assert.match(run(['--restore', backup], 2), /Edited/);
   assert.equal(fs.readFileSync(installed, 'utf8'), 'local edit');
   fs.writeFileSync(installed, 'new');
-  fs.writeFileSync(join(backup, 'previous', 'desk-io', 'SKILL.md'), 'different');
+  fs.writeFileSync(join(backup, 'previous', 'jarvis-io', 'SKILL.md'), 'different');
   assert.match(run(['--restore', backup], 2), /modified backup/);
   const manifest = join(backup, 'manifest.json');
   const data = JSON.parse(fs.readFileSync(manifest));
@@ -112,29 +112,31 @@ test('restore refuses later edits, backup corruption and path traversal', t => {
 
 test('unsafe paths, incomplete source, and bad options fail without writing', t => {
   const { run, home, source, dest, backups } = fixture(t);
-  for (const dir of ['', source, join(source, 'desk-io', 'nested'), parse(source).root,
+  for (const dir of ['', source, join(source, 'jarvis-io', 'nested'), parse(source).root,
     join(dest, 'nested'), join(backups, 'nested')]) {
     run(['--dest', dir], 2);
   }
   run(['--upgrade', '--restore', source], 2);
   run(['--check', '--dry-run'], 2);
   run(['--unknown'], 2);
-  fs.unlinkSync(join(source, 'web-io', 'SKILL.md'));
+  fs.unlinkSync(join(source, 'jarvis-io', 'SKILL.md'));
   assert.match(run([], 2), /Missing SKILL.md/);
   assert.ok(!fs.existsSync(home));
 });
 
 test('upgrade leaves unrelated directories and file collisions untouched', t => {
-  const { run, dest } = fixture(t);
-  const folder = join(dest, 'web-io');
+  const { run, dest, temp } = fixture(t);
+  const folder = join(dest, 'jarvis-io');
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(join(folder, 'keep.txt'), 'user document');
   assert.match(run(['--upgrade'], 2), /without SKILL.md/);
-  fs.writeFileSync(join(dest, 'desk-io'), 'existing file');
-  assert.match(run(['--upgrade'], 2), /Expected real directory/);
+  const conflict=join(temp,'other');
+  fs.mkdirSync(conflict);
+  fs.writeFileSync(join(conflict, 'jarvis-io'), 'existing file');
+  assert.match(run(['--upgrade','--dest',conflict], 2), /Expected real directory/);
   assert.equal(fs.readFileSync(join(folder, 'keep.txt'), 'utf8'), 'user document');
-  assert.equal(fs.readFileSync(join(dest, 'desk-io'), 'utf8'), 'existing file');
-  assert.ok(!fs.existsSync(join(dest, 'win-io')));
+  assert.equal(fs.readFileSync(join(conflict, 'jarvis-io'), 'utf8'), 'existing file');
+  assert.ok(!fs.existsSync(join(dest, 'web-io')));
 });
 
 test('refuses junctions or symlinks in input, destination ancestors and existing skills', t => {
@@ -147,14 +149,14 @@ test('refuses junctions or symlinks in input, destination ancestors and existing
   link(home);
   run(['--upgrade'], 2);
   fs.unlinkSync(home);
-  const nested = join(source, 'win-io', 'link');
+  const nested = join(source, 'jarvis-io', 'link');
   link(nested);
   run([], 2);
   fs.unlinkSync(nested);
   fs.mkdirSync(dest, { recursive: true });
-  link(join(dest, 'web-io'));
+  link(join(dest, 'jarvis-io'));
   run(['--upgrade'], 2);
-  assert.deepEqual(fs.readdirSync(dest), ['web-io']);
+  assert.deepEqual(fs.readdirSync(dest), ['jarvis-io']);
   assert.deepEqual(fs.readdirSync(target), []);
 });
 
@@ -168,7 +170,7 @@ test('move failure rolls back and an interrupted run is recoverable', t => {
   }
   verifyOriginals();
   const backup = backupOf(run(['--upgrade'], 9, 'process.exit(9);'));
-  assert.ok(!fs.existsSync(join(dest, 'desk-io')));
+  assert.ok(!fs.existsSync(join(dest, 'jarvis-io')));
   run(['--restore', backup]);
   verifyOriginals();
 });

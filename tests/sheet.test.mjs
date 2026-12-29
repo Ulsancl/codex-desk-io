@@ -5,9 +5,9 @@ import { mkdtemp, readFile, readdir, rmdir, unlink, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { address, loadSheets, runSheet, validate } from '../skills/desk-io/scripts/sheet.mjs';
+import { address, loadSheets, runSheet, validate } from '../skills/jarvis-io/scripts/sheet.mjs';
 
-const script = fileURLToPath(new URL('../skills/desk-io/scripts/sheet.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../skills/jarvis-io/scripts/sheet.mjs', import.meta.url));
 const input = {
   sheet: '자료', title: '재고 현황',
   columns: ['품목', { name: '수량', format: 'integer', total: true }],

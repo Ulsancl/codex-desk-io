@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWinIO } from '../skills/win-io/scripts/window-io.mjs';
+import { createWinIO } from '../skills/jarvis-io/windows/scripts/window-io.mjs';
 const id='Calc!App', first={app:id,id:11,title:'비공개 창'}, second={app:id,id:12,title:'새 창'};
 const setup=()=>{
   const s={wins:[{...first}],focus:'[7] 수량',tree:'선택 A\n수량 12',queries:0,observations:0,rehydrates:0,shots:0};

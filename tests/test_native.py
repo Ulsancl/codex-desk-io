@@ -13,7 +13,7 @@ from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageFont, ImageDraw
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'win-io'/'scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'jarvis-io'/'windows'/'scripts'))
 import native
 import native_api
 import local_ocr

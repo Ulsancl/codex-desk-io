@@ -3,7 +3,7 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {deepStrictEqual,ok} from 'node:assert/strict';
-const cli=fileURLToPath(new URL('../skills/desk-io/scripts/sheet.mjs',import.meta.url));
+const cli=fileURLToPath(new URL('../skills/jarvis-io/scripts/sheet.mjs',import.meta.url));
 const [input,...plan]=process.argv.slice(2);
 ok(plan.length>=4 && plan.length%2===0 && plan.length<=32,'Provide 2 to 16 sheet-range pairs');
 function run(...args){

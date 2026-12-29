@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'win-io'/'scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills'/'jarvis-io'/'windows'/'scripts'))
 from native_api import Desktop, api, require
 from native import observe, apply_once, KEYS
 import local_ocr
@@ -37,7 +37,7 @@ class Lab(Desktop):
     def __init__(self):
         super().__init__()
         self.user=c.WinDLL('user32',use_last_error=True)
-        self.tag='Desk IO - Local test '+secrets.token_hex(4)
+        self.tag='Jarvis IO - Local test '+secrets.token_hex(4)
         self.sha=hashlib.sha256(self.tag.encode()).hexdigest()
         self.ready=threading.Event()
         self.done=threading.Event()
@@ -69,7 +69,7 @@ class Lab(Desktop):
                 require(child,'LAB_CONTROL')
                 send(child,0x0030,font,1)
                 return child
-            add('STATIC','Desk IO    /    Input test',0,16,52,10)
+            add('STATIC','Jarvis IO    /    Input test',0,16,52,10)
             self.edit=add('EDIT','',0x00800080,88,56,11)
             self.checkbox=add('BUTTON','Mouse   583',3,170,65,12)
             show=api(u,'ShowWindow',w.BOOL,w.HWND,c.c_int)

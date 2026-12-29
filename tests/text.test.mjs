@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../skills/desk-io/scripts/text.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../skills/jarvis-io/scripts/text.mjs', import.meta.url));
 
 function temp(t) {
   const root = realpathSync(tmpdir());
