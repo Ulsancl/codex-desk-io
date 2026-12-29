@@ -14,8 +14,19 @@
 node install.mjs --dry-run
 node install.mjs
 node install.mjs --check
-node skills/jarvis-io/scripts/doctor.mjs
+node jarvis.mjs doctor
 ```
+
+### 파일 작업과 연결 확인
+
+설치 후 Codex의 새 대화에서 `$jarvis-io`를 부르거나, 압축을 푼 폴더에서 `node jarvis.mjs help`로 [통합 명령](skills/jarvis-io/references/commands.md)을 확인하세요. 이 명령은 임의의 프로그램 실행이나 화면 입력을 지원하지 않습니다.
+
+| 확인할 것 | 명령 | 의미 |
+|---|---|---|
+| 버전과 파일 구성 | `node jarvis.mjs doctor --quick` | 파일이 있는지 확인합니다. |
+| 실행 환경 | `node jarvis.mjs doctor` | 엑셀, 워드, PDF 모듈과 OCR 언어를 불러봅니다. |
+| 로컬 서버 응답 | `node jarvis.mjs health` | 새 로컬 서버와 초기 통신, 도구 목록과 상태를 확인하고 종료합니다. |
+| 제어 권한과 실제 화면 | [CLI 프로필](skills/jarvis-io/windows/references/mcp.md) | 승인한 앱과 문서의 화면을 별도로 확인합니다. |
 
 새 Codex 대화에서 `$jarvis-io`를 지정하세요. 기본 설치는 사용자 폴더의 `.codex/skills/jarvis-io` 한 곳에 파일을 복사합니다. `CODEX_HOME`을 지정했다면 그 아래에 설치합니다. 브라우저 확장, 상주 서비스, 계정 연결과 추가 패키지는 설치하지 않습니다.
 

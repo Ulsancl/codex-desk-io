@@ -132,7 +132,7 @@ function file(name, extension) {
   return full;
 }
 
-function main(args) {
+export function runDraw(args) {
   if (args.length === 1 && args[0] === '--help') return console.log(usage);
   valid(args.length === 3 && args[0] === 'create', usage);
   const input = file(args[1], '.json'), output = file(args[2], '.svg');
@@ -145,7 +145,7 @@ function main(args) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { main(process.argv.slice(2)); }
+  try { runDraw(process.argv.slice(2)); }
   catch (error) {
     console.error(error instanceof SyntaxError ? 'Invalid JSON plan' : error.message);
     process.exitCode = 1;

@@ -2,6 +2,7 @@
 import { createReadStream, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { join, parse, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const MiB = 1024 ** 2;
 const decoder = () => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -139,7 +140,7 @@ function patch(input, data) {
   return output;
 }
 
-async function main([action, a, b, c, ...rest]) {
+export async function runText([action, a, b, c, ...rest]) {
   if (action === '--help') return console.log(usage);
   check(b && !rest.length, usage);
   if (action === 'read' && c === undefined) return read(a, b);
@@ -151,7 +152,9 @@ async function main([action, a, b, c, ...rest]) {
   console.log(JSON.stringify({ bytes: Buffer.byteLength(content) }));
 }
 
-main(process.argv.slice(2)).catch(error => {
-  console.error(error.code || error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runText(process.argv.slice(2)).catch(error => {
+    console.error(error.code || error.message);
+    process.exitCode = 1;
+  });
+}

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const skills = {
   'jarvis-io': [
-    'scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs', 'scripts/text.mjs',
+    'scripts/doctor.mjs','scripts/jarvis.mjs','scripts/runtime.mjs','scripts/word.py','scripts/sheet.mjs','scripts/text.mjs',
     'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py','scripts/local_files.py','scripts/picture.py',
     'scripts/pdf_reader.py','references/pdf.md',
     'scripts/office_read.py','scripts/hwpx_reader.py','scripts/pptx_reader.py',
