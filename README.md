@@ -90,6 +90,8 @@ codex --profile jarvis-io
 
 [막대그래프와 꺾은선그래프 판독](skills/jarvis-io/references/visual.md)에서는 원본상의 축 눈금과 계열을 확인하고 위치에 따른 수치 범위를 계산합니다. 예제의 대출 건수는 가상의 값입니다.
 
+엑셀 원본이 있다면 [차트의 참조 범위와 표시값 대조](skills/jarvis-io/references/chart.md)로 실제 참조 셀, 차트에 저장된 수치와 그림의 관찰값을 따로 비교하세요. 차트 자체의 저장값이 비어 있는 경우와 원래 셀이 0인 경우를 구분합니다.
+
 ```powershell
 node jarvis.mjs picture examples/plot.png examples/plot.json
 ```

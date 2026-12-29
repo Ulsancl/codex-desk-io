@@ -27,6 +27,7 @@ node $jarvis health
 | `text`, `scan` | [UTF-8 파일과 줄 범위](text.md), [바이트와 줄 수](scan.md) |
 | `draw` | [SVG 도형과 글자](draw.md) |
 | `sheet`, `cached` | [엑셀 생성, 범위 조회, 저장된 값](sheet.md) |
+| `chart` | [엑셀 차트의 참조 셀, 저장값과 그림 대조](chart.md) |
 | `word` | [워드 문서와 지정 문단 사본 수정](word.md) |
 | `pdf`, `office` | [PDF](pdf.md), [HWPX 및 PPTX](office.md) |
 | `edit` | [HWPX·PPTX의 지정 문구만 사본에서 바꾸기](office.md) |

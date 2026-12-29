@@ -1,5 +1,11 @@
 # Jarvis IO 측정 기록
 
+## 엑셀 차트의 원본 셀과 저장값
+
+[숫자 계열의 참조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberreference?view=openxml-3.0.1)와 [차트의 캐시](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberingcache?view=openxml-3.0.1)를 구분한다. 가상의 대출 기록으로 생성한 통합 문서에서 두 차트 모두 범주 B6:B13과 수치 C6:C13을 직접 참조했다. 두 계열의 차트 캐시는 비어 있었고, 명시한 범위에 저장된 값과 [차트 그림](../examples/plot.png)의 추정 구간을 대조해 각각 8개가 범위 안에 드는 것을 확인했다.
+
+다른 시트나 외부 파일을 참조하거나, 지정한 범위에서 한 행씩 밀린 경우에는 값을 읽기 전에 중단한다. 저장값이 이전 숫자일 때, 값이 빠진 경우와 숫자 0, 그림을 가린 경우를 각각 시험했다. 수식 결과를 직접 다시 계산하지 않으므로 최신 계산값인지 별도로 확인해야 한다.
+
 ## 막대와 꺾은선의 픽셀 대조
 
 하나의 가상 자료로 엑셀 차트 두 개를 생성한 뒤 원자료 범위와 계열 색을 확인했다. [실제 렌더링 예제](../examples/plot.png)와 [눈금과 표본 위치](../examples/plot.json)를 함께 제공한다. 막대 8개와 꺾은선의 8개 지점에 대응하는 셀을 읽었다. 첫 측정에서 꺾은선 오른쪽 끝의 빈 픽셀까지 포함해 마지막 지점은 보류됐다. 실제 선이 있는 마지막 열을 확인하고 해당 픽셀을 선택했다.
