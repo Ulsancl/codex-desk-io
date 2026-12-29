@@ -8,7 +8,7 @@ import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 const python={
   word:'word.py',cached:'read_cached.py',pdf:'pdf_reader.py',office:'office_read.py',edit:'office_edit.py',
   picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py',tables:'tables.py',
-  chart:'chart_check.py'
+  chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
@@ -18,6 +18,7 @@ const commands={
   find:'PLAN.json --source ID FILE [--source ID FILE ...] [--context N]  선택한 원문에서 문구 위치 대조',
   tables:'read|compare|report|verify ...  지정한 문서의 표를 직접 대조',
   chart:'BOOK.xlsx PLAN.json [--image PICTURE] [--details]  차트 계열과 원본 범위 대조',
+  fill:'check|create|verify TEMPLATE TABLE PLAN.json [FOLDER]  표의 행별로 서식 사본 작성',
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',
   picture:'IMAGE PLAN.json [--out-dir FOLDER]  사진과 표 읽기',
   grid:'IMAGE BOOK.xlsx SHEET RANGE PLAN.json [--details]  표와 엑셀 셀 대조',

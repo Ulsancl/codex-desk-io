@@ -57,6 +57,7 @@ export async function doctor({quick=false}={}){
     fileModules:{
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),
       chart:has(here,['chart_check.py','pptx_reader.py','read_cached.py']),
+      fill:has(here,['fill.py','office_edit.py','table_source.py']),
       tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py']),
       report:has(here,['report.py','report_model.py','report_book.mjs','report_word.py','report_check.py']),
       grid:has(here,['grid_check.py','read_cached.py'])&&has(desktop,['grid_digits.py','table_vision.py']),

@@ -252,7 +252,7 @@ def _dependent_preview(name,data,removed):
             require(preview.encode('utf8') not in data,'SHARED_PREVIEW')
 
 
-def _patch_part(archive,reader,kind,index,edits):
+def prepare_part(archive,reader,kind,index):
     require(index<=len(reader.parts),'PART_NOT_FOUND')
     path=reader.parts[index-1]
     data=reader.load(index)
@@ -260,12 +260,17 @@ def _patch_part(archive,reader,kind,index,edits):
     paragraphs,tables=_objects(root,kind)
     require(len(paragraphs)==len(data['paragraphs']) and len(tables)==len(data['tables']),
             'ADDRESS_MISMATCH')
+    return path,archive.get(path),root,paragraphs,tables,data['tables']
+
+
+def patch_part(prepared,kind,edits):
+    path,raw,root,paragraphs,tables,grids=prepared
     targets=defaultdict(list)
     for edit in edits:
         where=paragraphs
         if 'table' in edit:
             i=edit['table']
-            where=_cell_paragraphs(kind,_choose(tables,i),_choose(data['tables'],i),edit['row'],edit['column'])
+            where=_cell_paragraphs(kind,_choose(tables,i),_choose(grids,i),edit['row'],edit['column'])
         targets[_choose(where,edit['paragraph'])].append(edit)
     changes={}
     drop=[]
@@ -277,7 +282,7 @@ def _patch_part(archive,reader,kind,index,edits):
         changes.update(content)
         expectations[order[para]]=expected
         if kind=='.hwpx':drop.extend(para.findall(H+'linesegarray'))
-    output=update(archive.get(path),root,changes,drop,word_spaces=kind=='.docx')
+    output=update(raw,root,changes,drop,word_spaces=kind=='.docx')
     xml=ET.fromstring(output,parser=ET.XMLParser(encoding='utf-8'))
     sections=list(xml.iter(name))
     read={'.hwpx':direct_text,'.pptx':_paragraph,'.docx':docx_edit.text}[kind]
@@ -297,7 +302,7 @@ def transform(source,kind,plan):
         replacements,removed=_caches(package,kind)
         layouts=0
         for index,edits in grouped.items():
-            name,data,count=_patch_part(package,reader,kind,index,edits)
+            name,data,count=patch_part(prepare_part(package,reader,kind,index),kind,edits)
             replacements[name]=data
             layouts+=count
         hashes={}

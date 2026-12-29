@@ -156,6 +156,20 @@ Excel 패키지를 찾지 못하면 Codex에서 제공하는 Node를 사용하�
 
 ## 파일 예제
 
+### 양식 하나로 여러 문서 만들기
+
+Word, 한글 HWPX 또는 PowerPoint 양식에 [표의 행별로 다른 값](skills/jarvis-io/references/fill.md)을 채울 수 있습니다. “입력한 표에서 구분 열을 확인하고 품목별 문서를 만들어 줘”처럼 양식과 표를 지정하세요. 한 번에 최대 128개 사본을 만들고 각각 원자료와 대조합니다. 문서와 표는 작업 폴더에 두고 새 출력 폴더 이름을 고릅니다.
+
+```powershell
+node jarvis.mjs word create examples/fill-template.json template.docx
+node jarvis.mjs sheet create examples/sheet.json items.xlsx
+node jarvis.mjs fill check template.docx items.xlsx examples/fill.json
+node jarvis.mjs fill create template.docx items.xlsx examples/fill.json individual
+node jarvis.mjs fill verify template.docx items.xlsx examples/fill.json individual
+```
+
+### 원문과 표 대조
+
 원문에서 여러 구간을 대조할 때 `node jarvis.mjs lines report.txt 3:5 120 501:506`처럼 [줄 범위](skills/jarvis-io/references/scan.md)를 한 번에 지정할 수 있습니다. 최대 128구간의 경계를 한 번에 찾고 요청한 순서와 원래 줄바꿈을 유지합니다.
 
 형식이 다른 자료에서 문구를 확인할 때는 [원문 검색](skills/jarvis-io/references/find.md)을 사용하세요. `find`는 예를 들어 엑셀 B12, 워드 표의 5행 1열, PDF의 1쪽처럼 위치를 돌려줍니다. 원본 경로와 인용 문구 주변은 기본 응답에 넣지 않습니다.

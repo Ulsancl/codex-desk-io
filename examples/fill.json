@@ -1,0 +1,10 @@
+{
+  "select":{"sheet":"준비물","range":"B5:D7"},
+  "key":{"index":0,"path":["구분"]},
+  "fields":[
+    {"part":1,"paragraph":2,"token":"{{품목}}","from":{"index":0,"path":["구분"]}},
+    {"part":1,"table":1,"row":2,"column":1,"paragraph":1,"token":"{{품목}}","from":{"index":0,"path":["구분"]}},
+    {"part":1,"table":1,"row":2,"column":2,"paragraph":1,"token":"{{수량}}","from":{"index":1,"path":["수량"]},"format":"integer","suffix":"개"},
+    {"part":1,"table":1,"row":2,"column":3,"paragraph":1,"token":"{{금액}}","from":{"index":2,"path":["예상 금액"]},"format":"integer","suffix":"원"}
+  ]
+}
