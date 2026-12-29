@@ -21,6 +21,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
 | 한글 HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표·그림·차트 조회 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | Chrome 탭 분석, 요약, 차트와 그림 읽기 | [웹 안내](web/GUIDE.md)와 [탭 화면 분석](web/references/vision.md) | 실제 픽셀, 표·본문 근거, 화면에 없는 정보의 구분 |
+| 병합 표, 두 자료의 숫자 비교 | [웹 표와 출처별 값 대조](web/references/tables.md) | 행 키와 상위 머리글, 단위·기간, 중복 출처, 공란과 0 |
 | 여러 공개 출처의 근거 확인 | [출처 대조](web/references/research.md), 확보한 긴 공개 원문은 [SIMD 검색](web/references/research-simd.md) | 출처 주소와 시점, 문구별 위치, 중복·불일치 |
 | 로그인 탭·웹 입력 | [웹 안내](web/GUIDE.md)와 연결된 브라우저 설명 | 프로필과 대상, 변경 전후 값 |
 | Windows 앱의 창·버튼·대화상자 | [Windows 안내](windows/GUIDE.md)와 현재 도구 설명 | 대상 기기, 창, 실제 포커스와 작업 후 상태 |
