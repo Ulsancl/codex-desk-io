@@ -11,7 +11,7 @@ sys.path[:0]=[str(HERE.parent/'skills/jarvis-io/windows/scripts'),str(HERE)]
 from test_jarvis_mcp import Doc
 import jarvis_mcp
 import native
-from window_frame import PROFILES,validate_identity,require
+from window_frame import PROFILES,HANCOM,validate_identity,require
 
 
 class Candidate(Doc):
@@ -19,26 +19,32 @@ class Candidate(Doc):
         super().__init__()
         self.app=app
         self.profile=PROFILES[app]
+        self.kind=(self.profile.classes[0] if self.profile.classes else
+            f'HwndWrapper[{self.profile.processes[0]};;184b4288-3090-437b-98a6-28cebf000002]')
+        self.folder=r'C:\public\샘플 자료'
         self.name='probe'+self.profile.extensions[0] if app!='calculator' else None
         self.label=('계산기' if app=='calculator' else self.name+' - '+self.profile.suffixes[0])
+        if app in HANCOM:self.label=f'{self.name} [{self.folder}] - {self.profile.suffixes[0]}'
         self.titlehash=hashlib.sha256(self.label.encode()).hexdigest()
-        target=self.bound.target._replace(app=app,kind=self.profile.classes[0],title_digest=self.titlehash)
+        target=self.bound.target._replace(app=app,kind=self.kind,title_digest=self.titlehash)
         self.bound=self.bound._replace(target=target,focus_class='canvas')
         self.available=[21]
         self.found=0
         self.active_id=21
         self.reads=0
     def plan(self):
-        return {'app':self.app,**({'document':self.name} if self.name else {})}
+        return {'app':self.app,**({'document':self.name} if self.name else {}),
+                **({'folder':self.folder} if self.app in HANCOM else {})}
     def active(self):return self.active_id
     def root(self,h,mode):return h
     def enabled(self,h):return True
     def visible(self,h):return h in self.available
     def visible_root(self,h):require(h in self.available,'Invalid window')
-    def owner(self,h):return self.bound.target.pid,self.profile.processes[0],self.profile.classes[0]
+    def owner(self,h):return self.bound.target.pid,self.profile.processes[0],self.kind
+    def window_size(self,h):return list(self.frame.size)
     def find_exact(self,parent,after,cls,caption):
-        assert caption and cls and parent is None
-        if caption!=self.label or cls!=self.profile.classes[0]:return 0
+        assert caption and (cls or self.app in HANCOM) and parent is None
+        if caption!=self.label or (cls is not None and cls!=self.kind):return 0
         which=0 if after is None else self.available.index(after)+1
         self.found+=1
         return self.available[which] if which<len(self.available) else 0
@@ -56,14 +62,14 @@ class Targets(unittest.TestCase):
         self.assertEqual(set(info['applications']),set(PROFILES))
         for name,spec in PROFILES.items():
             self.assertEqual(info['applications'][name]['actions'],list(spec.actions))
-            self.assertTrue(spec.classes and spec.processes)
+            self.assertTrue((spec.classes or name in HANCOM) and spec.processes)
             self.assertFalse(any(p in ('cmd.exe','powershell.exe','chrome.exe','msedge.exe','explorer.exe')
                                  for p in spec.processes))
             w=Candidate(name)
             for pid in spec.processes:
-                for kind in spec.classes:
+                for kind in spec.classes or (w.kind,):
                     self.assertEqual(validate_identity(name,pid.upper(),w.label,kind,True,w.titlehash),w.titlehash)
-            for pid,kind in [('other.exe',spec.classes[0]),(spec.processes[0],'#32770')]:
+            for pid,kind in [('other.exe',w.kind),(spec.processes[0],'#32770')]:
                 with self.assertRaises(ValueError):
                     validate_identity(name,pid,w.label,kind,True,w.titlehash)
 
@@ -76,6 +82,8 @@ class Targets(unittest.TestCase):
                 data=s.call('locate',w.plan())
             self.assertFalse(data['foreground'] or data['captured'] or data['input_ready'])
             self.assertNotIn('probe',str(data))
+            self.assertNotIn('public',str(data))
+            self.assertEqual(data['size'],[250,100])
             self.assertNotIn('ticket',data)
             self.assertEqual(data['hwnd'],21)
             self.assertEqual(w.calls,0)
@@ -127,13 +135,13 @@ class Targets(unittest.TestCase):
         self.assertEqual(0,w.calls)
 
     def test_new_viewers_cannot_receive_edit_commands_or_unbound_input(self):
-        for app in ('powerpoint','paint','notepadpp','acrobat','sumatra'):
+        for app in ('powerpoint','paint','notepadpp','acrobat','sumatra',*HANCOM):
             w=Candidate(app)
             b=w.bound._replace(focus_class='edit')
             for op in [dict(op='type',text='x'),dict(op='digit',digit='1'),
                        dict(op='save',document=w.name),dict(op='commit_cell',document=w.name)]:
                 with self.assertRaisesRegex(ValueError,'ACTION_UNAVAILABLE_FOR_APP'):native.check_action(b,op)
-            if app in ('acrobat','sumatra'):
+            if app in ('acrobat','sumatra','hpdf'):
                 with self.assertRaisesRegex(ValueError,'ACTION_UNAVAILABLE_FOR_APP'):
                     native.check_action(b,{'op':'click','point':[8,11]})
             else:
@@ -143,6 +151,49 @@ class Targets(unittest.TestCase):
                 native.parse(dict(w.plan(),op='view',editor_only=True,preview=True),False)
             with self.assertRaisesRegex(ValueError,'NAMED_ACTION'):
                 native.parse(dict(op='view',app=app,title_sha256=w.titlehash,prepare=True,preview=True),False)
+
+    def test_hancom_matches_document_and_folder_then_disallows_swapped_or_untrusted_classes(self):
+        for name in HANCOM:
+            w=Candidate(name)
+            s=jarvis_mcp.Session(w)
+            out=s.call('observe',dict(w.plan(),preview=True,prepare=True))
+            self.assertIn('ticket',out)
+            self.assertNotIn('public',str(out))
+            with self.assertRaisesRegex(ValueError,'CHECK_DOCUMENT_TITLE'):
+                s.call('observe',dict(w.plan(),folder=r'C:\wrong',preview=True))
+            for kind in ('OpusApp','HwndWrapper[Hwp.exe;;z]','HwndWrapper[Other.exe;;184b4288-3090-437b-98a6-28cebf000002]'):
+                with patch.object(w,'owner',return_value=(77,w.profile.processes[0],kind)):
+                    with self.assertRaisesRegex(ValueError,'CHECK_WINDOW_CLASS'):s.call('locate',w.plan())
+            self.assertEqual(w.calls,0)
+
+    def test_hancom_folder_requirement_is_strict_and_specific(self):
+        w=Candidate('hwp')
+        s=jarvis_mcp.Session(w)
+        for bad in (None,'',' /dir','D:relative','relative','//other/share','file:///a',r'C:\abc\..',r'C:\a.b:stream','C:\\bad\nabc'):
+            with self.assertRaises(ValueError):s.call('locate',dict(w.plan(),folder=bad))
+        with self.assertRaises(ValueError):s.call('observe',dict(app='hwp',document=w.name,preview=True))
+        with self.assertRaisesRegex(ValueError,'UNEXPECTED_FOLDER'):
+            s.call('observe',dict(app='word',document='probe.docx',folder='C:\\data',preview=True))
+        for suffix in (w.folder,w.folder+'\\',w.folder.replace('\\','/')):
+            self.assertTrue(native.document_title(w.app,w.name,w.label,suffix))
+        self.assertFalse(native.document_title(w.app,w.name,w.label.replace('probe','other'),w.folder))
+        self.assertFalse(native.document_title(w.app,w.name,w.label.replace('한글','한셀'),w.folder))
+
+    def test_blank_hancom_control_never_authorizes_a_click(self):
+        w=Candidate('hshow')
+        s=jarvis_mcp.Session(w)
+        w.frame.putpixel((200,80),(45,16,200))
+        req=dict(w.plan(),preview=True,prepare=True)
+        out=s.call('observe',req)
+        self.assertIn('render_note',out)
+        with self.assertRaisesRegex(ValueError,'UNRENDERED_TARGET'):
+            s.call('act',dict(ticket=out['ticket'],action=dict(op='click',point=[12,20]),preview=True))
+        self.assertEqual(w.calls,0)
+        w.frame.paste((255,255,255),(30,25,90,65))
+        key=s.call('observe',req)['ticket']
+        result=s.call('act',dict(ticket=key,action=dict(op='scroll',steps=-1,point=[42,41]),preview=True))
+        self.assertTrue(result['dispatched'])
+        self.assertEqual(w.calls,1)
 
     def test_intermediate_thumbnail_is_not_offered_as_next_page(self):
         w=Candidate()

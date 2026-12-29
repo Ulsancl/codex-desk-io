@@ -18,7 +18,7 @@ import unicodedata
 
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from window_frame import APPS, PROFILES, require, no_duplicates, validate_owner
+from window_frame import APPS, PROFILES, HANCOM, require, no_duplicates, validate_owner
 from native_api import Desktop, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
@@ -41,9 +41,27 @@ def document_name(app,name):
     return name
 
 
-def document_title(app,name,title):
+def folder_name(app,folder):
+    """Only compare a known folder caption. This function does not open paths."""
+    if app not in HANCOM:
+        require(folder is None,'UNEXPECTED_FOLDER')
+        return None
+    require(type(folder) is str and 3<=len(folder)<=740 and
+            not re.search(r'[\x00-\x1f<>"|?*\ud800-\udfff]',folder) and
+            not any(unicodedata.category(ch)=='Cf' for ch in folder),'DOCUMENT_FOLDER_REQUIRED')
+    folder=folder.replace('/','\\')
+    require(re.fullmatch(r'[a-zA-Z]:\\[^:]*',folder) and '\\\\' not in folder,'LOCAL_FOLDER_REQUIRED')
+    base=folder.rstrip('\\')
+    for part in base[3:].split('\\') if len(base)>2 else ():
+        require(part and not part.endswith((' ','.')) and part not in ('.','..'),'LOCAL_FOLDER_REQUIRED')
+    return base if len(base)>2 else folder[:3]
+
+
+def document_title(app,name,title,folder=None):
     """Match the complete visible file name, including a possible dirty marker."""
     document_name(app,name)
+    if app in HANCOM:
+        return any(title.lower()==candidate.lower() for candidate in _captions(app,name,folder))
     suffixes=PROFILES[app].suffixes
     clean=title.strip().lstrip('\u200e\u200f* ').strip()
     if clean[:len(name)].casefold()!=name.casefold():
@@ -57,21 +75,27 @@ def document_title(app,name,title):
     return any(suffix.casefold()==('- '+s).casefold() for s in suffixes)
 
 
-def named_target(win,app,name,hwnd=None):
+def named_target(win,app,name,hwnd=None,folder=None):
     document_name(app,name)
     h=win.active()
     require(h and (hwnd is None or h==hwnd),'FOREGROUND_CHANGED')
     title=win.caption(h)
-    require(document_title(app,name,title),'CHECK_DOCUMENT_TITLE')
+    require(document_title(app,name,title,folder),'CHECK_DOCUMENT_TITLE')
     return h,hashlib.sha256(title.encode('utf-8')).hexdigest()
 
 
-def _captions(app,name):
+def _captions(app,name,folder=None):
     """A finite set of exact document captions. Never scan titles by substring."""
     if app=='calculator':
         yield from ('Calculator','계산기')
         return
     document_name(app,name)
+    if app in HANCOM:
+        base=folder_name(app,folder)
+        for path in dict.fromkeys((base,base.rstrip('\\')+'\\')):
+            for suffix in PROFILES[app].suffixes:
+                yield f'{name} [{path}] - {suffix}'
+        return
     for suffix in PROFILES[app].suffixes:
         for marker in ('','*'):
             yield f'{marker}{name} - {suffix}'
@@ -85,9 +109,11 @@ def _captions(app,name):
 def locate(win,plan):
     app=plan['app']
     found=set()
-    for title in _captions(app,plan.get('document')):
+    for title in _captions(app,plan.get('document'),plan.get('folder')):
         check(win)
-        for cls in PROFILES[app].classes:
+        # Hancom uses a per-process WPF class identifier. Match the complete
+        # caption first and verify the dynamic class against its exact owner.
+        for cls in (PROFILES[app].classes or (None,)):
             after=None
             for _ in range(4):
                 handle=win.find_exact(None,after,cls,title)
@@ -105,11 +131,12 @@ def locate(win,plan):
     validate_owner(app,process,kind)
     actual=win.caption(hwnd)
     require((actual in ('Calculator','계산기') if app=='calculator'
-             else document_title(app,plan['document'],actual)),'CHECK_DOCUMENT_TITLE')
+             else document_title(app,plan['document'],actual,plan.get('folder'))),'CHECK_DOCUMENT_TITLE')
     require(win.enabled(hwnd) and win.root(hwnd,3)==hwnd,'MODAL_OR_OWNED_WINDOW')
+    dimensions=win.window_size(hwnd)
     require(win.owner(hwnd)==(pid,process,kind) and win.caption(hwnd)==actual,'TARGET_CHANGED')
     check(win)
-    return {'app':app,'hwnd':hwnd,'foreground':win.active()==hwnd,
+    return {'app':app,'hwnd':hwnd,'foreground':win.active()==hwnd,'size':dimensions,
             'read_only':True,'captured':False,'input_ready':False}
 
 
@@ -314,6 +341,13 @@ def _preflight(win,proof,action,verify,baseline):
                 raise ValueError('SCENE_CHANGED')
             time.sleep(.025)
     before=confirm_frame()
+    if b.target.app in HANCOM and action['op'] in MOUSE:
+        # Some WPF controls are not drawn by PrintWindow. A stable black area
+        # is not evidence that the real control beneath it is safe to click.
+        x,y=action['point']
+        require(0<=x<before.width and 0<=y<before.height,'OUTSIDE_CLIENT')
+        patch=before.crop((max(0,x-10),max(0,y-10),min(before.width,x+11),min(before.height,y+11)))
+        require(patch.getbbox() is not None,'UNRENDERED_TARGET')
     if verify is not None:
         require(verify(before) is False,'ALREADY_PRESENT_OR_AMBIGUOUS')
         confirm_frame()
@@ -367,7 +401,7 @@ def _act(win,proof,action,timeout,verify,handoff):
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
     deadline=time.perf_counter()+timeout/1000
     t=b.target
-    navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat') and
+    navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
                 action['op'] in ('click','scroll') and verify is None)
     candidate=None
     since=0.
@@ -520,8 +554,11 @@ def parse(plan,execute):
     if plan.get('op')=='locate':
         app=plan.get('app')
         require(not execute and type(app) is str and app in APPS,'SPECIFY_APP')
-        require(set(plan)==({'op','app'} if app=='calculator' else {'op','app','document'}),
-                'EXACT_LOOKUP_REQUIRED')
+        allowed={'op','app'}
+        if app!='calculator':allowed.add('document')
+        if app in HANCOM:allowed.add('folder')
+        require(set(plan)==allowed,'EXACT_LOOKUP_REQUIRED')
+        folder_name(app,plan.get('folder'))
         if app!='calculator':document_name(app,plan['document'])
         return
     keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit'}
@@ -541,7 +578,7 @@ def parse(plan,execute):
         require(isinstance(plan['crop'],list),'BAD_REGION')
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
-        keys.update({'app','hwnd','title_sha256','prepare','document','editor_only','wait_for_target_ms',
+        keys.update({'app','hwnd','title_sha256','prepare','document','folder','editor_only','wait_for_target_ms',
                      'regions','masks'})
         batch='regions' in plan
         if batch:
@@ -565,9 +602,12 @@ def parse(plan,execute):
         if 'document' in plan:
             require('title_sha256' not in plan,'CONFLICTING_TARGET')
             document_name(plan['app'],plan['document'])
+            if plan['app'] not in HANCOM:require('folder' not in plan,'UNEXPECTED_FOLDER')
+            folder_name(plan['app'],plan.get('folder'))
         elif plan.get('app')!='calculator' or 'title_sha256' in plan:
             require(type(plan.get('title_sha256')) is str and
                     re.fullmatch('[a-f0-9]{64}',plan['title_sha256']),'TITLE_REQUIRED')
+        if 'document' not in plan:require('folder' not in plan,'UNEXPECTED_FOLDER')
         require(batch or plan.get('preview') or plan.get('ocr') or 'expect_digit' in plan,'OBSERVATION_REQUIRED')
         if plan.get('prepare'):
             require(plan['app'] in ('word','excel','notepad','calculator') or 'document' in plan,
@@ -609,7 +649,7 @@ def view_plan(win,plan):
     hwnd,title=plan.get('hwnd'),plan.get('title_sha256')
     waited=await_target(win,hwnd,plan['wait_for_target_ms']) if 'wait_for_target_ms' in plan else None
     if 'document' in plan:
-        hwnd,title=named_target(win,plan['app'],plan['document'],hwnd)
+        hwnd,title=named_target(win,plan['app'],plan['document'],hwnd,plan.get('folder'))
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),editor=editor)
     if editor:
@@ -623,6 +663,8 @@ def view_plan(win,plan):
         result['waited_ms']=waited
     if editor:
         result['editor_only']=True
+    if plan['app'] in HANCOM:
+        result['render_note']='Document surface only. Some application controls may be absent.'
     return proof,result
 
 

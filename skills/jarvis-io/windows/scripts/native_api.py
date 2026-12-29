@@ -133,6 +133,13 @@ class Desktop(Win):
         require(0<self.title(hwnd,value,len(value))<len(value)-1,'TITLE_UNAVAILABLE')
         return value.value
 
+    def window_size(self,hwnd):
+        rect=t.RECT()
+        require(self.bounds(hwnd,c.byref(rect)),'GEOMETRY')
+        size=[rect.right-rect.left,rect.bottom-rect.top]
+        require(0<size[0]<=65536 and 0<size[1]<=65536,'GEOMETRY')
+        return size
+
     def binding(self, hwnd, app, expected):
         require(hwnd and self.active() == hwnd, "FOREGROUND_CHANGED")
         target = self.inspect(hwnd, app, expected)

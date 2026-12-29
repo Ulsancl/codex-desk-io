@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import PureWindowsPath
+import re
 import sys
 import time
 import threading
@@ -39,6 +40,7 @@ class AppSpec(NamedTuple):
 
 POINTER=('move','click','scroll')
 DOCUMENT=POINTER+('type','save')
+HANCOM=frozenset(('hwp','hcell','hshow','hword','hpdf'))
 PROFILES={
     'calculator':AppSpec(('applicationframehost.exe','calculatorapp.exe','calculator.exe'),
         ('ApplicationFrameWindow','Windows.UI.Core.CoreWindow','CalcFrame'),(),(),POINTER+('digit',)),
@@ -49,6 +51,11 @@ PROFILES={
     'paint':AppSpec(('mspaint.exe',),('MSPaintApp',),('Paint','그림판','Microsoft Paint'),
         ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'),POINTER),
     'notepadpp':AppSpec(('notepad++.exe',),('Notepad++',),('Notepad++',),('.md','.txt','.csv'),POINTER),
+    'hwp':AppSpec(('hwp.exe',),(),('한글',),('.hwpx','.hwp'),POINTER),
+    'hcell':AppSpec(('hcell.exe',),(),('한셀',),('.xlsx','.cell'),POINTER),
+    'hshow':AppSpec(('hshow.exe',),(),('한쇼',),('.pptx','.show'),POINTER),
+    'hword':AppSpec(('hword.exe',),(),('한워드',),('.docx',),POINTER),
+    'hpdf':AppSpec(('hpdf.exe',),(),('한PDF',),('.pdf',),('scroll',)),
     'sumatra':AppSpec(('sumatrapdf.exe','sumatrapdf64.exe'),('SUMATRA_PDF_FRAME',),('SumatraPDF',),('.pdf',),('scroll',)),
     'acrobat':AppSpec(('acrobat.exe','acrord32.exe'),('AcrobatSDIWindow',),
         ('Adobe Acrobat','Adobe Acrobat Reader','Adobe Acrobat Reader DC','Adobe Acrobat Pro'),('.pdf',),('scroll',))
@@ -58,7 +65,12 @@ APPS={name:frozenset(profile.processes) for name,profile in PROFILES.items()}
 
 def validate_owner(app,process,kind):
     require(app in APPS and process.lower() in APPS[app], "Application mismatch")
-    require(kind.casefold() in {k.casefold() for k in PROFILES[app].classes},"CHECK_WINDOW_CLASS")
+    if app in HANCOM:
+        require(re.fullmatch(r'HwndWrapper\['+re.escape(process)+
+                r';;[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\]',kind,re.I|re.ASCII),
+                'CHECK_WINDOW_CLASS')
+    else:
+        require(kind.casefold() in {k.casefold() for k in PROFILES[app].classes},"CHECK_WINDOW_CLASS")
 
 def validate_identity(app, process, title, kind, active, expected):
     validate_owner(app,process,kind)
