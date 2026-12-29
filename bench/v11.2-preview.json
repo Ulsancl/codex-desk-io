@@ -1,0 +1,196 @@
+{
+  "synthetic": true,
+  "scope": "In-memory RGB inputs only. Does not measure OS capture, client approval, input, RPC or transport.",
+  "preview": [
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "mode": "field",
+      "pairs": 12,
+      "previous": {
+        "ms": 93.312,
+        "base64_bytes": 478616
+      },
+      "region": {
+        "ms": 81.849,
+        "base64_bytes": 478616
+      },
+      "tiles": {
+        "ms": 12.395,
+        "base64_bytes": 9156
+      }
+    },
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "mode": "unchanged",
+      "pairs": 12,
+      "previous": {
+        "ms": 15.124,
+        "base64_bytes": 0
+      },
+      "region": {
+        "ms": 6.347,
+        "base64_bytes": 0
+      },
+      "tiles": {
+        "ms": 8.21,
+        "base64_bytes": 0
+      }
+    },
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "mode": "full",
+      "pairs": 12,
+      "previous": {
+        "ms": 85.979,
+        "base64_bytes": 473916
+      },
+      "region": {
+        "ms": 81.831,
+        "base64_bytes": 473916
+      },
+      "tiles": {
+        "ms": 79.265,
+        "base64_bytes": 473916
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "mode": "field",
+      "pairs": 12,
+      "previous": {
+        "ms": 224.569,
+        "base64_bytes": 723020
+      },
+      "region": {
+        "ms": 185.35,
+        "base64_bytes": 723020
+      },
+      "tiles": {
+        "ms": 35.945,
+        "base64_bytes": 7964
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "mode": "unchanged",
+      "pairs": 12,
+      "previous": {
+        "ms": 60.263,
+        "base64_bytes": 0
+      },
+      "region": {
+        "ms": 32.037,
+        "base64_bytes": 0
+      },
+      "tiles": {
+        "ms": 38.952,
+        "base64_bytes": 0
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "mode": "full",
+      "pairs": 12,
+      "previous": {
+        "ms": 226.916,
+        "base64_bytes": 718400
+      },
+      "region": {
+        "ms": 193.809,
+        "base64_bytes": 718400
+      },
+      "tiles": {
+        "ms": 234.493,
+        "base64_bytes": 718400
+      }
+    }
+  ],
+  "digest": [
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "editor": false,
+      "pairs": 18,
+      "equal": true,
+      "peak_python_bytes": {
+        "previous": 12453912,
+        "strips": 66361
+      },
+      "median_ms": {
+        "previous": 14.571,
+        "strips": 9.242
+      }
+    },
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "editor": true,
+      "pairs": 18,
+      "equal": true,
+      "peak_python_bytes": {
+        "previous": 10383257,
+        "strips": 66945
+      },
+      "median_ms": {
+        "previous": 14.772,
+        "strips": 5.832
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "editor": false,
+      "pairs": 18,
+      "equal": true,
+      "peak_python_bytes": {
+        "previous": 49819125,
+        "strips": 66473
+      },
+      "median_ms": {
+        "previous": 51.942,
+        "strips": 31.81
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "editor": true,
+      "pairs": 18,
+      "equal": true,
+      "peak_python_bytes": {
+        "previous": 45635094,
+        "strips": 66713
+      },
+      "median_ms": {
+        "previous": 59.239,
+        "strips": 26.852
+      }
+    }
+  ]
+}
