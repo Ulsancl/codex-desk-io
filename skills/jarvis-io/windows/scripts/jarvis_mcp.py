@@ -12,7 +12,7 @@ if __package__ in ('',None):
 from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
 
-VERSION='10.1.0'
+VERSION='10.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -45,7 +45,17 @@ GRID=obj({'shape':vec(2),'x':{'type':'array','items':{'type':'integer','minimum'
           'y':{'type':'array','items':{'type':'integer','minimum':0},'maxItems':49},
           'lang':STR,'padding':{'type':'integer','minimum':1,'maximum':20},
           'method':{'type':'string','enum':['auto','batch','cells']}},['shape'])
-REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'grid':GRID,
+PLOT_NUMBER={'anyOf':[{'type':'integer'},{'type':'string','pattern':r'^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,8})?$'}]}
+PLOT_SAMPLE=obj({'id':STR,'band':vec(2),'color':{'type':'string','pattern':'^#[0-9a-fA-F]{6}$'},
+                 'reference':PLOT_NUMBER},['id','band','color'])
+PLOT=obj({'kind':{'type':'string','enum':['bars','line']},'scale':{'type':'string','enum':['linear']},
+          'orientation':{'type':'string','enum':['horizontal','vertical']},'unit':STR,
+          'ticks':{'type':'array','items':{'type':'array','items':PLOT_NUMBER,'minItems':2,'maxItems':2},
+                   'minItems':2,'maxItems':10,'description':'[integer pixel, decimal value] in region coordinates'},
+          'baseline':{'type':'integer','minimum':0},'tolerance':{'type':'integer','minimum':0,'maximum':48},
+          'samples':{'type':'array','items':PLOT_SAMPLE,'minItems':1,'maxItems':96}},
+         ['kind','scale','ticks','samples'])
+REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'grid':GRID,'plot':PLOT,
             'crop':vec(4),'preview':BOOL,'max_edge':{'type':'integer','minimum':96,'maximum':2048},
             'palette':BOOL,'points':{'type':'array','items':vec(2),'minItems':1,'maxItems':16},
             'radius':{'type':'integer','minimum':1,'maximum':16},

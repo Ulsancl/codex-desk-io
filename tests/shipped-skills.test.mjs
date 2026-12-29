@@ -22,6 +22,7 @@ const skills = {
       .map(name=>'windows/'+name),
     'windows/scripts/table_vision.py','windows/scripts/grid_digits.py','windows/scripts/caret_read.py',
     'windows/scripts/controls.py','windows/scripts/uia_point.py',
+    'windows/scripts/plot_read.py',
     'scripts/grid_check.py',
     'scripts/office_edit.py','scripts/xml_edits.py',
     'scripts/tables.py','scripts/table_source.py','scripts/pdf_table.py',

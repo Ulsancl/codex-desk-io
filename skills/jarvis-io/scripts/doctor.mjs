@@ -64,7 +64,7 @@ export async function doctor({quick=false}={}){
     windowsUI:'not tested',chrome:'not tested',server:'not tested',
     nativeWindows:{files:has(desktop,['native.py','window_frame.py','local_ocr.py','native_api.py','numerals.py',
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
-      'table_vision.py','caret_read.py','uia_point.py','controls.py']),input:'not tested'}
+      'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py']),input:'not tested'}
   };
   if(quick)return base;
   const both=files===vision;
