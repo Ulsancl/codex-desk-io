@@ -1,5 +1,4 @@
 """Local OCR of a provided RGB crop only. No downloads, cloud calls or credentials."""
-import asyncio
 from functools import lru_cache
 import unicodedata
 
@@ -62,6 +61,7 @@ async def _recognize(ocr,img,x0,y0,scale):
 
 
 def read(image,crop=None,lang=None,scale=1):
+    import asyncio
     box=region(image.size,crop)
     if type(scale) is not int or not 1<=scale<=3:
         raise ValueError('BAD_SCALE')

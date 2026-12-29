@@ -1,0 +1,320 @@
+{
+  "unit": "ms",
+  "saveRuns": {
+    "excel": [
+      {
+        "pair": 1,
+        "position": 2,
+        "mode": "standalone",
+        "elapsed": 5921,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1487.63,
+          "readAndType": 1440.24,
+          "commit": 1100.06,
+          "readAndSave": 1009.97,
+          "diskAndClose": 82.93
+        },
+        "preInputVetoes": 0,
+        "commands": 6,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "mode": "mcp",
+        "elapsed": 4674,
+        "manualWait": 0,
+        "steps": {
+          "transport": 147.93,
+          "open": 1485.04,
+          "readAndType": 1241.45,
+          "commit": 383.37,
+          "readAndSave": 528.64,
+          "diskAndClose": 84.83
+        },
+        "preInputVetoes": 2,
+        "commands": 8,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "mode": "standalone",
+        "elapsed": 5416,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0
+        },
+        "preInputVetoes": 0,
+        "commands": 0,
+        "requested": false,
+        "typed": false,
+        "stored": false,
+        "completed": false,
+        "stopped": "foreground before any UI call"
+      },
+      {
+        "pair": 2,
+        "position": 2,
+        "mode": "mcp",
+        "elapsed": 5610,
+        "manualWait": 0,
+        "steps": {
+          "transport": 148.36
+        },
+        "preInputVetoes": 0,
+        "commands": 0,
+        "requested": false,
+        "typed": false,
+        "stored": false,
+        "completed": false,
+        "stopped": "foreground before any UI call"
+      }
+    ],
+    "word": [
+      {
+        "pair": 1,
+        "position": 1,
+        "mode": "standalone",
+        "elapsed": 4872,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1475.25,
+          "readAndType": 1369.97,
+          "readAndSave": 1178.09,
+          "diskAndClose": 86.66
+        },
+        "preInputVetoes": 0,
+        "commands": 4,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 1,
+        "position": 2,
+        "mode": "mcp",
+        "elapsed": 4352,
+        "manualWait": 0,
+        "steps": {
+          "transport": 147.66,
+          "open": 1566.58,
+          "readAndType": 919.52,
+          "readAndSave": 846.33,
+          "diskAndClose": 85.38
+        },
+        "preInputVetoes": 1,
+        "commands": 6,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 2,
+        "position": 2,
+        "mode": "standalone",
+        "elapsed": 5362,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0
+        },
+        "preInputVetoes": 0,
+        "commands": 0,
+        "requested": false,
+        "typed": false,
+        "stored": false,
+        "completed": false,
+        "stopped": "foreground before any UI call"
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "mode": "mcp",
+        "elapsed": 5635,
+        "manualWait": 0,
+        "steps": {
+          "transport": 150.74
+        },
+        "preInputVetoes": 0,
+        "commands": 0,
+        "requested": false,
+        "typed": false,
+        "stored": false,
+        "completed": false,
+        "stopped": "foreground before any UI call"
+      }
+    ],
+    "notepad": [
+      {
+        "pair": 1,
+        "position": 1,
+        "mode": "standalone",
+        "elapsed": 2467,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 186.9,
+          "readAndType": 814.23,
+          "readAndSave": 669.88,
+          "diskAndClose": 44.33
+        },
+        "preInputVetoes": 0,
+        "commands": 4,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 1,
+        "position": 2,
+        "mode": "mcp",
+        "elapsed": 1709,
+        "manualWait": 0,
+        "steps": {
+          "transport": 209.33,
+          "open": 186.12,
+          "readAndType": 284.4,
+          "readAndSave": 150.08,
+          "diskAndClose": 45.62
+        },
+        "preInputVetoes": 0,
+        "commands": 4,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 2,
+        "position": 2,
+        "mode": "standalone",
+        "elapsed": 2117,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 141.01,
+          "readAndType": 626.27,
+          "readAndSave": 597.71,
+          "diskAndClose": 43.44
+        },
+        "preInputVetoes": 0,
+        "commands": 4,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "mode": "mcp",
+        "elapsed": 1609,
+        "manualWait": 0,
+        "steps": {
+          "transport": 149.28,
+          "open": 141.46,
+          "readAndType": 276.12,
+          "readAndSave": 250.8,
+          "diskAndClose": 46.31
+        },
+        "preInputVetoes": 0,
+        "commands": 5,
+        "requested": true,
+        "typed": true,
+        "stored": true,
+        "completed": true,
+        "stopped": null
+      }
+    ]
+  },
+  "separateReopenChecks": [
+    {
+      "app": "word",
+      "mode": "standalone",
+      "elapsed": 12385,
+      "stored": true,
+      "steps": {
+        "transport": 0,
+        "open": 1570.49,
+        "readAndType": 1396.49,
+        "readAndSave": 3964.09,
+        "diskAndClose": 86.8
+      },
+      "stop": "Foreground not acquired on reopen",
+      "reopenedByIndependentReview": true
+    },
+    {
+      "app": "word",
+      "mode": "standalone",
+      "elapsed": 9419,
+      "stored": true,
+      "steps": {
+        "transport": 0,
+        "open": 1435.68,
+        "readAndType": 1481.93,
+        "readAndSave": 1153.86,
+        "diskAndClose": 86.29
+      },
+      "stop": "Foreground not acquired on reopen",
+      "reopenedByIndependentReview": true
+    }
+  ],
+  "cli": {
+    "healthMs": [
+      15550.6891,
+      10998.977
+    ],
+    "nonInteractive": {
+      "elapsed": 14153.1187,
+      "action": "observe",
+      "status": "MCP tool call cancelled: interactive approval is unavailable in exec mode",
+      "triedToCapture": false
+    },
+    "interactive": [
+      {
+        "action": "observe",
+        "elapsed": 29839,
+        "startTool": 23115,
+        "endTool": 27894,
+        "mcpMs": 2107.9228,
+        "approvalWaitMs": null,
+        "status": "USER_ACTIVE"
+      },
+      {
+        "action": "observe",
+        "elapsed": 60316,
+        "startTool": 48508,
+        "endTool": 57473,
+        "mcpMs": 3368.3858,
+        "serverMs": 3345.044,
+        "waitTargetMs": 3266,
+        "approvalWaitMs": null,
+        "status": "read approved marker"
+      }
+    ],
+    "initialChecks": {
+      "desktopInput": false,
+      "saved": false
+    },
+    "note": "Each interactive timer starts at launching Codex with the same test copy open. The tool interval includes approval, scheduling and transport. Exact human-only durations were unavailable."
+  }
+}

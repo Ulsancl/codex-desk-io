@@ -1,0 +1,849 @@
+{
+  "release": "6.0.0",
+  "unit": "ms",
+  "clock": "outer wall clock; process and stage timings measured independently",
+  "cliHealth": 15550.6891,
+  "appRuns": {
+    "excel": [
+      {
+        "pair": 1,
+        "mode": "standalone",
+        "elapsed": 9641,
+        "host": 8938,
+        "process": 8043.24,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1442.49,
+          "readAndType": 1670.81,
+          "commit": 1360.55,
+          "readAndSave": 1226.64,
+          "diskAndClose": 84.95,
+          "reopen": 1534.95,
+          "recheck": 640.23,
+          "close": 82.56
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [],
+        "dispatched": 3
+      },
+      {
+        "pair": 1,
+        "mode": "mcp",
+        "elapsed": 7456,
+        "host": 6717,
+        "process": 5834.21,
+        "manualWait": 0,
+        "steps": {
+          "transport": 195.6,
+          "open": 1476,
+          "readAndType": 1371.53,
+          "commit": 442.25,
+          "readAndSave": 331.63,
+          "diskAndClose": 83.77,
+          "reopen": 1572.59,
+          "recheck": 248.37,
+          "close": 82.75
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 2,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 3
+      },
+      {
+        "pair": 2,
+        "mode": "standalone",
+        "elapsed": 9841,
+        "host": 9085,
+        "process": 8199.96,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1480.41,
+          "readAndType": 1776.21,
+          "commit": 1368.31,
+          "readAndSave": 1221.65,
+          "diskAndClose": 84.12,
+          "reopen": 1573.9,
+          "recheck": 613.4,
+          "close": 81.9
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [],
+        "dispatched": 3
+      },
+      {
+        "pair": 2,
+        "mode": "mcp",
+        "elapsed": 7330,
+        "host": 6614,
+        "process": 5765.68,
+        "manualWait": 0,
+        "steps": {
+          "transport": 195.73,
+          "open": 1441.43,
+          "readAndType": 1292.67,
+          "commit": 433.2,
+          "readAndSave": 297.97,
+          "diskAndClose": 84.58,
+          "reopen": 1701.28,
+          "recheck": 207.89,
+          "close": 83.02
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 2,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 3
+      },
+      {
+        "pair": 3,
+        "mode": "standalone",
+        "elapsed": 9609,
+        "host": 8900,
+        "process": 8013.34,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1444.69,
+          "readAndType": 1635.35,
+          "commit": 1311.01,
+          "readAndSave": 1219.78,
+          "diskAndClose": 84.23,
+          "reopen": 1617.82,
+          "recheck": 618.61,
+          "close": 81.79
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [],
+        "dispatched": 3
+      },
+      {
+        "pair": 3,
+        "mode": "mcp",
+        "elapsed": 7289,
+        "host": 6566,
+        "process": 5718.3,
+        "manualWait": 0,
+        "steps": {
+          "transport": 199.49,
+          "open": 1487.3,
+          "readAndType": 1263.13,
+          "commit": 445.08,
+          "readAndSave": 312.37,
+          "diskAndClose": 83.79,
+          "reopen": 1572.91,
+          "recheck": 240.26,
+          "close": 83.5
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 2,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 3
+      },
+      {
+        "pair": 4,
+        "mode": "standalone",
+        "elapsed": 9463,
+        "host": 8738,
+        "process": 7877.78,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1439.41,
+          "readAndType": 1619.45,
+          "commit": 1287.63,
+          "readAndSave": 1262.41,
+          "diskAndClose": 84.66,
+          "reopen": 1489.12,
+          "recheck": 612.57,
+          "close": 82.48
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [],
+        "dispatched": 3
+      },
+      {
+        "pair": 4,
+        "mode": "mcp",
+        "elapsed": 7417,
+        "host": 6687,
+        "process": 5791.13,
+        "manualWait": 0,
+        "steps": {
+          "transport": 200.09,
+          "open": 1441.28,
+          "readAndType": 1313.07,
+          "commit": 447.05,
+          "readAndSave": 320.44,
+          "diskAndClose": 84.02,
+          "reopen": 1618.04,
+          "recheck": 216.66,
+          "close": 124.15
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 2,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 3
+      }
+    ],
+    "word": [
+      {
+        "pair": 1,
+        "mode": "standalone",
+        "elapsed": 11312,
+        "host": 10591,
+        "process": 9699.16,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1479.94,
+          "readAndType": 1492.7,
+          "readAndSave": 4409.07,
+          "diskAndClose": 45.34,
+          "reopen": 1531.47,
+          "recheck": 697.62,
+          "close": 42.96
+        },
+        "preInputVetoes": 3,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 11,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED",
+          "CARET_CHANGED",
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 1,
+        "mode": "mcp",
+        "elapsed": 7141,
+        "host": 6379,
+        "process": 5485.28,
+        "manualWait": 0,
+        "steps": {
+          "transport": 191.37,
+          "open": 1437.92,
+          "readAndType": 1078.22,
+          "readAndSave": 708.75,
+          "diskAndClose": 86.05,
+          "reopen": 1486.67,
+          "recheck": 393.29,
+          "close": 83.96
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 1,
+        "commands": 8,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED",
+          "SCENE_CHANGED",
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 2,
+        "mode": "standalone",
+        "elapsed": 9087,
+        "host": 8390,
+        "process": 7521.35,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0.01,
+          "open": 1395.69,
+          "readAndType": 1446.46,
+          "readAndSave": 2476.15,
+          "diskAndClose": 45.4,
+          "reopen": 1489.45,
+          "recheck": 584.05,
+          "close": 84.06
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 2,
+        "mode": "mcp",
+        "elapsed": 6844,
+        "host": 6124,
+        "process": 5287.25,
+        "manualWait": 0,
+        "steps": {
+          "transport": 198.42,
+          "open": 1437.97,
+          "readAndType": 1052.48,
+          "readAndSave": 694.05,
+          "diskAndClose": 83.76,
+          "reopen": 1486.18,
+          "recheck": 217.89,
+          "close": 83.15
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 1,
+        "commands": 6,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 3,
+        "mode": "standalone",
+        "elapsed": 8025,
+        "host": 7305,
+        "process": 6443.76,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1445.18,
+          "readAndType": 1468.8,
+          "readAndSave": 1327.36,
+          "diskAndClose": 45.52,
+          "reopen": 1483.14,
+          "recheck": 589.93,
+          "close": 83.77
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 3,
+        "mode": "mcp",
+        "elapsed": 6922,
+        "host": 6207,
+        "process": 5332.21,
+        "manualWait": 0,
+        "steps": {
+          "transport": 195.48,
+          "open": 1435.57,
+          "readAndType": 921.5,
+          "readAndSave": 695.67,
+          "diskAndClose": 86.54,
+          "reopen": 1491.72,
+          "recheck": 401.86,
+          "close": 83.74
+        },
+        "preInputVetoes": 1,
+        "observationsRetried": 0,
+        "handoffs": 1,
+        "commands": 7,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "SCENE_CHANGED",
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 4,
+        "mode": "standalone",
+        "elapsed": 8050,
+        "host": 7345,
+        "process": 6445.11,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 1436.37,
+          "readAndType": 1487.28,
+          "readAndSave": 1317.53,
+          "diskAndClose": 86.38,
+          "reopen": 1405.51,
+          "recheck": 628.26,
+          "close": 83.69
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 4,
+        "mode": "mcp",
+        "elapsed": 7226,
+        "host": 6502,
+        "process": 5635.86,
+        "manualWait": 0,
+        "steps": {
+          "transport": 193.58,
+          "open": 1439.95,
+          "readAndType": 949.03,
+          "readAndSave": 1023.26,
+          "diskAndClose": 86.61,
+          "reopen": 1445.67,
+          "recheck": 377.7,
+          "close": 83.81
+        },
+        "preInputVetoes": 2,
+        "observationsRetried": 0,
+        "handoffs": 1,
+        "commands": 10,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED",
+          "SCENE_CHANGED",
+          "SCENE_CHANGED",
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      }
+    ],
+    "notepad": [
+      {
+        "pair": 1,
+        "mode": "standalone",
+        "elapsed": 3730,
+        "host": 3009,
+        "process": 2151.44,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 178.35,
+          "readAndType": 767.58,
+          "readAndSave": 647.5,
+          "diskAndClose": 44.28,
+          "reopen": 120.19,
+          "recheck": 349.19,
+          "close": 44.29
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 1,
+        "mode": "mcp",
+        "elapsed": 2745,
+        "host": 2012,
+        "process": 1165.78,
+        "manualWait": 0,
+        "steps": {
+          "transport": 193.97,
+          "open": 177.46,
+          "readAndType": 205.5,
+          "readAndSave": 198.87,
+          "diskAndClose": 45.68,
+          "reopen": 166.31,
+          "recheck": 115.05,
+          "close": 44.7
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 6,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 2,
+        "mode": "standalone",
+        "elapsed": 3567,
+        "host": 2871,
+        "process": 2031.03,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 170.25,
+          "readAndType": 686.25,
+          "readAndSave": 615.84,
+          "diskAndClose": 44.15,
+          "reopen": 125.01,
+          "recheck": 344.86,
+          "close": 44.62
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 2,
+        "mode": "mcp",
+        "elapsed": 2819,
+        "host": 2114,
+        "process": 1270.47,
+        "manualWait": 0,
+        "steps": {
+          "transport": 201.04,
+          "open": 174.45,
+          "readAndType": 266.24,
+          "readAndSave": 232.74,
+          "diskAndClose": 44.61,
+          "reopen": 168.64,
+          "recheck": 121.99,
+          "close": 44.23
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 6,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 3,
+        "mode": "standalone",
+        "elapsed": 3694,
+        "host": 2992,
+        "process": 2160.01,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 179.64,
+          "readAndType": 698.39,
+          "readAndSave": 682.74,
+          "diskAndClose": 44.59,
+          "reopen": 164.85,
+          "recheck": 345.08,
+          "close": 44.67
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 3,
+        "mode": "mcp",
+        "elapsed": 2773,
+        "host": 2068,
+        "process": 1234.75,
+        "manualWait": 0,
+        "steps": {
+          "transport": 190.91,
+          "open": 174.38,
+          "readAndType": 217.31,
+          "readAndSave": 247.22,
+          "diskAndClose": 44.73,
+          "reopen": 173.75,
+          "recheck": 124.86,
+          "close": 43.55
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 6,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      },
+      {
+        "pair": 4,
+        "mode": "standalone",
+        "elapsed": 3700,
+        "host": 2966,
+        "process": 2128.56,
+        "manualWait": 0,
+        "steps": {
+          "transport": 0,
+          "open": 177.1,
+          "readAndType": 685.6,
+          "readAndSave": 692.26,
+          "diskAndClose": 43.48,
+          "reopen": 121.47,
+          "recheck": 364.06,
+          "close": 44.54
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 5,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 2,
+        "reviewOnlyRefusals": [],
+        "dispatched": 2
+      },
+      {
+        "pair": 4,
+        "mode": "mcp",
+        "elapsed": 2841,
+        "host": 2149,
+        "process": 1286.57,
+        "manualWait": 0,
+        "steps": {
+          "transport": 199.31,
+          "open": 182.52,
+          "readAndType": 226.8,
+          "readAndSave": 249.69,
+          "diskAndClose": 47.08,
+          "reopen": 173.23,
+          "recheck": 146.13,
+          "close": 44.39
+        },
+        "preInputVetoes": 0,
+        "observationsRetried": 0,
+        "handoffs": 0,
+        "commands": 6,
+        "grade": {
+          "source": true,
+          "typed": true,
+          "stored": true,
+          "reopened": true,
+          "closed": true
+        },
+        "position": 1,
+        "reviewOnlyRefusals": [
+          "CARET_CHANGED"
+        ],
+        "dispatched": 2
+      }
+    ]
+  },
+  "pilotToolTimes": {
+    "excel": [
+      22446.3212,
+      14888.4157
+    ],
+    "word": [
+      16936.9727,
+      13253.6945
+    ],
+    "notepad": [
+      5162.6538,
+      6318.8549
+    ]
+  },
+  "excludedEngineeringTrials": {
+    "wordCaseStopped": {
+      "step": "before save",
+      "initialToolMs": 9285.1741,
+      "separateRecoveryMs": 5171.010899999999,
+      "savedAfterReview": true
+    },
+    "reason": "Pre-final implementation, stopped trial counted here. Additional calibration runs were not comparisons."
+  }
+}

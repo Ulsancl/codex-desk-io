@@ -85,3 +85,31 @@ test('nonlocal input and output are rejected before file access',async()=>{
   await assert.rejects(runSheet(['read','//remote/share.xlsx','자료','B2']),/local path/);
   await assert.rejects(runSheet(['create','none.json','//remote/report.xlsx']),/local path/);
 });
+
+test('create-read rejects an invalid or unbounded selection before writing',async()=>{
+  for(const ranges of [[],['XFE5'],Array(65).fill('B2')])
+    await assert.rejects(runSheet(['create-read','missing.json','unused.xlsx',...ranges]),/sheet.mjs|5000|64 ranges/);
+});
+
+test('create-read checks exported values and matches an independent read of the saved workbook',async t=>{
+  try{await loadSheets()}catch(e){
+    if (!e.message.includes('Use the bundled') || process.env.CODEX_NODE_MODULES) throw e;
+    return t.skip('Codex spreadsheet runtime is unavailable');
+  }
+  const dir=await mkdtemp(join(tmpdir(),'desk-read-'));
+  const json=join(dir,'spec.json'),out=join(dir,'검증.xlsx');
+  t.after(async()=>{
+    for(const f of [json,out]) await unlink(f).catch(e=>{if(e.code!=='ENOENT')throw e});
+    await rmdir(dir);
+  });
+  await writeFile(json,JSON.stringify(input));
+  await assert.rejects(runSheet(['create-read',json,out,'A1:AX100','C6']),/5000/);
+  assert.deepEqual(await readdir(dir),['spec.json']);
+  const ranges=['B2','B6:C7','C8'];
+  const result=await runSheet(['create-read',json,out,...ranges]);
+  assert.ok(result.verified&&result.copyMatched);
+  assert.deepEqual(result.areas.map(v=>v.values),[[[input.title]],input.rows,[[5]]]);
+  const again=await runSheet(['read',out,result.sheet,...ranges]);
+  assert.deepEqual(result.areas,again.areas);
+  await assert.rejects(runSheet(['create-read',json,out,'B2']),/already exists/);
+});

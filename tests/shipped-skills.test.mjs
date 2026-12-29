@@ -12,7 +12,8 @@ const skills = {
     'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs'],
   'win-io': ['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
     'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
-    'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md'],
+    'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
+    'scripts/desk_mcp.py','references/mcp.md'],
   'web-io': ['references/guard.md','references/vision.md'],
 };
 

@@ -6,7 +6,16 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 > `$desk-io 공개 페이지에 있는 행사 일정과 준비물을 확인해 줘. 엑셀에는 항목별 수량과 예산을 정리하고, 워드에는 한 페이지 안내문을 만들어 줘. 두 파일의 날짜와 금액도 맞춰 봐.`
 
-[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v5 실측과 한계](bench/v5.md) · [독립 모드](skills/win-io/references/standalone.md)
+[최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v6 실측과 한계](bench/v6.md) · [CLI 연결 안내](skills/win-io/references/mcp.md) · [독립 모드](skills/win-io/references/standalone.md)
+
+## v6 CLI 전용 MCP와 문서 작업
+
+`codex --profile desk-io`로 시작하면 `desk_native`가 전경의 Excel·Word·메모장 문서를 확인하고 키보드로 입력과 저장을 수행할 수 있습니다. `health`로 연결을 점검하고, `observe`로 편집 영역을 보고, `act`로 확인한 대상에 한 번만 입력합니다. 저장한 뒤에는 파일을 다시 읽어야 완료를 확인할 수 있습니다.
+
+- 한 PC에서 세 앱의 입력·저장·재열기를 비교한 첫 24회에서 두 방식 모두 내용이 일치했습니다. 로컬 MCP로 전체 시간 중앙값이 17.9~24.4% 줄었습니다. 추가 저장 시험은 12회 중 8회가 완료됐고 4회는 창이 뒤에 있어 입력 전에 멈췄습니다. 이 비교에서 사람의 승인 대기는 0초였고 모델 응답 시간은 제외했습니다.
+- 실제 대화형 CLI에서 사람이 승인한 메모장 화면 확인은 시작부터 답변까지 60.32초였습니다. CLI에서 직접 확인한 범위는 연결과 화면 읽기입니다. 입력·저장은 로컬 시험 프로그램이 같은 서버에 연결해 수행했습니다. 비대화형 `codex exec`에서는 사람의 승인이 필요한 요청이 취소됐습니다.
+- 파일로 작업할 때 [`sheet.mjs create-read`](skills/desk-io/references/sheet.md)는 Excel 생성, 내용 검증, 최종 저장본 대조와 범위 조회를 한 번에 합니다. 일반 웹 조사, Chrome 탭 분석과 파일 처리에 CLI 전용 프로필이 필요하지 않습니다.
+- CLI 서버는 선택 사항입니다. 먼저 아래의 스킬 설치와 독립 모드 준비를 마치세요. 기본 Codex 설정에는 추가되지 않습니다. 이전 측정과 지원 범위는 [v5 실측](bench/v5.md)에 있습니다.
 
 ## v5 독립 Windows 모드
 
@@ -15,7 +24,7 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 활성 창 확인, 이미지 읽기, 한글 OCR, 마우스 이동·클릭·스크롤, 한 줄 텍스트와 계산기 숫자 입력을 로컬 프로세스에서 처리합니다. 원본 IO 서버나 내장 Computer Use 없이 동작합니다. CLI의 로컬 명령 실행 권한과 정상적인 Windows 데스크톱은 필요합니다. 실행 중인 다른 앱을 무작정 조작하거나 Windows 보호 정책을 바꾸지 않습니다.
 
 - **전경 창 하나, 화면 확인 한 번당 입력 한 건**이 원칙입니다. 포커스·창·화면·활동 상태가 바뀌면 중단합니다. 제어할 때는 포인터를 함께 사용하지 마세요.
-- 실기 검증 범위는 Windows 계산기와 일회용 Win32 테스트 창입니다. 문서 앱은 별도 확인이 필요합니다. 일반 파일 작업에는 파일 도구를 권합니다.
+- v5에서 실기로 검증한 대상은 Windows 계산기와 일회용 Win32 테스트 창입니다. v6에서 기존 파일명이 보이는 문서 창 세 종류를 추가 검증했습니다.
 - [x64 SSE2 소스](skills/win-io/asm/pixels.S)는 실험용입니다. 시험 PC의 애플리케이션 제어 정책이 DLL 로드를 차단해 바이너리는 제공하지 않습니다. [화면 변화 비교](skills/win-io/asm/changes.wat)와 [줄 수 집계](skills/desk-io/asm/scan.wat)는 WebAssembly SIMD로 구현했습니다.
 
 ## v4의 화면 분석
@@ -63,6 +72,20 @@ node skills/desk-io/scripts/doctor.mjs
 ```
 
 사용할 때는 [준비 → 입력 → 결과 확인](skills/win-io/references/standalone.md) 순서를 따르세요. 테스트를 직접 실행하려면 [측정 안내](bench/v5.md)를 확인하세요. 설치 프로그램은 로컬 권한, 보안 설정, 병렬 작업 한도를 바꾸지 않습니다.
+
+## CLI 전용 연결 설치
+
+아래 명령은 선택한 환경의 `CODEX_HOME`에 `desk-io.config.toml`을 별도로 만듭니다. 먼저 첫 명령으로 내용을 검토하세요. 이미 다른 내용의 프로필이 있으면 중단합니다. 설치본과 소스 파일이 일치해야 합니다.
+
+```powershell
+node cli-profile.mjs
+node cli-profile.mjs --install
+node cli-profile.mjs --check
+codex --profile desk-io mcp get desk_native
+codex --profile desk-io
+```
+
+세션에서 “`desk_native`의 `health`로 연결만 확인해 줘”라고 요청합니다. 화면 확인과 입력은 승인 절차를 유지합니다. 전경 창이 바뀌면 중단하고 대상을 다시 확인합니다. [지원하는 문서 형식과 작업 예시](skills/win-io/references/mcp.md)를 확인하세요.
 
 ## 바로 쓰기
 
@@ -117,6 +140,7 @@ python -B -X utf8 -m unittest discover -s tests
 node bench/summary.mjs
 node bench/v4.mjs
 node bench/v5.mjs
+node bench/v6.mjs
 node bench/changes.mjs
 node bench/scan.mjs
 node bench/files.mjs ./outputs

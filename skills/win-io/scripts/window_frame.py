@@ -17,6 +17,10 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+def no_duplicates(pairs):
+    require(len(pairs)==len(dict(pairs)),'DUPLICATE_FIELDS')
+    return dict(pairs)
+
 class Target(NamedTuple):
     hwnd: int
     pid: int
@@ -46,6 +50,27 @@ def api(dll, name, result, *args):
     fn.restype=result
     fn.argtypes=args
     return fn
+
+def rgb_from_dib(bits,width,height):
+    """Decode the live top-down DIB before GDI frees it. The RGB result owns its pixels."""
+    from PIL import Image
+    require(bits and bits.value and width>0 and height>0 and width*height<=16_777_216,
+            "Invalid pixel buffer")
+    raw=(c.c_ubyte*(width*height*4)).from_address(bits.value)
+    # frombytes copies decoded RGB. Never let the view of the DIB escape.
+    with memoryview(raw).cast('B') as view:
+        return Image.frombytes("RGB",(width,height),view,"raw","BGRX")
+
+
+def informative(image):
+    """A nearest-neighbor sample can prove contrast, but cannot prove blankness."""
+    if image.width*image.height>=262144 and image.mode=="RGB":
+        from PIL import Image
+        small=image.resize((64,64),Image.Resampling.NEAREST)
+        if any(hi-lo>12 for lo,hi in small.getextrema()):
+            return True
+    return any(hi-lo>12 for lo,hi in image.getextrema())
+
 
 class Win:
     def __init__(self):
@@ -99,7 +124,6 @@ class Win:
         return validate_identity(app,process,title,kind,self.active()==hwnd,expected)
 
     def frame(self,target,width,height):
-        from PIL import Image
         import struct
         g=self.g
         dc=api(g,"CreateCompatibleDC",t.HDC,t.HDC)(None)
@@ -116,7 +140,7 @@ class Win:
             require(old and old!=t.HANDLE(-1).value,"Cannot select bitmap")
             require(self.print_window(target.hwnd,dc,2),"Window rendering unavailable")
             api(g,"GdiFlush",t.BOOL)()
-            return Image.frombytes("RGB",(width,height),c.string_at(bits,width*height*4),"raw","BGRX")
+            return rgb_from_dib(bits,width,height)
         finally:
             if old: select(dc,old)
             if bitmap: api(g,"DeleteObject",t.BOOL,t.HANDLE)(bitmap)
@@ -135,7 +159,7 @@ def capture(win,hwnd,pid,app,expected,crop=None):
     require(win.inspect(hwnd,app,expected)==before,"Window changed")
     require(image.size==(w,h),"Frame size changed")
     if crop: image=image.crop((x,y,x+cw,y+ch))
-    require(any(hi-lo>12 for lo,hi in image.getextrema()),"Blank or uninformative image")
+    require(informative(image),"Blank or uninformative image")
     return image
 
 def main():

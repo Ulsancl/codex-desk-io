@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// Separate profile only. Never edits config.toml, trust, sandbox or existing profiles.
+import {readFileSync,writeFileSync,lstatSync,existsSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {resolve,isAbsolute,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util';
+
+const {values:v}=parseArgs({options:{install:{type:'boolean'},check:{type:'boolean'},
+  python:{type:'string'},help:{type:'boolean'}}});
+if(v.help){
+  console.log('node cli-profile.mjs [--python ABSOLUTE_PATH] [--install | --check]');
+  process.exit(0);
+}
+function requireLocal(p) {
+  if(!isAbsolute(p)||/^[/\\]{2}/.test(p)||/[\x00-\x1f\x7f]/.test(p)||!lstatSync(p).isFile())
+    throw Error('Expected a local file at an absolute path');
+}
+if(v.install&&v.check) throw Error('Choose a single mode');
+const base=resolve(process.env.CODEX_HOME||resolve(homedir(),'.codex'));
+if(/^[/\\]{2}/.test(base)) throw Error('Expected a local CODEX_HOME');
+const local=process.env.LOCALAPPDATA||resolve(homedir(),'AppData','Local');
+const py=v.python||process.env.DESK_IO_NATIVE_PYTHON||resolve(local,'DeskIO','python-ocr-v5','Scripts','python.exe');
+const dest=resolve(base,'desk-io.config.toml');
+const scripts='skills/win-io/scripts';
+const server=resolve(base,scripts,'desk_mcp.py');
+const source=resolve(dirname(fileURLToPath(import.meta.url)),scripts);
+requireLocal(py);
+for(const name of ['desk_mcp.py','native.py','native_api.py','window_frame.py','local_ocr.py','numerals.py']){
+  const installed=resolve(base,scripts,name);
+  requireLocal(installed);
+  if(!readFileSync(installed).equals(readFileSync(resolve(source,name))))
+    throw Error('First install or upgrade this release with install.mjs.');
+}
+const doc=[
+  '# Dedicated CLI-only profile. Start with codex --profile desk-io',
+  '[mcp_servers.desk_native]',
+  'command = '+JSON.stringify(py),
+  'args = ["-I", "-B", "-X", "utf8", '+JSON.stringify(server)+', "--stdio"]',
+  'startup_timeout_sec = 15','tool_timeout_sec = 20',
+  'default_tools_approval_mode = "prompt"',
+  '[mcp_servers.desk_native.tools.health]',
+  'approval_mode = "auto"',
+  ''
+].join('\n');
+function matchesServer(existing){
+  const content=existing.replaceAll('\r\n','\n');
+  if(!content.startsWith(doc))return false;
+  const extra=content.slice(doc.length).trim();
+  if(!extra)return true;
+  // The interactive CLI may append a project decision. Never make, change or
+  // copy that decision. Accept only standalone project entries after our block.
+  const tail=extra.split('\n').filter(line=>line.trim());
+  return tail.length%2===0 && tail.every((line,i)=>i%2===0 ?
+    /^\[projects\.(?:'[^'\n]+'|"(?:[^"\\\n]|\\.)+")\]$/.test(line):
+    /^trust_level = "(?:trusted|untrusted)"$/.test(line));
+}
+if(existsSync(dest)){
+  requireLocal(dest);
+  if(!matchesServer(readFileSync(dest,'utf8')))throw Error('Existing profile differs. Left untouched.');
+  console.log('desk-io MCP configuration matches. UI and server not tested.');
+} else if(v.check){
+  console.error('Profile not installed.');process.exitCode=1;
+} else if(v.install){
+  writeFileSync(dest,doc,{flag:'wx',mode:0o600});
+  console.log('Created '+dest);
+} else console.log(doc);

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, parse, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const usage = 'sheet.mjs create input.json output.xlsx | sheet.mjs read input.xlsx SHEET A1:D20 [E22 ...]';
+const usage = 'sheet.mjs create input.json output.xlsx | sheet.mjs create-read input.json output.xlsx A1:D20 [E22 ...] | sheet.mjs read input.xlsx SHEET A1:D20 [E22 ...]';
 const formats = { integer: '#,##0', decimal: '#,##0.00', percent: '0.0%', won: '"₩"#,##0' };
 const font = { name: 'Malgun Gothic', size: 10, color: '#203846' };
 
@@ -220,6 +220,18 @@ async function inputFile(file, suffix) {
   check(info.isFile() && info.size <= 32 * 1024 * 1024, 'Expected a regular file up to 32 MiB');
 }
 
+function selectedRanges(tab,ranges) {
+  let cells=0;
+  const areas=ranges.map(range=>{
+    const rect=tab.getRange(range).values;
+    cells+=rect.reduce((n,row)=>n+row.length,0);
+    check(cells<=5000,'Select up to 5000 cells in total');
+    return {range,values:rect};
+  });
+  check(Buffer.byteLength(JSON.stringify(areas))<=1024*1024,'Result exceeds 1 MiB, select fewer cells');
+  return ranges.length===1 ? areas[0] : {areas};
+}
+
 export async function runSheet(args) {
   const [cmd, input, target] = args;
   if (cmd === 'read' && args.length >= 4) {
@@ -232,21 +244,15 @@ export async function runSheet(args) {
     try {
       const book = await SpreadsheetFile.importXlsx(await FileBlob.load(input));
       const tab = book.worksheets.getItem(target);
-      if (tab?.name === target) {
-        let cells = 0;
-        values = ranges.map(range=>{
-          const rect = tab.getRange(range).values;
-          cells += rect.reduce((n,row)=>n+row.length,0);
-          check(cells<=5000,'Select up to 5000 cells in total');
-          return {range,values:rect};
-        });
-      }
+      if (tab?.name === target) values=selectedRanges(tab,ranges);
     } catch { throw new Error('Cannot read the selected sheet and range in this workbook'); }
     check(values, 'Worksheet not found');
-    check(Buffer.byteLength(JSON.stringify(values)) <= 1024 * 1024, 'Result exceeds 1 MiB, select fewer cells');
-    return ranges.length===1 ? {sheet:target,...values[0]} : {sheet:target,areas:values};
+    return {sheet:target,...values};
   }
-  check(cmd === 'create' && args.length === 3, usage);
+  const inspect=cmd==='create-read';
+  check(inspect ? args.length>=4 : cmd==='create' && args.length===3,usage);
+  const ranges=args.slice(3).map(address);
+  check(ranges.length<=64,'Select up to 64 ranges');
   check(target.toLowerCase().endsWith('.xlsx'), 'Expected .xlsx destination');
   await localPath(target,true);
   const existing = await lstat(target).catch(error => {
@@ -265,9 +271,20 @@ export async function runSheet(args) {
   const stage = join(dir, 'result.xlsx');
   try {
     await output.save(stage);
-    verify(await SpreadsheetFile.importXlsx(await FileBlob.load(stage)), spec);
+    if(inspect)await inputFile(stage,'.xlsx');
+    const original=inspect?await readFile(stage):null;
+    const saved=await SpreadsheetFile.importXlsx(await FileBlob.load(stage));
+    verify(saved,spec);
+    // All range checks run before publication. Reuse the verified reimport and
+    // compare the actual destination bytes to the same staged workbook.
+    const selected=inspect?selectedRanges(saved.worksheets.getItem(spec.sheet),ranges):{};
     await copyFile(stage, target, constants.COPYFILE_EXCL);
-    return { output: resolve(target), sheet: spec.sheet, rows: spec.rows.length, columns: spec.cols.length, verified: true };
+    if(inspect){
+      await inputFile(target,'.xlsx');
+      check(original.equals(await readFile(target)),'Destination differs from verified workbook. Inspect before retrying.');
+      selected.copyMatched=true;
+    }
+    return { output: resolve(target), sheet: spec.sheet, rows: spec.rows.length, columns: spec.cols.length, verified: true, ...selected };
   } finally {
     for (const path of [stage, stage + '.inspect.ndjson']) {
       try { await unlink(path); } catch (e) { if (e.code !== 'ENOENT') throw e; }

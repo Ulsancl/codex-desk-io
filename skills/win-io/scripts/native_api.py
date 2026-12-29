@@ -5,7 +5,7 @@ from ctypes import wintypes as t
 from contextlib import contextmanager
 from typing import NamedTuple
 
-from window_frame import Win, api, require
+from window_frame import Win, api, informative, require
 
 
 class Mouse(c.Structure):
@@ -65,6 +65,7 @@ class Desktop(Win):
         u = c.WinDLL('user32', use_last_error=True)
         k = c.WinDLL('kernel32', use_last_error=True)
         self.get_gui = api(u, 'GetGUIThreadInfo', t.BOOL, t.DWORD, c.POINTER(Gui))
+        self.parent = api(u,'GetParent',t.HWND,t.HWND)
         self.get_client = api(u, 'GetClientRect', t.BOOL, t.HWND, c.POINTER(t.RECT))
         self.to_screen = api(u, 'ClientToScreen', t.BOOL, t.HWND, c.POINTER(t.POINT))
         self.get_key = api(u, 'GetAsyncKeyState', c.c_short, c.c_int)
@@ -97,6 +98,17 @@ class Desktop(Win):
             self.release(handle)
             self.close(handle)
 
+    def observation_ready(self):
+        # Only before an explicitly requested observation. A click used to bring
+        # this window forward must have ended before we sample the first image.
+        require(not (self.get_key(0x1B) & 0x8000),'USER_ACTIVE')
+        if any(self.get_key(vk) & 0x8000 for vk in (0x10,0x11,0x12,0x5B,0x5C,1,2,4,5,6)):
+            return False
+        last=LastInput(c.sizeof(LastInput),0)
+        require(self.last(c.byref(last)),'INPUT_STATE_UNKNOWN')
+        age=(self.tick64()-last.tick)&0xffffffff
+        return 250<=age<0x80000000
+
     def activity(self):
         # Query only escape, modifiers and mouse buttons. No input hook or key history.
         require(not any(self.get_key(vk) & 0x8000 for vk in
@@ -105,6 +117,11 @@ class Desktop(Win):
         pos = t.POINT()
         require(self.last(c.byref(last)) and self.cursor(c.byref(pos)), "INPUT_STATE_UNKNOWN")
         return last.tick, pos.x, pos.y
+
+    def caption(self,hwnd):
+        value=c.create_unicode_buffer(1024)
+        require(0<self.title(hwnd,value,len(value))<len(value)-1,'TITLE_UNAVAILABLE')
+        return value.value
 
     def binding(self, hwnd, app, expected):
         require(hwnd and self.active() == hwnd, "FOREGROUND_CHANGED")
@@ -138,12 +155,43 @@ class Desktop(Win):
         return Binding(target,started,info.focus,lower,
             (origin.x,origin.y,origin.x+rect.right,origin.y+rect.bottom),dpi)
 
+    def editor(self,b):
+        """Visible document viewport in window coordinates, plus exact system caret."""
+        t0=b.target
+        eligible={'word':{'_wwg'},'excel':{'excel6','excel7'},'notepad':{'edit','richeditd2dpt','richedit50w','richedit20w'}}
+        require(b.focus_class in eligible.get(t0.app,set()),'UNVERIFIED_EDIT_FIELD')
+        info=Gui()
+        info.size=c.sizeof(info)
+        require(self.get_gui(0,c.byref(info)) and info.active==t0.hwnd and
+                info.focus==b.focus and not (info.menu or info.move or info.capture),'FOCUS_CHANGED')
+        control=info.focus
+        if t0.app=='excel':
+            host=self.parent(control)
+            cl=c.create_unicode_buffer(128)
+            require(host and self.root(host,2)==t0.hwnd and
+                    self.kind(host,cl,len(cl)) and cl.value.lower()=='xldesk','CHECK_EXCEL_SURFACE')
+            control=host
+        require(self.visible(control) and self.enabled(control),'NOT_VISIBLE')
+        r=t.RECT()
+        require(self.bounds(control,c.byref(r)),'GEOMETRY')
+        x,y,right,bottom=t0.bounds
+        l,top=max(x,r.left),max(y,r.top)
+        rr,bb=min(right,r.right),min(bottom,r.bottom)
+        require(rr-l>=32 and bb-top>=16,'NO_EDIT_AREA')
+        caret=[]
+        if info.caret:
+            require(self.root(info.caret,2)==t0.hwnd,'CARET_CHANGED')
+            pt=t.POINT(info.rect.left,info.rect.top)
+            require(self.to_screen(info.caret,c.byref(pt)),'CARET_UNAVAILABLE')
+            caret=[pt.x-x,pt.y-y,info.rect.right-info.rect.left,info.rect.bottom-info.rect.top]
+        return [[l-x,top-y,rr-x,bb-y],caret]
+
     def pixels(self,binding):
         l,top,r,b=binding.target.bounds
         w,h=r-l,b-top
         require(w>0 and h>0 and w*h<=16777216, "INVALID_SIZE")
         frame=self.frame(binding.target,w,h)
-        require(frame.size==(w,h) and any(hi-lo>12 for lo,hi in frame.getextrema()), "BAD_FRAME")
+        require(frame.size==(w,h) and informative(frame), "BAD_FRAME")
         return frame
 
     def point_events(self,binding,action):
@@ -173,9 +221,16 @@ class Desktop(Win):
             events,child=self.point_events(binding,action)
         elif op=='type':
             events=list(unicode_pairs(action['text']))
-        else:
+        elif op=='digit':
             key=ord(action['digit'])
             events=[Event(1,Payload(key=Key(key,0,flag,0,0))) for flag in (0,2)]
+        elif op=='commit_cell':
+            events=[Event(1,Payload(key=Key(9,0,flag,0,0))) for flag in (0,2)]
+        elif op=='save':
+            events=[Event(1,Payload(key=Key(vk,0,flag,0,0))) for vk,flag in
+                    ((0x11,0),(0x53,0),(0x53,2),(0x11,2))]
+        else:
+            raise ValueError('UNSUPPORTED_OPERATION')
         buf=(Event*len(events))(*events)
         t0=binding.target
         require(self.binding(t0.hwnd,t0.app,t0.title_digest)==binding, "TARGET_CHANGED")

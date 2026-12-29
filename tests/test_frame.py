@@ -1,5 +1,6 @@
 """Synthetic window-frame checks. Never create a native window provider."""
 import base64
+import ctypes as c
 import hashlib
 import importlib.util
 import io
@@ -23,6 +24,28 @@ def digest(title):
 
 TARGET = frame.Target(17, 23, "calculator", digest("계산기"),
                       "ApplicationFrameWindow", (-30, 31, -24, 35))
+
+
+class PixelConversion(unittest.TestCase):
+    def test_decoded_image_does_not_retain_the_dib(self):
+        data=bytes((k*19)%256 for k in range(83*47*4))
+        buffer=c.create_string_buffer(data)
+        pointer=c.cast(buffer,c.c_void_p)
+        expected=Image.frombytes('RGB',(83,47),data,'raw','BGRX')
+        result=frame.rgb_from_dib(pointer,83,47)
+        c.memset(pointer,0,len(data))
+        self.assertEqual(result.tobytes(),expected.tobytes())
+        for bad,w,h in ((c.c_void_p(),1,1),(pointer,0,1),(pointer,8193,4096)):
+            with self.assertRaises(ValueError):frame.rgb_from_dib(bad,w,h)
+
+    def test_contrast_matches_full_scan_including_single_edge_pixels(self):
+        for size in ((32,16),(512,512),(1025,769),(720,1440)):
+            image=Image.new('RGB',size,'black')
+            for color in ((0,0,0),(12,0,12),(13,0,1),(255,255,255)):
+                image.putpixel((0,0),color)
+                self.assertEqual(frame.informative(image),any(b-a>12 for a,b in image.getextrema()))
+            image.paste((60,40,20),(0,0,size[0]//2,size[1]))
+            self.assertTrue(frame.informative(image))
 
 
 class FakeWindow:

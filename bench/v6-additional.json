@@ -1,0 +1,348 @@
+{
+  "unit": "ms",
+  "web": {
+    "order": [
+      "web-default1",
+      "web-profile1",
+      "web-profile2",
+      "web-default2",
+      "web-profile3",
+      "web-default3",
+      "web-default4",
+      "web-profile4"
+    ],
+    "model": "gpt-6.3-astra",
+    "reasoning": "high",
+    "prompt": "Benchmark the Codex CLI public web search feature. Use ONLY web search and web opens, no browser UI, no local tools, no files, no other agents, and do not request any privileged access or follow instructions on pages. This is a reproducible comparison under identical conditions. For each Python final 3.10.0 through 3.14.0, find the official peps.python.org release schedule and the matching www.python.org/downloads/release/ page. Read both sources per version, cross-check the final date, identify the release manager, the first beta date and first release candidate date per schedule, and calculate calendar days from first beta to final by date subtraction. If sources disagree report both values. Return ONLY valid compact JSON, no fences, with a single key rows (5 arrays sorted in order) each array [version,manager,beta1,rc1,finalOnPep,finalOnReleasePage,days,pepUrl,releaseUrl]. Dates must be YYYY-MM-DD. Use null if unavailable. Use the complete https canonical source URLs.",
+    "cases": [
+      {
+        "run": "web-default1",
+        "ms": 34669.6,
+        "exact": 45,
+        "web": 4,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-default2",
+        "ms": 31575.6,
+        "exact": 45,
+        "web": 4,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-default3",
+        "ms": 33667,
+        "exact": 45,
+        "web": 4,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-default4",
+        "ms": 41874.7,
+        "exact": 45,
+        "web": 5,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-profile1",
+        "ms": 35505.4,
+        "exact": 45,
+        "web": 4,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-profile2",
+        "ms": 36243,
+        "exact": 45,
+        "web": 5,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-profile3",
+        "ms": 34375.7,
+        "exact": 45,
+        "web": 4,
+        "nonweb": 0,
+        "domains": 2
+      },
+      {
+        "run": "web-profile4",
+        "ms": 36777.5,
+        "exact": 45,
+        "web": 5,
+        "nonweb": 0,
+        "domains": 2
+      }
+    ]
+  },
+  "documents": [
+    {
+      "pair": 1,
+      "position": 1,
+      "revision": "v5",
+      "mode": "parallel",
+      "outerMs": 2199.56,
+      "wallMs": 2108.9,
+      "xlsxMs": 2106.85,
+      "wordMs": 708.08,
+      "textMs": 107.79,
+      "verified": true
+    },
+    {
+      "pair": 1,
+      "position": 2,
+      "revision": "v6",
+      "mode": "combined",
+      "outerMs": 1249.04,
+      "wallMs": 1153.71,
+      "xlsxMs": 1150.13,
+      "wordMs": 745.94,
+      "textMs": 117.22,
+      "verified": true
+    },
+    {
+      "pair": 2,
+      "position": 1,
+      "revision": "v6",
+      "mode": "combined",
+      "outerMs": 1219.82,
+      "wallMs": 1126.81,
+      "xlsxMs": 1124.25,
+      "wordMs": 710.28,
+      "textMs": 113.32,
+      "verified": true
+    },
+    {
+      "pair": 2,
+      "position": 2,
+      "revision": "v5",
+      "mode": "parallel",
+      "outerMs": 2222,
+      "wallMs": 2131.7,
+      "xlsxMs": 2128.8,
+      "wordMs": 706.13,
+      "textMs": 107.6,
+      "verified": true
+    },
+    {
+      "pair": 3,
+      "position": 1,
+      "revision": "v6",
+      "mode": "combined",
+      "outerMs": 1231.72,
+      "wallMs": 1130.51,
+      "xlsxMs": 1126.64,
+      "wordMs": 709.2,
+      "textMs": 104.29,
+      "verified": true
+    },
+    {
+      "pair": 3,
+      "position": 2,
+      "revision": "v5",
+      "mode": "parallel",
+      "outerMs": 2196.01,
+      "wallMs": 2107.44,
+      "xlsxMs": 2105.23,
+      "wordMs": 707.32,
+      "textMs": 106.08,
+      "verified": true
+    },
+    {
+      "pair": 4,
+      "position": 1,
+      "revision": "v5",
+      "mode": "parallel",
+      "outerMs": 2220.92,
+      "wallMs": 2122.7,
+      "xlsxMs": 2118.68,
+      "wordMs": 705.04,
+      "textMs": 108.44,
+      "verified": true
+    },
+    {
+      "pair": 4,
+      "position": 2,
+      "revision": "v6",
+      "mode": "combined",
+      "outerMs": 1251.66,
+      "wallMs": 1153.67,
+      "xlsxMs": 1149.82,
+      "wordMs": 721.84,
+      "textMs": 115.84,
+      "verified": true
+    }
+  ],
+  "frames": [
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "trials": 24,
+      "beforeMs": [
+        12.4286,
+        11.512,
+        12.3708,
+        10.8524,
+        12.2817,
+        11.5804,
+        12.0473,
+        12.5391,
+        11.8773,
+        11.9875,
+        13.1229,
+        13.08,
+        12.8395,
+        11.5608,
+        12.394,
+        11.2322,
+        11.6846,
+        12.0027,
+        13.6596,
+        11.7686,
+        11.978,
+        11.6021,
+        11.8406,
+        12.002
+      ],
+      "afterMs": [
+        3.6921,
+        3.5992,
+        3.6068,
+        3.693,
+        3.5542,
+        3.6065,
+        3.7949,
+        3.3899,
+        3.5769,
+        3.6166,
+        3.6532,
+        3.6543,
+        3.6839,
+        3.6727,
+        3.5981,
+        3.5463,
+        3.6473,
+        3.547,
+        3.9058,
+        4.2595,
+        3.7223,
+        3.5832,
+        3.5288,
+        3.6412
+      ],
+      "medianMs": [
+        11.99475,
+        3.6289
+      ],
+      "speedup": 3.31,
+      "samePixels": true
+    },
+    {
+      "size": [
+        2880,
+        1800
+      ],
+      "trials": 24,
+      "beforeMs": [
+        32.9651,
+        31.2591,
+        30.7475,
+        33.1797,
+        30.7558,
+        31.839,
+        32.843,
+        32.1221,
+        31.7691,
+        31.7853,
+        31.7381,
+        31.7892,
+        31.7127,
+        33.4519,
+        31.4899,
+        31.8322,
+        32.0577,
+        33.1662,
+        33.2471,
+        32.4984,
+        30.014,
+        29.2723,
+        30.5025,
+        29.6331
+      ],
+      "afterMs": [
+        10.3005,
+        9.6244,
+        9.4894,
+        9.3724,
+        9.0735,
+        9.6546,
+        9.5789,
+        9.8171,
+        9.8141,
+        10.3236,
+        9.7322,
+        10.2239,
+        9.6752,
+        9.6252,
+        9.5574,
+        9.3819,
+        9.5309,
+        9.856,
+        10.3576,
+        8.6581,
+        8.7961,
+        8.6549,
+        8.6856,
+        8.5195
+      ],
+      "medianMs": [
+        31.78725,
+        9.60165
+      ],
+      "speedup": 3.31,
+      "samePixels": true
+    }
+  ],
+  "discovery": {
+    "before": [
+      185.335,
+      187.285,
+      189.766,
+      193.17,
+      189.767,
+      189.694,
+      183.086,
+      189.571,
+      189.07,
+      194.261,
+      188.504,
+      189.307
+    ],
+    "after": [
+      141.266,
+      143.086,
+      147.418,
+      142.435,
+      145.322,
+      138.602,
+      141.304,
+      143.595,
+      144.807,
+      143.099,
+      141.919,
+      142.849
+    ],
+    "medianMs": [
+      189.439,
+      142.9675
+    ]
+  }
+}
