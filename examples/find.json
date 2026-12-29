@@ -1,0 +1,12 @@
+{
+  "mode": "nfc_spaces",
+  "terms": [
+    {"id":"course","text":"합창","match":"entire"},
+    {"id":"zero","text":"0","match":"entire"},
+    {"id":"unconfirmed","text":"미집계"}
+  ],
+  "sources": [
+    {"id":"workbook","origin":"registration","select":{"sheet":"대조","range":"B8:E13"}},
+    {"id":"brief","origin":"registration","select":{"table":1,"rows":[1,6],"columns":[1,4]}}
+  ]
+}

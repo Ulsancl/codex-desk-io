@@ -153,6 +153,8 @@ Excel 패키지를 찾지 못하면 Codex에서 제공하는 Node를 사용하�
 
 원문에서 여러 구간을 대조할 때 `node jarvis.mjs lines report.txt 3:5 120 501:506`처럼 [줄 범위](skills/jarvis-io/references/scan.md)를 한 번에 지정할 수 있습니다. 최대 128구간의 경계를 한 번에 찾고 요청한 순서와 원래 줄바꿈을 유지합니다.
 
+형식이 다른 자료에서 문구를 확인할 때는 [원문 검색](skills/jarvis-io/references/find.md)을 사용하세요. `find`는 예를 들어 엑셀 B12, 워드 표의 5행 1열, PDF의 1쪽처럼 위치를 돌려줍니다. 원본 경로와 인용 문구 주변은 기본 응답에 넣지 않습니다.
+
 [파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWPX·PPTX·PDF·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
 
 ```powershell
