@@ -75,6 +75,8 @@ codex --profile jarvis-io
 
 ## 그림·화면을 한 번에 확인하기
 
+[표 그림과 엑셀의 같은 범위](skills/jarvis-io/references/visual.md)를 대조할 수 있습니다. `grid_check.py`는 글자와 수치를 저장된 셀에 연결하고, 읽기 어려운 칸과 값이 다른 칸의 주소를 돌려줍니다. 기본 결과에 원문을 싣지 않습니다. 엑셀 파일을 열거나 수식을 다시 계산하지 않습니다.
+
 [영역별 판독](skills/jarvis-io/references/visual.md)은 원본 한 장에서 필요한 글자·수치·범례와 색을 확인합니다. 아래 예시는 개인 정보가 없는 [시험 그림](examples/indicator.png)에서 제목과 버튼을 판독하고 설명 한 줄을 가립니다. Pillow가 필요하며 한국어 글자 인식에는 Windows OCR을 사용합니다.
 
 ```powershell
