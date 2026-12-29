@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const skills = {
   'desk-io': ['scripts/doctor.mjs', 'scripts/word.py', 'scripts/sheet.mjs',
-    'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs'],
+    'scripts/text.mjs', 'scripts/draw.mjs', 'scripts/scan.mjs', 'scripts/read_cached.py'],
   'win-io': ['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
     'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
     'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',

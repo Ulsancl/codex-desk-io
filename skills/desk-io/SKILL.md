@@ -12,6 +12,7 @@ description: "Windows 앱, Chrome, Excel·Word 문서, UTF-8 텍스트와 SVG �
 | 요청 | 우선 경로 | 확인할 결과 |
 |---|---|---|
 | Excel 표 생성, 특정 범위 읽기 | [sheet.mjs](references/sheet.md)와 현재 Spreadsheets 스킬 | 저장본의 제목·행 수·값·합계 수식 |
+| Excel 보고서의 여러 시트 검산 | [여러 시트 조회](references/sheet.md)에서 신뢰한 파일의 저장값은 `read_cached.py`, 일반 범위는 `sheet.mjs read-book`으로 묶어 조회 | 저장값의 최신 여부를 구분하고 요약과 원자료 행·열을 대조 |
 | Word 작성, 문단 수정, 표 추출 | [word.py](references/word.md)와 현재 Documents 스킬 | 수정 전후의 지정 문구, 표와 페이지 배치 |
 | UTF-8 문서 작성, 줄 단위 읽기, 여러 문구 수정 | [text.mjs](references/text.md) | 인코딩·줄바꿈·치환 횟수와 원본 보존 |
 | 큰 로컬 파일의 바이트 수와 줄 수 | [scan.mjs](references/scan.md) | 마지막 줄과 LF 개수, 선택된 처리 방식 |

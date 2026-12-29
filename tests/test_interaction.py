@@ -101,6 +101,38 @@ class Continuation(unittest.TestCase):
         self.win.scope[1][0]+=2
         with self.assertRaisesRegex(ValueError,'CARET_CHANGED'):self.act(key)
         self.assertEqual(self.win.calls,0)
+    def word_token(self):
+        self.win.label='bench.docx - Word'
+        import hashlib
+        tgt=self.win.bound.target._replace(app='word',title_digest=hashlib.sha256(self.win.label.encode()).hexdigest())
+        self.win.bound=self.win.bound._replace(target=tgt,focus_class='_wwg')
+        token=self.token(app='word',document='bench.docx')
+        self.win.intervention=(66,5,14)
+        return token
+    def test_transient_word_caret_can_return_after_a_modifier_release(self):
+        key=self.word_token()
+        read=self.win.editor
+        def first(b):
+            scope=read(b)
+            scope[1]=[]
+            self.win.editor=read
+            return scope
+        self.win.editor=first
+        self.assertTrue(self.act(key)['dispatched'])
+        self.assertEqual(self.win.calls,1)
+    def test_word_different_insertion_point_still_blocks_after_wait(self):
+        key=self.word_token()
+        self.win.scope[1][0]+=3
+        with self.assertRaisesRegex(ValueError,'CARET_CHANGED'):self.act(key)
+        self.assertEqual(self.win.calls,0)
+    def test_word_escape_while_caret_is_unavailable(self):
+        key=self.word_token()
+        def changed(b):
+            self.win.esc=True
+            return [self.win.scope[0],[]]
+        self.win.editor=changed
+        with self.assertRaisesRegex(ValueError,'ESC_STOPPED'):self.act(key)
+        self.assertEqual(self.win.calls,0)
     def test_escape_during_capture_latched_and_explicit_resume_must_observe(self):
         key=self.token()
         self.win.before=lambda:setattr(self.win,'esc',True)

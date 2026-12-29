@@ -22,6 +22,34 @@ test('read requires an explicit bounded rectangle', () => {
   }
 });
 
+test('read-book validates pairs and total bounds before loading the workbook',async()=>{
+  for(const request of [[],['Sheet'],['a','B1','b'],['a','A1:AX100','b','C1'],['a/b','A1'],
+    ['a','XFE1'],Array(65).fill(['a','A1']).flat()])
+    await assert.rejects(runSheet(['read-book','missing.xlsx',...request]),/sheet.mjs|5000|Invalid sheet/);
+  await assert.rejects(runSheet(['read-book','//host/books.xlsx','자료','A1']),/local path/);
+});
+test('read-book preserves cross-sheet order, labels, blanks and repeated cells',async t=>{
+  let api;
+  try{api=await loadSheets()}catch(e){
+    if(!e.message.includes('Use the bundled')||process.env.CODEX_NODE_MODULES)throw e;
+    return t.skip('Codex spreadsheet runtime is unavailable');
+  }
+  const dir=await mkdtemp(join(tmpdir(),'desk-multisheet-'));
+  const path=join(dir,'자료.xlsx');
+  t.after(async()=>{
+    for(const f of [path,path+'.inspect.ndjson']) await unlink(f).catch(e=>{if(e.code!=='ENOENT')throw e});
+    await rmdir(dir);
+  });
+  const book=api.Workbook.create();
+  book.worksheets.add('월별 자료').getRange('A1:B1').values=[['월',0]];
+  book.worksheets.add('요약').getRange('B2').values=[[4.88]];
+  await (await api.SpreadsheetFile.exportXlsx(book)).save(path);
+  const out=await runSheet(['read-book',path,'요약','b2','월별 자료','A1:B1','요약','B2']);
+  assert.deepEqual(out.areas,[{sheet:'요약',range:'B2',values:[[4.88]]},
+    {sheet:'월별 자료',range:'A1:B1',values:[['월',0]]},{sheet:'요약',range:'B2',values:[[4.88]]}]);
+  await assert.rejects(runSheet(['read-book',path,'요약','B2','없는 시트','A1']));
+});
+
 test('schema rejects silent truncation, ambiguous totals and formula instructions', () => {
   for (const invalid of [
     { sheet: '잘못/이름' }, { columns: ['A', 'a'] }, { rows: [[]] }, { rows: [] },

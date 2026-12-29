@@ -279,10 +279,24 @@ def _act(win,proof,action,timeout,verify,handoff):
     control=getattr(win,'control',None)
     deadline=time.monotonic()+5
     baseline=tuple(proof['activity'])
+    caret_deadline=None
     while True:
         try:
             b,scope=_preflight(win,proof,action,verify,baseline)
         except ValueError as exc:
+            # Word may briefly remove or reposition the caret on modifier
+            # release. Do not adopt the new position or replay a dispatch.
+            # Only re-run the original preflight with the same activity token.
+            if (control and proof['app']=='word' and proof.get('editor') and
+                    str(exc)=='CARET_CHANGED' and control.rechecks and
+                    tuple(proof['activity'])!=baseline):
+                now=time.monotonic()
+                if caret_deadline is None:
+                    caret_deadline=min(now+.25,deadline)
+                if now<caret_deadline:
+                    check(win)
+                    control.stopped.wait(min(.04,caret_deadline-now))
+                    continue
             if not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
                 raise
         else:

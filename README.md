@@ -8,6 +8,12 @@ Windows · Chrome · Excel · Word · UTF-8 · SVG
 
 [최신 릴리스](https://github.com/Ulsancl/codex-desk-io/releases/latest) · [v7 실측과 한계](bench/v7.md) · [CLI 연결 안내](skills/win-io/references/mcp.md) · [독립 모드](skills/win-io/references/standalone.md)
 
+## v7.1 여러 자료와 시트 검산
+
+- 연도가 첫 열인 [공개 텍스트 표](skills/web-io/references/research.md)에서 필요한 연도와 열을 지정할 수 있습니다. 쿼리 없는 HTTPS 텍스트 주소와 브라우저의 표시 제목을 확인합니다.
+- [Excel 여러 시트 조회](skills/desk-io/references/sheet.md)는 파일을 한 번만 엽니다. `sheet.mjs read-book`으로 여러 영역을 읽거나, 신뢰할 수 있는 저장된 파일의 원시 값은 `read_cached.py`로 확인하세요. 수식에 저장된 결과가 없으면 빠른 조회가 중단됩니다. 저장값의 최신 여부는 별도로 확인하세요.
+- Word에서 일반 입력 직후 커서가 잠깐 사라지면 최대 250ms 동안 원래의 편집 위치가 돌아오는지 확인합니다. 현재 문서에 다른 위치가 선택된 경우에는 자동으로 타이핑하지 않습니다. Esc 중지는 계속 적용됩니다.
+
 ## v7 작업 표시와 Esc 중지
 
 ![직접 그린 예시 문서에 실행 중 표시와 클릭 위치가 보이는 예시](examples/indicator.png)

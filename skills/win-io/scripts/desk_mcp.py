@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS, no_duplicates, require
 
-VERSION='7.0.0'
+VERSION='7.1.0'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
 MAX_PNG=6*1024*1024

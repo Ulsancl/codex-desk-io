@@ -77,7 +77,11 @@ const bindWebIO = (() => {
       }
       const n=idle();
       const parts=await tab.playwright.evaluate(({address,title,queries,size})=>{
-        if(document.URL!==address||document.title!==title) return null;
+        // Some browsers display host/path as the tab title for plain text.
+        // Only accept that exact rendering for a query-free public HTTPS .txt.
+        const plain=document.title===""&&document.contentType==="text/plain"&&
+          /^https:\/\/[^?#]+\.txt$/i.test(address)&&address==="https://"+title;
+        if(document.URL!==address||(!plain&&document.title!==title)) return null;
         const body=document.body.innerText;
         return queries.map(q=>{
           const start=body.indexOf(q);
@@ -92,6 +96,39 @@ const bindWebIO = (() => {
           parts.some(p=>typeof p!=="string"||!p.length)) throw new WebEvidenceError("Check target","unresolved");
       await check(n);
       return parts;
+    }
+    async function numericRows({yearFrom,yearTo,columns,maxRows=250,public:allowed}={}) {
+      if(allowed!==true||!/^https:\/\/[^?#]+\.txt$/i.test(address)||!text(expectedTitle)||
+        !Number.isInteger(yearFrom)||!Number.isInteger(yearTo)||yearFrom<1000||yearFrom>yearTo||yearTo>9999||
+        !Number.isInteger(maxRows)||maxRows<1||maxRows>1000||
+        !Array.isArray(columns)||columns.length<1||columns.length>16||
+        new Set(columns).size!==columns.length||Array.from(columns).some(i=>!Number.isInteger(i)||i<0||i>63))
+        throw Error("Invalid public table selection");
+      const indexes=[...columns];
+      const n=idle();
+      await check(n);
+      const result=await tab.playwright.evaluate(({address,title,yearFrom,yearTo,columns,maxRows})=>{
+        if(document.URL!==address||document.contentType!=="text/plain"||
+           (document.title!==title&&!(document.title===""&&address==="https://"+title)))return null;
+        const body=document.body.innerText;
+        if(body.length>4194304)return {status:"limit"};
+        const rows=[];
+        for(const line of body.split("\n")){
+          const match=/^\s*(\d{4})(?:\s|$)/.exec(line);
+          if(!match||+match[1]<yearFrom||+match[1]>yearTo)continue;
+          if(rows.length>=maxRows||line.length>8192)return {status:"limit"};
+          const cells=line.trim().split(/\s+/);
+          const row=columns.map(i=>cells[i]);
+          if(!row.every(x=>typeof x==="string"&&x.length<=32&&/^[+-]?\d+(?:\.\d+)?$/.test(x)&&Number.isFinite(+x)))
+            return {status:"unresolved"};
+          rows.push(row);
+        }
+        return rows.length ? {rows} : {status:"unresolved"};
+      },{address,title,yearFrom,yearTo,columns:indexes,maxRows});
+      await check(n);
+      if(!result)throw new WebEvidenceError("Page changed");
+      if(!Array.isArray(result.rows))throw new WebEvidenceError("Check table",result.status);
+      return result.rows;
     }
     const read=async(q,limit)=>(await readMany([q],limit))[0];
     // Only for a reversible, non-submitting button with an observed aria-pressed state.
@@ -211,7 +248,7 @@ const bindWebIO = (() => {
       invalidate();
       if (!slot.busy && tabs.get(key)===slot) tabs.delete(key);
     }
-    return Object.freeze({read,readMany,passages,toggle,prepare,invalidate,dispose});
+    return Object.freeze({read,readMany,passages,numericRows,toggle,prepare,invalidate,dispose});
   };
 })();
 ```
