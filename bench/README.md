@@ -1,5 +1,11 @@
 # Jarvis IO 측정 기록
 
+## 한글 HWPX와 PowerPoint
+
+[한컴의 HWPX 구조 설명](https://tech.hancom.com/hwpxformat/)에 따라 구역 순서를 확인하고, [Microsoft의 PresentationML 구조 설명](https://learn.microsoft.com/office/open-xml/presentation/structure-of-a-presentationml-document)에 따라 슬라이드 목록과 관계를 대조한다. ZIP 내부 파일명 순으로 읽지 않는다.
+
+합성 자료의 비순차 구역·슬라이드, 병합 표, 글꼴 변경으로 나뉜 단어, 차트의 0과 결측값, 외부 링크·숨김 슬라이드 제외를 검사했다. 공개 테스트 자료 [SimpleTable](https://github.com/neolord0/hwpxlib/blob/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/testFile/reader_writer/SimpleTable.hwpx)에서 3행 3열의 병합 두 곳과 기준 셀 다섯 개를, [SimplePicture](https://github.com/neolord0/hwpxlib/blob/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/testFile/reader_writer/SimplePicture.hwpx)에서 포함된 그림 한 개를 확인했다. 해당 원본 파일은 배포본에 포함하지 않았다. PowerPoint 시험 자료는 실제 앱에서 판독한 두 슬라이드의 문구와 파일에서 찾은 문구를 대조했다.
+
 ## PDF 페이지 조회
 
 `python -I -B bench/pdf_pages.py --ko-ocr`는 ReportLab으로 13쪽짜리 임시 자료를 만든다. Windows OCR과 맑은 고딕이 없으면 `--ko-ocr`를 생략한다. 글자층이 있는 6쪽을 선택해 페이지마다 별도 프로세스로 열기와 한 번에 열기를 네 쌍씩 교차 비교했다. 두 방식의 모든 추출 결과가 일치했고 중앙값은 1,712.22ms와 289.27ms였다. 13번째 이미지 전용 페이지의 한글 문구는 별도의 OCR로 확인했다. [원자료](v8.3-pdf.json)에 문자 인식 시간과 결과 전송 외의 모델 응답 시간은 포함되지 않는다.
