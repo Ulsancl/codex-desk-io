@@ -29,6 +29,7 @@ node $jarvis health
 | `sheet`, `cached` | [엑셀 생성, 범위 조회, 저장된 값](sheet.md) |
 | `word` | [워드 문서와 지정 문단 사본 수정](word.md) |
 | `pdf`, `office` | [PDF](pdf.md), [HWPX 및 PPTX](office.md) |
+| `edit` | [HWPX·PPTX의 지정 문구만 사본에서 바꾸기](office.md) |
 | `picture`, `grid` | [이미지 판독, 표와 엑셀 셀 대조](visual.md) |
 | `evidence` | [웹 표의 단위·기간·복수 출처 대조](../web/references/tables.md) |
 | `report` | [워드와 엑셀 함께 생성, 일괄 처리와 검증](reports.md) |
