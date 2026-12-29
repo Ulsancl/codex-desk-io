@@ -11,8 +11,9 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
+from request_metrics import Metrics,phase
 
-VERSION='11.0.0'
+VERSION='11.1.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -35,6 +36,7 @@ def tool(name,description,schema,readonly):
 
 STR={'type':'string'}
 BOOL={'type':'boolean'}
+TIMING={'type':'boolean','description':'Return local stage and queue times. A matched ticket can also show the interval between calls. It includes review and transport and cannot isolate approval time.'}
 REVIEW={'ocr':BOOL,'lang':STR,'crop':vec(4),'preview':BOOL,'scale':{'type':'integer','minimum':1,'maximum':3},
         'expect':STR,'expect_digit':{'type':'string','pattern':'^[0-9]$'}}
 GRID=obj({'shape':vec(2),'x':{'type':'array','items':{'type':'integer','minimum':0},'maxItems':25},
@@ -67,7 +69,7 @@ REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'gr
 CONTROL=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
              'point':vec(2),'within':vec(4),'role':{'type':'string','enum':sorted(ROLES.values())},
              'name_is':{'type':'string','maxLength':128}},['id','point'])
-VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
+VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
           'folder':STR,
           'controls':{'type':'array','minItems':1,'maxItems':8,'items':CONTROL,
             'description':'Read-only native roles at reviewed full-window points. Use hwnd and document, no preview/prepare/regions. Optional name_is requires a button, checkbox, radio, split_button or menu_item role. No raw labels or values returned.'},
@@ -84,10 +86,10 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
                   'description':'navigate only. One approved named editor and visible caret required. Repeat document and HWPX folder, use preview:true. Inspect position, never prepare_next.'},
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
             'document':STR,'folder':STR},['op'])
-ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
+ACT=obj({**REVIEW,'timing':TIMING,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
-    tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR},['app']),True),
+    tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
 ]
@@ -120,6 +122,7 @@ class Session:
         self.baseline=None
         self.state='new'
         self.cancelled=None
+        self.metrics=None
 
     def discard(self):
         self.pending=None
@@ -133,7 +136,25 @@ class Session:
         if getattr(self.win,'control',None):
             self.win.control.close()
 
-    def call(self,name,args):
+    def call(self,name,args,*,received_ns=None):
+        tracked=name in ('locate','observe','act') and isinstance(args,dict)
+        self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
+        with self.metrics:
+            try:
+                if tracked and 'timing' in args:
+                    args=args.copy()
+                    require(type(args.pop('timing')) is bool,'INVALID_TIMING')
+                result=self._call(name,args)
+            except BaseException:
+                self.discard()
+                raise
+        if 'ticket' in result:
+            self.pending=(*self.pending,time.perf_counter_ns())
+        if self.metrics.result is not None:result['timing']=self.metrics.result
+        if name=='act':result['delivery']=self.metrics.delivery
+        return result
+
+    def _call(self,name,args):
         require(isinstance(args,dict) and 'op' not in args,'INVALID_REQUEST')
         if name=='health':
             require(not args,'UNEXPECTED_FIELDS')
@@ -171,6 +192,7 @@ class Session:
             token=plan.get('ticket')
             require(pending and type(token) is str and token.isascii() and
                     secrets.compare_digest(token,pending[0]),'EXPIRED_OR_USED')
+            self.metrics.reviewed(pending[2])
         if self.win is None:
             self.win=native.Desktop()
         win=self.win
@@ -179,6 +201,7 @@ class Session:
         if name=='locate':
             self.discard()
             with native.active_request(win):
+                phase('locate')
                 result=native.locate(win,plan)
                 if getattr(win,'control',None):win.control.finish()
                 result['ms']=round((time.perf_counter()-start)*1000,3)
@@ -191,6 +214,7 @@ class Session:
                 result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
             else:
                 proof,result=native.view_plan(win,plan,comparison=comparison)
+            phase('finalize')
             require(len(result.get('png',''))+sum(len(item['png']) for item in result.get('previews',[]))
                     <=MAX_PNG,'IMAGE_TOO_LARGE')
             native.check(win)
@@ -212,7 +236,7 @@ class Session:
         result['ms']=round((time.perf_counter()-start)*1000,3)
         return result
 
-    def request(self,message):
+    def request(self,message,*,received_ns=None):
         if not isinstance(message,dict) or message.get('jsonrpc')!='2.0':
             return error(None,-32600,'Invalid Request')
         method=message.get('method')
@@ -242,7 +266,7 @@ class Session:
             out['result']={'tools':TOOLS}
         elif method=='tools/call':
             try:
-                result=self.call(params.get('name'),params.get('arguments',{}))
+                result=self.call(params.get('name'),params.get('arguments',{}),received_ns=received_ns)
                 image=result.pop('png',None)
                 previews=result.pop('previews',[])
                 content=[{'type':'text','text':json.dumps(result,ensure_ascii=False,separators=(',',':'))}]
@@ -263,9 +287,12 @@ class Session:
                     message.update(status='cancelled',instruction='Client cancelled. Do not replay the action.')
                 elif reason in ('REVIEW_REQUIRED','TARGET_NOT_FOREGROUND','CARET_CHANGED','SCENE_CHANGED','USER_ACTIVE','FOREGROUND_CHANGED','FOCUS_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE'):
                     message.update(status='needs_review',instruction='Keep task progress. Observe the authorized target again before deciding. Never replay an unconfirmed action.')
-                control=getattr(self.win,'control',None)
-                if control and params.get('name')=='act' and 'status' in message:
-                    message['delivery']=control.delivery
+                if self.metrics is not None:
+                    if self.metrics.result is not None:message['timing']=self.metrics.result
+                    if params.get('name')=='act':
+                        message['delivery']=self.metrics.delivery
+                        if self.metrics.delivery!='not_sent' and 'status' not in message:
+                            message.update(status='check_result',instruction='Input may have been delivered. Inspect the target without repeating the action.')
                 paused=message.get('status')=='needs_review' and message.get('delivery','not_sent')=='not_sent'
                 if paused:
                     message['reason']=message.pop('error')
@@ -293,10 +320,10 @@ def serve(reader,writer):
             while True:
                 item=inbox.get()
                 if item is None:return
-                req,key,event=item
+                req,key,event,received_ns=item
                 session.cancelled=event
                 try:
-                    respond(session,req,writer)
+                    respond(session,req,writer,received_ns)
                 finally:
                     if event is not None:
                         with lock:
@@ -309,6 +336,7 @@ def serve(reader,writer):
         while worker.is_alive():
             line=reader.readline(MAX_INPUT+1)
             if not line or len(line)>MAX_INPUT:break
+            received_ns=time.perf_counter_ns()
             try:
                 req=json.loads(line.decode('utf-8'),object_pairs_hook=no_duplicates)
             except (ValueError,RecursionError):
@@ -328,7 +356,7 @@ def serve(reader,writer):
                         if key in active:break
                         event=active[key]=threading.Event()
             try:
-                inbox.put_nowait((req,key,event))
+                inbox.put_nowait((req,key,event,received_ns))
             except queue.Full:
                 break
     finally:
@@ -346,7 +374,7 @@ def serve(reader,writer):
 UNPARSABLE=object()
 
 
-def respond(session,req,writer):
+def respond(session,req,writer,received_ns=None):
     timer=threading.Timer(12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()
@@ -355,7 +383,7 @@ def respond(session,req,writer):
             session.discard()
             res=error(None,-32700,'Parse error')
         else:
-            res=session.request(req)
+            res=session.request(req,received_ns=received_ns)
         if res is not None:
             writer.write(json.dumps(res,ensure_ascii=False,separators=(',',':')).encode('utf-8')+b'\n')
             writer.flush()

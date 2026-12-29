@@ -22,6 +22,7 @@ from window_frame import APPS, PROFILES, HANCOM, NAV_KEYS, WindowSlice, require,
 from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
+from request_metrics import phase
 
 TTL_MS=45000
 KEYS={app:EDITORS[app] for app in ('notepad','word','hwp')}
@@ -319,6 +320,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
     control=getattr(win,'control',None)
     deadline=time.monotonic()+4
     while True:
+        phase('capture')
         check(win)
         try:
             activity=win.activity()
@@ -334,6 +336,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
         except ValueError as exc:
             if not control or str(exc) not in ('USER_ACTIVE','GUI_BUSY','FOREGROUND_CHANGED'):
                 raise
+            phase('settle')
             control.settle(active,deadline)
     if not prepare:
         if editor:
@@ -439,6 +442,7 @@ def _act(win,proof,action,timeout,verify,handoff):
     baseline=tuple(proof['activity'])
     caret_deadline=None
     while True:
+        phase('preflight')
         try:
             b,scope=_preflight(win,proof,action,verify,baseline)
         except ValueError as exc:
@@ -453,6 +457,7 @@ def _act(win,proof,action,timeout,verify,handoff):
                     caret_deadline=min(now+.25,deadline)
                 if now<caret_deadline:
                     check(win)
+                    phase('settle')
                     control.stopped.wait(min(.04,caret_deadline-now))
                     continue
             if not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
@@ -460,16 +465,20 @@ def _act(win,proof,action,timeout,verify,handoff):
         else:
             check(win)
             try:
+                phase('dispatch','unknown')
                 count=win.dispatch(b,action,baseline)
+                phase('verify','sent')
                 if control:control.delivery='sent'
                 break
             except InputRace:
+                phase('settle','not_sent')
                 if not control:raise
             except Exception:
                 if control:control.delivery='unknown'
                 raise
         # Only the known pre-dispatch branch can arrive here. A fresh frame must
         # still match the reviewed frame, process, editor, selection and caret.
+        phase('settle')
         baseline=control.settle(proof['hwnd'],deadline)
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
@@ -755,19 +764,23 @@ def view_plan(win,plan,*,comparison=None):
     if 'expect_digit' in plan:
         require(plan['app']=='calculator','DIGITS_REQUIRE_CALCULATOR')
     hwnd,title=plan.get('hwnd'),plan.get('title_sha256')
+    if 'wait_for_target_ms' in plan:phase('wait_target')
     waited=await_target(win,hwnd,plan['wait_for_target_ms']) if 'wait_for_target_ms' in plan else None
+    phase('target')
     if 'document' in plan:
         hwnd,title=named_target(win,plan['app'],plan['document'],hwnd,plan.get('folder'))
     if 'controls' in plan:
         from controls import inspect
         require(comparison is None and not plan.get('prepare'),'CONTROLS_READ_ONLY')
         binding=exact_binding(win,hwnd,plan['app'],title)
+        phase('controls')
         result=inspect(win,binding,plan['controls'])
         if waited is not None:result['waited_ms']=waited
         return {},result
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
                         editor=editor,read_plan=plan,compare=comparison is not None)
+    phase('analyze')
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
             anchored_hwpx(proof['editor'])
@@ -807,6 +820,7 @@ def act_plan(win,proof,plan,handoff=None):
     expect='expect' in plan or 'expect_digit' in plan
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
                              verify=verify if expect else None,handoff=handoff)
+    phase('analyze')
     if 'editor' in proof and image is not None:
         require('editor_box' in outcome,'EDITOR_NOT_CONFIRMED')
         image=image.crop(outcome.pop('editor_box'))

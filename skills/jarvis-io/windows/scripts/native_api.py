@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from window_frame import Win, api, informative, require, NAV_KEYS
 from interaction import Interaction, check
+from request_metrics import phase
 
 
 class InputRace(ValueError):
@@ -252,6 +253,7 @@ class Desktop(Win):
         return events,child
 
     def dispatch(self,binding,action,activity):
+        phase('dispatch','not_sent')
         op=action['op']
         if op in ('click','scroll','move'):
             events,child=self.point_events(binding,action)
@@ -283,6 +285,7 @@ class Desktop(Win):
             raise InputRace('USER_ACTIVE') from exc
         if not unchanged:raise InputRace('USER_ACTIVE')
         check(self)
+        phase('dispatch','unknown')
         sent=self.send(len(events),buf,c.sizeof(Event))
         if sent!=len(events):
             raise RuntimeError(f'DELIVERY_UNKNOWN {sent}/{len(events)}; inspect before any subsequent action')
