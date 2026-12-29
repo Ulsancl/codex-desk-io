@@ -51,7 +51,7 @@ PROFILES={
     'paint':AppSpec(('mspaint.exe',),('MSPaintApp',),('Paint','그림판','Microsoft Paint'),
         ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'),POINTER),
     'notepadpp':AppSpec(('notepad++.exe',),('Notepad++',),('Notepad++',),('.md','.txt','.csv'),POINTER),
-    'hwp':AppSpec(('hwp.exe',),(),('한글',),('.hwpx','.hwp'),POINTER),
+    'hwp':AppSpec(('hwp.exe',),(),('한글',),('.hwpx','.hwp'),DOCUMENT),
     'hcell':AppSpec(('hcell.exe',),(),('한셀',),('.xlsx','.cell'),POINTER),
     'hshow':AppSpec(('hshow.exe',),(),('한쇼',),('.pptx','.show'),POINTER),
     'hword':AppSpec(('hword.exe',),(),('한워드',),('.docx',),POINTER),
