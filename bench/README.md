@@ -1,5 +1,13 @@
 # Jarvis IO 측정 기록
 
+## 한글과 PowerPoint 사본 수정
+
+[한컴의 HWPX 구조 설명](https://tech.hancom.com/hwpxformat/)과 [Microsoft의 슬라이드 텍스트 구조](https://learn.microsoft.com/en-us/office/open-xml/presentation/how-to-get-all-the-text-in-a-slide-in-a-presentation)를 참고했다. 읽기 순서대로 대상을 찾고 이름 공간과 원본 문자 위치를 대조한다.
+
+Windows에서 `node jarvis.mjs edit create`를 형식별 네 번 실행했다. 프로세스 시작부터 사본 재판독과 종료까지 중앙값은 HWPX 320.54ms, PPTX 308.59ms였다. 독립적인 `edit verify` 실행은 각각 287.23ms와 274.77ms였다. 문단 하나를 바꾼 결과이며 앱 실행과 모델 판단은 제외했다.
+
+별도 시험에서 한글 2024로 저장한 HWPX 사본을 수정해 실제 앱에서 다시 열었다. 새 문구와 앞뒤 문단을 확인했다. 삽입 커서가 숫자의 일부를 가린 순간에는 OCR이 문구 전체를 읽지 못했다. Microsoft PowerPoint에서 세 슬라이드의 시험 사본을 읽기 전용으로 열고 첫 슬라이드를 그림으로 내보내 새 문구와 배치를 확인했다. 해당 앱을 실행하는 과정은 사본 수정 명령에 포함되지 않는다.
+
 ## 통합 명령과 연결 확인
 
 Windows에서 각 명령의 Node 프로세스를 시작하고 응답을 받은 뒤 종료하기까지 여덟 번 측정했다. 호출 순서를 교대로 바꿨으며 [시행별 시간](v9.5-diagnostics.json)은 밀리초 단위다. 파일·의존성 진단과 실제 서버 통신 범위가 서로 다르므로 구분해 기록했다.
