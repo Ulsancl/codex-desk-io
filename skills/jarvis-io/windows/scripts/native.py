@@ -18,7 +18,7 @@ import unicodedata
 
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from window_frame import APPS, PROFILES, HANCOM, require, no_duplicates, validate_owner
+from window_frame import APPS, PROFILES, HANCOM, WindowSlice, require, no_duplicates, validate_owner
 from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
@@ -226,8 +226,8 @@ def exact_binding(win,handle,app,expected):
     return b
 
 
-def stable_frame(win,b):
-    image=win.pixels(b)
+def stable_frame(win,b,box=None):
+    image=win.pixels_in(b,box) if box is not None and hasattr(win,'pixels_in') else win.pixels(b)
     t=b.target
     end=exact_binding(win,t.hwnd,t.app,t.title_digest)
     require(end.target==t and end.process_start==b.process_start and
@@ -289,7 +289,25 @@ def caret_box(scope):
     return None
 
 
-def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False):
+def selected_box(binding,scope,plan):
+    """Smallest rectangle covering all source pixels needed by a read."""
+    l,t,r,b=binding.target.bounds
+    w,h=r-l,b-t
+    ox,oy,u,v=scope[0] if scope else (0,0,w,h)
+    size=(u-ox,v-oy)
+    if 'regions' in plan:
+        boxes=[region(size,a.get('crop')) for a in plan['regions']]
+        x0=min(z[0] for z in boxes)
+        y0=min(z[1] for z in boxes)
+        x1=max(z[2] for z in boxes)
+        y1=max(z[3] for z in boxes)
+    else:
+        x0,y0,x1,y1=region(size,plan.get('crop'))
+    box=(x0+ox,y0+oy,x1+ox,y1+oy)
+    return None if box==(0,0,w,h) else box
+
+
+def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None):
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
     control=getattr(win,'control',None)
@@ -301,7 +319,8 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False):
             b=exact_binding(win,active,app,expected)
             indicate(win,b,'observe')
             scope=win.editor(b) if editor else None
-            image=stable_frame(win,b)
+            box=selected_box(b,scope,read_plan) if not prepare and read_plan else None
+            image=stable_frame(win,b,box)
             check(win)
             if prepare:
                 require(activity==win.activity(),'USER_ACTIVE')
@@ -696,12 +715,14 @@ def view_plan(win,plan):
     if 'document' in plan:
         hwnd,title=named_target(win,plan['app'],plan['document'],hwnd,plan.get('folder'))
     editor=plan.get('editor_only',False)
-    proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),editor=editor)
+    proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
+                        editor=editor,read_plan=plan)
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
             anchored_hwpx(proof['editor'])
             proof.update(hwpx_edit=True)
-        image=image.crop(proof['editor'][0])
+        box=proof['editor'][0]
+        image=image.viewport(box) if isinstance(image,WindowSlice) else image.crop(box)
     if 'regions' in plan:
         from visual import analyze
         result=analyze(image,{k:plan[k] for k in ('regions','masks') if k in plan},check=lambda:check(win))

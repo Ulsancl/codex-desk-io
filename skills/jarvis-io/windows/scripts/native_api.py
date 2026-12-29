@@ -205,10 +205,13 @@ class Desktop(Win):
         return [[l-x,top-y,rr-x,bb-y],caret]
 
     def pixels(self,binding):
+        return self.pixels_in(binding,None)
+
+    def pixels_in(self,binding,box):
         l,top,r,b=binding.target.bounds
         w,h=r-l,b-top
         require(w>0 and h>0 and w*h<=16777216, "INVALID_SIZE")
-        frame=self.frame(binding.target,w,h)
+        frame=self.frame_in(binding.target,w,h,box) if box is not None else self.frame(binding.target,w,h)
         require(frame.size==(w,h) and informative(frame), "BAD_FRAME")
         return frame
 
