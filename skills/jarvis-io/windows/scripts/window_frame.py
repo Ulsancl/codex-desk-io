@@ -40,18 +40,22 @@ class AppSpec(NamedTuple):
 
 POINTER=('move','click','scroll')
 DOCUMENT=POINTER+('type','save')
+NAVIGABLE=DOCUMENT+('navigate',)
+NAV_KEYS={'left':0x25,'up':0x26,'right':0x27,'down':0x28,
+          'line_start':0x24,'line_end':0x23,'page_up':0x21,'page_down':0x22,
+          'document_start':0x24,'document_end':0x23}
 HANCOM=frozenset(('hwp','hcell','hshow','hword','hpdf'))
 PROFILES={
     'calculator':AppSpec(('applicationframehost.exe','calculatorapp.exe','calculator.exe'),
         ('ApplicationFrameWindow','Windows.UI.Core.CoreWindow','CalcFrame'),(),(),POINTER+('digit',)),
-    'word':AppSpec(('winword.exe',),('OpusApp',),('Word','Microsoft Word'),('.docx',),DOCUMENT),
+    'word':AppSpec(('winword.exe',),('OpusApp',),('Word','Microsoft Word'),('.docx',),NAVIGABLE),
     'excel':AppSpec(('excel.exe',),('XLMAIN',),('Excel','Microsoft Excel'),('.xlsx',),DOCUMENT+('commit_cell',)),
-    'notepad':AppSpec(('notepad.exe',),('Notepad',),('Notepad','메모장'),('.txt',),DOCUMENT),
+    'notepad':AppSpec(('notepad.exe',),('Notepad',),('Notepad','메모장'),('.txt',),NAVIGABLE),
     'powerpoint':AppSpec(('powerpnt.exe',),('PPTFrameClass',),('PowerPoint','Microsoft PowerPoint'),('.pptx',),POINTER),
     'paint':AppSpec(('mspaint.exe',),('MSPaintApp',),('Paint','그림판','Microsoft Paint'),
         ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'),POINTER),
     'notepadpp':AppSpec(('notepad++.exe',),('Notepad++',),('Notepad++',),('.md','.txt','.csv'),POINTER),
-    'hwp':AppSpec(('hwp.exe',),(),('한글',),('.hwpx','.hwp'),DOCUMENT),
+    'hwp':AppSpec(('hwp.exe',),(),('한글',),('.hwpx','.hwp'),NAVIGABLE),
     'hcell':AppSpec(('hcell.exe',),(),('한셀',),('.xlsx','.cell'),POINTER),
     'hshow':AppSpec(('hshow.exe',),(),('한쇼',),('.pptx','.show'),POINTER),
     'hword':AppSpec(('hword.exe',),(),('한워드',),('.docx',),POINTER),

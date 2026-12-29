@@ -18,7 +18,7 @@ import unicodedata
 
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from window_frame import APPS, PROFILES, HANCOM, WindowSlice, require, no_duplicates, validate_owner
+from window_frame import APPS, PROFILES, HANCOM, NAV_KEYS, WindowSlice, require, no_duplicates, validate_owner
 from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
@@ -182,10 +182,13 @@ def validate(action):
     elif op=='digit':
         fields={'op','digit'}
         require(type(action.get('digit')) is str and re.fullmatch('[0-9]',action['digit']),'BAD_DIGIT')
-    elif op in ('save','commit_cell'):
+    elif op in ('save','commit_cell','navigate'):
         fields={'op','document'}
         require(type(action.get('document')) is str and action['document'],'DOCUMENT_REQUIRED')
-        if op=='save' and 'folder' in action:
+        if op=='navigate':
+            require(type(action.get('to')) is str and action['to'] in NAV_KEYS,'BAD_DESTINATION_KEY')
+            fields.add('to')
+        if op in ('save','navigate') and 'folder' in action:
             folder_name('hwp',action['folder'])
             fields.add('folder')
     else:
@@ -206,7 +209,9 @@ def check_action(binding,action):
         require(binding.focus_class in KEYS.get(t.app,set()),'UNVERIFIED_EDIT_FIELD')
         if t.app=='excel':
             require(not action['text'].lstrip().startswith(('=','+','-','@')),'FORMULA_BLOCKED')
-    elif action['op'] in ('save','commit_cell'):
+    elif action['op'] in ('save','commit_cell','navigate'):
+        if action['op']=='navigate':
+            require(t.app in ('notepad','word','hwp'),'ACTION_UNAVAILABLE_FOR_APP')
         document_name(t.app,action['document'])
         if t.app=='hwp':
             require(action['document'].lower().endswith('.hwpx'),'HWPX_EDIT_REQUIRED')
@@ -373,11 +378,14 @@ def _preflight(win,proof,action,verify,baseline):
     check_action(b,action)
     indicate(win,b,'act',action.get('point'))
     scope=proof.get('editor')
-    if b.target.app=='hwp' and action['op'] in ('type','save'):
+    if action['op']=='navigate':
+        require(scope and caret_box(scope) and 1<=scope[1][2]<=4 and scope[1][3]<=160,
+                'NAVIGATION_CARET_REQUIRED')
+    if b.target.app=='hwp' and action['op'] in ('type','save','navigate'):
         require(proof.get('hwpx_edit') is True,'HWPX_EDIT_REQUIRED')
         anchored_hwpx(scope)
     if scope:
-        require(action['op'] in ('save','commit_cell','type'),'EDITOR_ONLY')
+        require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
     if 'document' in action:
         _,sha=named_target(win,b.target.app,action['document'],b.target.hwnd,action.get('folder'))
@@ -521,6 +529,16 @@ def _act(win,proof,action,timeout,verify,handoff):
                      editor_hash(after,scope,new.target.app)!=proof['content'])
             result['editor_box']=post_scope[0]
             result['editor_caret']=caret_box(post_scope)
+            if action['op']=='navigate':
+                # A moving caret can be observed, but a key delivery alone
+                # cannot prove that it arrived at the requested semantic place.
+                moved=bool(result['editor_caret'] and scope[0]==post_scope[0] and
+                           scope[1][:2]!=post_scope[1][:2] and not same_editor(new,scope,post_scope))
+                if moved or time.perf_counter()>=deadline:
+                    result.update(caret_moved=moved,changed=changed,status='CHECK_NAVIGATION')
+                    return result,after
+                time.sleep(.028)
+                continue
         def offer():
             new_proof=ticket(win,new,after,activity,post_scope)
             if proof.get('hwpx_edit'):

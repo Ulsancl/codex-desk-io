@@ -9,9 +9,9 @@ import time
 
 if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
+from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 
-VERSION='9.7.0'
+VERSION='9.8.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -63,7 +63,9 @@ VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'e
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
           'wait_for_target_ms':{'type':'integer','minimum':1,'maximum':4000}},['app'])
-ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save']},
+ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save','navigate']},
+            'to':{'type':'string','enum':sorted(NAV_KEYS),
+                  'description':'navigate only. One approved named editor and visible caret required. Repeat document and HWPX folder, use preview:true. Inspect position, never prepare_next.'},
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
             'document':STR,'folder':STR},['op'])
 ACT=obj({**REVIEW,'ticket':STR,'action':ACTION,'prepare_next':BOOL},['ticket','action'])
@@ -86,6 +88,7 @@ def capabilities():
     except (ImportError,RuntimeError,OSError):
         pass
     result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),'folder_required':app in HANCOM,
+                            'navigation':sorted(NAV_KEYS) if 'navigate' in spec.actions else [],
                             'editor_only':app in ('word','excel','notepad','hwp','hword','hcell'),
                             'text_extensions':(['.hwpx'] if app=='hwp' else
                                                list(spec.extensions) if 'type' in spec.actions else [])}
@@ -144,6 +147,7 @@ class Session:
             from region_delta import Comparison
             comparison=Comparison(mode,plan,previous,resume)
         require(not prepare_next or plan['action']['op']!='save','CHECK_SAVED_FILE_FIRST')
+        require(not prepare_next or plan['action']['op']!='navigate','CHECK_POSITION_FIRST')
         start=time.perf_counter()
         fresh=[]
         if execute:
