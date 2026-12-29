@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import random
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -27,6 +28,45 @@ TARGET = frame.Target(17, 23, "calculator", digest("계산기"),
 
 
 class PixelConversion(unittest.TestCase):
+    def test_random_region_decode_with_pitch_and_ownership(self):
+        seed=random.Random(381)
+        w,h=127,61
+        data=seed.randbytes(w*h*4)
+        dib=c.create_string_buffer(data)
+        ptr=c.cast(dib,c.c_void_p)
+        expected=Image.frombytes('RGB',(w,h),data,'raw','BGRX')
+        boxes=[(0,0,w,h),(0,h-1,1,h),(w-1,h-1,w,h),(w-1,0,w,h),(1,0,w,h)]
+        for _ in range(500):
+            l,t=seed.randrange(w),seed.randrange(h)
+            boxes.append((l,t,seed.randint(l+1,w),seed.randint(t+1,h)))
+        results=[frame.rgb_from_dib(ptr,w,h,box) for box in boxes]
+        c.memset(ptr,0,len(data))
+        for box,actual in zip(boxes,results):
+            self.assertEqual(actual.tobytes(),expected.crop(box).tobytes())
+        for bad in [(0,0,0,1),(-1,0,1,1),(1,0,w+1,h),(0,0,w,h+1),(0,0,True,2),[2],1]:
+            with self.assertRaisesRegex(ValueError,'BAD_REGION'):
+                frame.rgb_from_dib(ptr,w,h,bad)
+
+    def test_small_uniform_roi_retains_the_full_blank_frame_check(self):
+        w,h=100,70
+        image=Image.new('RGB',(w,h),'white')
+        image.putpixel((97,66),(0,3,42))
+        buf=c.create_string_buffer(image.tobytes('raw','BGRX'))
+        ptr=c.cast(buf,c.c_void_p)
+        sample=frame.decode_frame(ptr,w,h,(60,42,100,70))
+        self.assertIsInstance(sample,frame.WindowSlice)
+        self.assertTrue(frame.informative(sample))
+        self.assertEqual(sample.crop((80,62,100,70)).tobytes(),image.crop((80,62,100,70)).tobytes())
+        for outside in [(0,0,100,70),(60,41,100,50),(59,45,72,58)]:
+            with self.assertRaisesRegex(ValueError,'OUTSIDE_DECODED_FRAME'):sample.crop(outside)
+        with self.assertRaisesRegex(ValueError,'BAD_EDITOR'):
+            sample.viewport((62,43,100,70))
+        uniform=frame.decode_frame(ptr,w,h,(0,0,10,20))
+        self.assertIsInstance(uniform,Image.Image)
+        self.assertTrue(frame.informative(uniform))
+        c.memset(ptr,0,w*h*4)
+        self.assertFalse(frame.informative(frame.decode_frame(ptr,w,h,(3,4,13,15))))
+
     def test_decoded_image_does_not_retain_the_dib(self):
         data=bytes((k*19)%256 for k in range(83*47*4))
         buffer=c.create_string_buffer(data)

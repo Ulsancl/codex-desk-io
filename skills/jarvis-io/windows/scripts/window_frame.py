@@ -89,25 +89,82 @@ def api(dll, name, result, *args):
     fn.argtypes=args
     return fn
 
-def rgb_from_dib(bits,width,height):
-    """Decode the live top-down DIB before GDI frees it. The RGB result owns its pixels."""
+def checked_box(width,height,box):
+    require(isinstance(box,(tuple,list)) and len(box)==4 and all(type(v) is int for v in box),
+            'BAD_REGION')
+    l,t,r,b=box
+    require(0<=l<r<=width and 0<=t<b<=height,'BAD_REGION')
+    return l,t,r,b
+
+
+class WindowSlice:
+    """Read-only subset with original coordinates. Out-of-scope reads fail."""
+    __slots__=('size','width','height','_box','_pixels','_contrast')
+    mode='RGB'
+
+    def __init__(self,size,box,pixels):
+        self.size=size
+        self.width,self.height=size
+        self._box=checked_box(*size,box)
+        l,t,r,b=self._box
+        require(pixels.mode=='RGB' and pixels.size==(r-l,b-t),'BAD_FRAME')
+        self._pixels=pixels
+        self._contrast=None
+
+    def crop(self,box):
+        l,t,r,b=checked_box(*self.size,box)
+        x,y,u,v=self._box
+        require(x<=l and y<=t and r<=u and b<=v,'OUTSIDE_DECODED_FRAME')
+        # Each caller can apply independent privacy masks.
+        return self._pixels.crop((l-x,t-y,r-x,b-y))
+
+    def viewport(self,box):
+        l,t,r,b=checked_box(*self.size,box)
+        x,y,u,v=self._box
+        require(l<=x and t<=y and u<=r and v<=b,'BAD_EDITOR')
+        if self._box==(l,t,r,b):
+            return self._pixels
+        return WindowSlice((r-l,b-t),(x-l,y-t,u-l,v-t),self._pixels)
+
+
+def rgb_from_dib(bits,width,height,box=None):
+    """Decode selected rows and columns before GDI frees the top-down DIB."""
     from PIL import Image
-    require(bits and bits.value and width>0 and height>0 and width*height<=16_777_216,
+    require(bits and bits.value and type(width) is int and type(height) is int and
+            width>0 and height>0 and width*height<=16_777_216,
             "Invalid pixel buffer")
+    if box is not None:l,t,r,b=checked_box(width,height,box)
     raw=(c.c_ubyte*(width*height*4)).from_address(bits.value)
     # frombytes copies decoded RGB. Never let the view of the DIB escape.
     with memoryview(raw).cast('B') as view:
+        if box is not None:
+            start=4*(width*t+l)
+            return Image.frombytes("RGB",(r-l,b-t),view[start:],"raw","BGRX",width*4)
         return Image.frombytes("RGB",(width,height),view,"raw","BGRX")
 
 
 def informative(image):
     """A nearest-neighbor sample can prove contrast, but cannot prove blankness."""
-    if image.width*image.height>=262144 and image.mode=="RGB":
+    if isinstance(image,WindowSlice):
+        if image._contrast is None:
+            image._contrast=informative(image._pixels)
+        return image._contrast
+    if image.width*image.height>=16384 and image.mode=="RGB":
         from PIL import Image
         small=image.resize((64,64),Image.Resampling.NEAREST)
         if any(hi-lo>12 for lo,hi in small.getextrema()):
             return True
     return any(hi-lo>12 for lo,hi in image.getextrema())
+
+
+def decode_frame(bits,width,height,box=None):
+    """A uniform patch needs the original full-frame blankness check."""
+    if box is not None:
+        l,t,r,b=checked_box(width,height,box)
+        if 2*(r-l)*(b-t)<width*height:
+            part=WindowSlice((width,height),box,rgb_from_dib(bits,width,height,box))
+            if informative(part):return part
+    return rgb_from_dib(bits,width,height)
 
 
 class Win:
@@ -170,7 +227,12 @@ class Win:
         return validate_identity(app,process,title,kind,self.active()==hwnd,expected)
 
     def frame(self,target,width,height):
+        return self.frame_in(target,width,height,None)
+
+    def frame_in(self,target,width,height,box):
         import struct
+        require(width>0 and height>0 and width*height<=16_777_216,'Invalid window size')
+        if box is not None:checked_box(width,height,box)
         g=self.g
         dc=api(g,"CreateCompatibleDC",t.HDC,t.HDC)(None)
         require(dc,"Memory DC creation failed")
@@ -186,7 +248,7 @@ class Win:
             require(old and old!=t.HANDLE(-1).value,"Cannot select bitmap")
             require(self.print_window(target.hwnd,dc,2),"Window rendering unavailable")
             api(g,"GdiFlush",t.BOOL)()
-            return rgb_from_dib(bits,width,height)
+            return decode_frame(bits,width,height,box)
         finally:
             if old: select(dc,old)
             if bitmap: api(g,"DeleteObject",t.BOOL,t.HANDLE)(bitmap)
@@ -201,7 +263,8 @@ def capture(win,hwnd,pid,app,expected,crop=None):
     if crop:
         x,y,cw,ch=crop
         require(0<=x<x+cw<=w and 0<=y<y+ch<=h,"Outside window")
-    image=win.frame(before,w,h)
+    image=(win.frame_in(before,w,h,(x,y,x+cw,y+ch)) if crop and hasattr(win,'frame_in')
+           else win.frame(before,w,h))
     require(win.inspect(hwnd,app,expected)==before,"Window changed")
     require(image.size==(w,h),"Frame size changed")
     if crop: image=image.crop((x,y,x+cw,y+ch))

@@ -35,6 +35,48 @@ def unpack(result,index=0):
 
 
 class RegionSuite(unittest.TestCase):
+    def test_windows_subset_matches_complete_frame_with_masks_editor_and_ocr_offsets(self):
+        win=Doc()
+        win.frame=canvas().resize(win.frame.size)
+        req={'app':'notepad','document':'bench.txt','regions':[
+            {'id':'left','crop':[80,31,50,40],'preview':True,'palette':True,
+             'points':[[0,3],[17,20]],'radius':2,'ocr':True,'scale':1},
+            {'id':'right','crop':[123,35,45,42],'preview':True,'points':[[3,9]]}],
+            'masks':[[94,38,10,13],[1,1,2,3]]}
+        for offset in ((0,0),(7,10)):
+            req['editor_only']=offset!=(0,0)
+            reader=lambda *args,**kwargs:[{'text':'word','box':[2,1,4,6]}]
+            with patch('visual.local_ocr.read',reader):
+                _,reference=native.view_plan(win,req)
+                boxes=[]
+                def pixels(binding,box):
+                    boxes.append(box)
+                    return native.WindowSlice(win.frame.size,box,win.frame.crop(box))
+                with patch.object(win,'pixels_in',side_effect=pixels,create=True):
+                    _,actual=native.view_plan(win,req)
+                self.assertEqual(actual,reference)
+                self.assertEqual(actual['regions'][0]['ocr']['status'],'ok')
+                x,y=offset
+                self.assertEqual(boxes,[(80+x,31+y,168+x,77+y)])
+                self.assertNotIn('ticket',actual)
+
+    def test_partial_decode_for_small_crop_never_for_input_tickets(self):
+        win=Doc()
+        req={'app':'notepad','document':'bench.txt','preview':True}
+        win.frame=canvas().resize(win.frame.size)
+        orig=dict(req,crop=[45,4,93,36])
+        _,reference=native.view_plan(win,orig)
+        def pixels(binding,box):
+            self.assertEqual(box,(45,4,138,40))
+            return native.WindowSlice(win.frame.size,box,win.frame.crop(box))
+        with patch.object(win,'pixels_in',side_effect=pixels,create=True) as partial:
+            _,actual=native.view_plan(win,orig)
+            self.assertEqual(actual,reference)
+            for is_editor in (False,True):
+                proof,_=native.view_plan(win,dict(req,prepare=True,editor_only=is_editor))
+                self.assertTrue(proof.get('content') if is_editor else proof.get('image'))
+        self.assertEqual(partial.call_count,1)
+
     def test_cursor_can_obscure_color_and_neighborhood_never_crosses_requested_crop(self):
         im=canvas()
         im.putpixel((230,120),(0,0,0))
