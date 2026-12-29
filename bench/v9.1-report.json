@@ -1,0 +1,262 @@
+[
+  {
+    "rows": 5,
+    "medianMs": {
+      "separate": 1269.995,
+      "batched": 1241.015
+    },
+    "measurements": [
+      {
+        "separate": {
+          "rows": 5,
+          "total": 1270.8,
+          "verify": 17.288,
+          "count": 13
+        },
+        "batched": {
+          "rows": 5,
+          "total": 1215.43,
+          "verify": 18.844,
+          "count": 13
+        }
+      },
+      {
+        "batched": {
+          "rows": 5,
+          "total": 1257.02,
+          "verify": 17.81,
+          "count": 13
+        },
+        "separate": {
+          "rows": 5,
+          "total": 1269.19,
+          "verify": 17.441,
+          "count": 13
+        }
+      },
+      {
+        "separate": {
+          "rows": 5,
+          "total": 1288.25,
+          "verify": 18.124,
+          "count": 13
+        },
+        "batched": {
+          "rows": 5,
+          "total": 1225.01,
+          "verify": 16.908,
+          "count": 13
+        }
+      },
+      {
+        "batched": {
+          "rows": 5,
+          "total": 1264.05,
+          "verify": 17.106,
+          "count": 13
+        },
+        "separate": {
+          "rows": 5,
+          "total": 1244.0,
+          "verify": 17.016,
+          "count": 13
+        }
+      }
+    ]
+  },
+  {
+    "rows": 100,
+    "medianMs": {
+      "separate": 1543.105,
+      "batched": 1515.705
+    },
+    "measurements": [
+      {
+        "separate": {
+          "rows": 100,
+          "total": 1577.4,
+          "verify": 24.877,
+          "count": 203
+        },
+        "batched": {
+          "rows": 100,
+          "total": 1513.07,
+          "verify": 23.613,
+          "count": 203
+        }
+      },
+      {
+        "batched": {
+          "rows": 100,
+          "total": 1513.03,
+          "verify": 24.602,
+          "count": 203
+        },
+        "separate": {
+          "rows": 100,
+          "total": 1526.78,
+          "verify": 31.727,
+          "count": 203
+        }
+      },
+      {
+        "separate": {
+          "rows": 100,
+          "total": 1559.43,
+          "verify": 25.265,
+          "count": 203
+        },
+        "batched": {
+          "rows": 100,
+          "total": 1524.66,
+          "verify": 24.83,
+          "count": 203
+        }
+      },
+      {
+        "batched": {
+          "rows": 100,
+          "total": 1518.34,
+          "verify": 27.641,
+          "count": 203
+        },
+        "separate": {
+          "rows": 100,
+          "total": 1515.55,
+          "verify": 25.7,
+          "count": 203
+        }
+      }
+    ]
+  },
+  {
+    "rows": 500,
+    "medianMs": {
+      "separate": 2472.66,
+      "batched": 2419.545
+    },
+    "measurements": [
+      {
+        "separate": {
+          "rows": 500,
+          "total": 2472.16,
+          "verify": 52.587,
+          "count": 1003
+        },
+        "batched": {
+          "rows": 500,
+          "total": 2433.7,
+          "verify": 56.623,
+          "count": 1003
+        }
+      },
+      {
+        "batched": {
+          "rows": 500,
+          "total": 2457.38,
+          "verify": 53.539,
+          "count": 1003
+        },
+        "separate": {
+          "rows": 500,
+          "total": 2477.46,
+          "verify": 53.518,
+          "count": 1003
+        }
+      },
+      {
+        "separate": {
+          "rows": 500,
+          "total": 2470.17,
+          "verify": 54.785,
+          "count": 1003
+        },
+        "batched": {
+          "rows": 500,
+          "total": 2391.61,
+          "verify": 53.872,
+          "count": 1003
+        }
+      },
+      {
+        "batched": {
+          "rows": 500,
+          "total": 2405.39,
+          "verify": 53.825,
+          "count": 1003
+        },
+        "separate": {
+          "rows": 500,
+          "total": 2473.16,
+          "verify": 54.782,
+          "count": 1003
+        }
+      }
+    ]
+  },
+  {
+    "rows": 1000,
+    "medianMs": {
+      "separate": 3614.66,
+      "batched": 3522.74
+    },
+    "measurements": [
+      {
+        "separate": {
+          "rows": 1000,
+          "total": 3649.33,
+          "verify": 98.99,
+          "count": 2003
+        },
+        "batched": {
+          "rows": 1000,
+          "total": 3581.51,
+          "verify": 93.86,
+          "count": 2003
+        }
+      },
+      {
+        "batched": {
+          "rows": 1000,
+          "total": 3533.44,
+          "verify": 95.641,
+          "count": 2003
+        },
+        "separate": {
+          "rows": 1000,
+          "total": 3579.99,
+          "verify": 93.569,
+          "count": 2003
+        }
+      },
+      {
+        "separate": {
+          "rows": 1000,
+          "total": 3568.99,
+          "verify": 92.845,
+          "count": 2003
+        },
+        "batched": {
+          "rows": 1000,
+          "total": 3512.04,
+          "verify": 93.972,
+          "count": 2003
+        }
+      },
+      {
+        "batched": {
+          "rows": 1000,
+          "total": 3510.55,
+          "verify": 94.487,
+          "count": 2003
+        },
+        "separate": {
+          "rows": 1000,
+          "total": 3651.42,
+          "verify": 98.694,
+          "count": 2003
+        }
+      }
+    ]
+  }
+]
