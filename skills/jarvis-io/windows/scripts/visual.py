@@ -10,6 +10,7 @@ from collections import Counter
 
 import local_ocr
 import field_review
+import table_vision
 from window_frame import require
 
 MAX_ENCODED=6*1024*1024
@@ -31,12 +32,14 @@ def validate(plan,size=(65536,65536)):
     names=set()
     previews=0
     fields=set()
+    grid_cells=0
+    grid_pixels=0
     ocr_pixels=0
     jobs=set()
     for area in areas:
         require(type(area) is dict and set(area)<={
             'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius',
-            'review','reference'
+            'review','reference','grid'
         },'UNKNOWN_REGION_FIELD')
         key=area.get('id')
         require(isinstance(key,str) and re.fullmatch(IDENTIFIER,key) and key not in names,
@@ -46,7 +49,14 @@ def validate(plan,size=(65536,65536)):
         l,t,r,b=local_ocr.region(size,area.get('crop'))
         for k in ('preview','ocr','palette','review'):
             require(type(area.get(k,False)) is bool,'BAD_REGION_FLAG')
-        require(any(area.get(k) for k in ('preview','ocr','points','palette')),'EMPTY_REGION')
+        require('grid' in area or any(area.get(k) for k in ('preview','ocr','points','palette')),'EMPTY_REGION')
+        if 'grid' in area:
+            require(not area.get('ocr') and not area.get('review'),'GRID_HAS_OWN_OCR')
+            known=size!=(65536,65536) or 'crop' in area
+            grid_cells+=table_vision.validate(area['grid'],(r-l,b-t) if known else None)
+            require(grid_cells<=table_vision.MAX_CELLS,'TOO_MANY_GRID_CELLS')
+            if known:grid_pixels+=(r-l)*(b-t)
+            require(grid_pixels<=2*MAX_PIXELS,'GRID_BUDGET_EXCEEDED')
         previews+=int(area.get('preview',False))
         require(previews<=4,'TOO_MANY_PREVIEWS')
         if 'max_edge' in area:
@@ -287,6 +297,10 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
             last_rect=rect
         row={'id':area['id'],'crop':[l,t,r-l,b-t]}
         if overlap:row['masked']=overlap
+        if 'grid' in area:
+            row['grid']=table_vision.inspect(part,area['grid'],l,t,overlap,check,reader)
+            extra_reads+=row['grid']['ocr_calls']
+            check()
         if area.get('palette'):row['palette']=_palette(part)
         if 'points' in area:
             row['points']=[_point(part,x,y,l,t,area.get('radius',0)) for x,y in area['points']]
