@@ -46,7 +46,7 @@ node $jarvis selftest
 | `chart` | [엑셀 차트의 참조 셀, 저장값과 그림 대조](chart.md) |
 | `word` | [워드 문서와 지정 문단 사본 수정](word.md) |
 | `pdf`, `office` | [PDF](pdf.md), [HWPX 및 PPTX](office.md) |
-| `edit` | [HWPX·PPTX의 지정 문구만 사본에서 바꾸기](office.md) |
+| `edit` | [DOCX·HWPX·PPTX의 지정 문구만 사본에서 바꾸기](office.md) |
 | `picture`, `grid` | [이미지 판독, 표와 엑셀 셀 대조](visual.md) |
 | `evidence` | [웹 표의 단위·기간·복수 출처 대조](../web/references/tables.md) |
 | `tables` | [엑셀·워드·한글·PowerPoint·PDF·CSV·TSV의 표 직접 대조](tables.md) |

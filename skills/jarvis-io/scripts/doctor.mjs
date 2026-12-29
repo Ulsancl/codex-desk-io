@@ -52,7 +52,7 @@ export async function doctor({quick=false}={}){
     text:has(here,['text.mjs']),svg:has(here,['draw.mjs']),
     picture:has(here,['picture.py'])&&has(desktop,['visual.py']),
     officeRead:has(here,['office_read.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
-    officeCopy:has(here,['office_edit.py','xml_edits.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
+    officeCopy:has(here,['office_edit.py','xml_edits.py','docx_edit.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
     publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','scripts/evidence.py']),
     fileModules:{
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),

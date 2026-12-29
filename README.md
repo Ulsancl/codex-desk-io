@@ -170,7 +170,7 @@ node jarvis.mjs tables report examples/local-tables.json sample-result @inputs
 node jarvis.mjs tables verify examples/local-tables.json sample-result @inputs
 ```
 
-한글 HWPX와 PowerPoint PPTX의 문단이나 표 셀을 바꿀 때는 [사본 편집 안내](skills/jarvis-io/references/office.md)를 참고하세요. `node jarvis.mjs edit check`로 먼저 변경 가능 여부를 확인하고 `edit create`로 새 파일을 만듭니다. 서식이 다른 구간에 걸친 문구는 구간별로 교체할 글자를 직접 지정해야 합니다.
+Word DOCX, 한글 HWPX와 PowerPoint PPTX의 문단이나 표 셀을 바꿀 때는 [사본 편집 안내](skills/jarvis-io/references/office.md)를 참고하세요. `node jarvis.mjs edit check`로 먼저 변경 가능 여부를 확인하고 `edit create`로 새 파일을 만듭니다. 서식이 다른 구간에 걸친 문구는 구간별로 교체할 글자를 직접 지정해야 합니다.
 
 저장소 최상위에서 아래 예제를 실행합니다. 출력 폴더는 비어 있는 새 작업 위치여야 합니다. 생성기는 같은 이름의 파일을 덮어쓰지 않습니다. UI와 별도로 실행되므로 현재 열린 문서의 미저장 변경은 반영되지 않습니다.
 

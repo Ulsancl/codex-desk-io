@@ -20,7 +20,7 @@ def _end_of_tag(data,start):
     raise ValueError('TAG_TOO_LONG')
 
 
-def update(data,root,changes,remove=()):
+def update(data,root,changes,remove=(),*,word_spaces=False):
     """The parsed XML and Expat enumeration must identify exactly the same nodes."""
     require(len(data)<=8*MIB and b'\x00' not in data and b'<!DOCTYPE' not in data
             and b'<!ENTITY' not in data,'UNSUPPORTED_XML')
@@ -51,7 +51,15 @@ def update(data,root,changes,remove=()):
         else:
             require(not empty and not len(node) and open_end<=end and b'<' not in data[open_end:end],
                     'COMPLEX_TEXT_NODE')
-            spans.append((open_end,end,escape(changes[node]).encode('utf8')))
+            value=changes[node]
+            encoded=escape(value).encode('utf8')
+            if word_spaces and value and value!=value.strip():
+                policy=node.get('{http://www.w3.org/XML/1998/namespace}space')
+                require(policy in (None,'preserve'),'CHECK_SPACE_POLICY')
+                if policy is None:
+                    open_end-=1
+                    encoded=b' xml:space="preserve">'+encoded
+            spans.append((open_end,end,encoded))
     parser.XmlDeclHandler=decl
     parser.StartElementHandler=begin
     parser.EndElementHandler=finish

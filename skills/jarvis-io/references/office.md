@@ -1,4 +1,4 @@
-# 한글과 PowerPoint의 저장본 판독과 사본 수정
+# 한글, PowerPoint와 Word의 저장본 판독과 사본 수정
 
 `scripts/office_read.py`로 HWPX의 구역과 PPTX의 슬라이드를 선택한다. 두 형식에서 문단, 단어 위치, 표와 포함된 사진을 읽을 수 있다. PowerPoint에서는 차트에 저장된 범주와 값도 확인할 수 있다. 한글의 예전 바이너리 형식인 `.hwp`, `.ppt`, 암호화되거나 매크로가 포함된 파일은 지원하지 않는다. 확장자만 바꾸지 않는다.
 
@@ -59,7 +59,7 @@ PowerPoint의 일반 범주형 차트에서 계열과 구간을 선택한다. �
 
 [사본 편집기](../scripts/office_edit.py)는 원본과 동일한 파일 형식으로 새 문서를 만든다. 열려 있는 창의 아직 저장하지 않은 내용은 반영하지 않는다. 변경 전후 문구를 명확히 요청받은 신뢰하는 일반 문서에만 쓴다.
 
-1. 판독 결과에서 대상 번호를 확인한다. `part`는 한글의 구역 또는 PowerPoint의 슬라이드 번호다. `paragraph`는 그 안의 본문 문단 번호다. 표에서는 `table`, `row`, `column`도 모두 지정하고 셀 안의 문단 번호를 사용한다. 번호는 1부터 센다.
+1. 판독 결과에서 대상 번호를 확인한다. `part`는 한글의 구역 또는 PowerPoint의 슬라이드 번호다. Word DOCX 본문은 `part:1`이다. `paragraph`는 그 안의 본문 문단 번호다. 표에서는 `table`, `row`, `column`도 모두 지정하고 셀 안의 문단 번호를 사용한다. 번호는 1부터 센다.
 2. `before`는 지정 문단에 한 번만 나타나야 한다. 다음은 한 문단과 표의 기준 셀을 바꾸는 `edits.json` 예제다. 실제 문서의 문구와 위치를 적용한다.
 
 ```json
@@ -84,3 +84,15 @@ node jarvis.mjs edit verify original.hwpx edits.json summer.hwpx
 6. 글꼴과 배치 설정은 유지해도 글자 수에 따라 줄바꿈과 페이지가 달라질 수 있다. 대상 앱에서 표시와 인쇄 배치를 확인한다. 앱에서 다시 저장하면 캐시나 내부 기록이 바뀔 수 있어 이때는 새 결과를 판독한다.
 
 병합 셀은 맨 왼쪽 위 기준 셀만 고른다. 한 번에 최대 64개 구역이나 슬라이드에서 200개 변경을 검사한다. 서명, 암호화나 편집 보호가 있거나 필드와 제어 개체가 섞인 대상, 외부 개체와 활성 콘텐츠 등은 지원하지 않는다. 서명·보호 설정을 해제하거나 유사한 다른 문서를 고르지 않는다.
+
+### Word에서 표 셀 또는 여러 서식을 유지한 채 교체
+
+문단 번호는 [Word 본문 조회](word.md), 표 위치는 [표 범위 지정](tables.md)으로 확인한다. Word에서 `row`와 `column`은 병합 전 논리적인 행·열 번호다. 병합한 영역의 중간 칸을 지정하면 다음 셀에 쓰지 않고 중단한다. 문서 본문의 일반 문단과 표 안의 직접 문단만 편집한다. 머리글, 바닥글, 자동 필드, 댓글, 추적된 변경과 보호 문서는 별도의 검토가 필요하다.
+
+```powershell
+node jarvis.mjs edit check original.docx edits.json
+node jarvis.mjs edit create original.docx edits.json revised.docx
+node jarvis.mjs edit verify original.docx edits.json revised.docx
+```
+
+문단의 서식 구간이 바뀌지 않도록 문자열을 대조한다. 같은 문구라도 다른 문단·머리글의 내용은 일괄 치환하지 않는다. 해당 문서의 다른 곳에도 수정이 필요한지 별도로 검토한다.
