@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='8.8.0'
+VERSION='8.9.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -42,6 +42,8 @@ REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},
             'radius':{'type':'integer','minimum':1,'maximum':16},
             'ocr':BOOL,'lang':STR,'scale':{'anyOf':[REVIEW['scale'],{'type':'string','enum':['auto']}]},
             'contrast':{'type':'string','enum':['original','dark','auto']},
+            'review':{'type':'boolean','description':'Single-line OCR with two extra scales for ambiguity checks. Omit find and use auto scale. Never treats OCR as proof of a value.'},
+            'reference':{'type':'string','maxLength':256,'description':'Optional independent source text for review. Only count exact matches. Do not send secrets.'},
             'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
 VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
           'folder':STR,

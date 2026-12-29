@@ -9,6 +9,7 @@ import re
 from collections import Counter
 
 import local_ocr
+import field_review
 from window_frame import require
 
 MAX_ENCODED=6*1024*1024
@@ -29,11 +30,13 @@ def validate(plan,size=(65536,65536)):
         local_ocr.region(size,mask)
     names=set()
     previews=0
+    fields=set()
     ocr_pixels=0
     jobs=set()
     for area in areas:
         require(type(area) is dict and set(area)<={
-            'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius'
+            'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius',
+            'review','reference'
         },'UNKNOWN_REGION_FIELD')
         key=area.get('id')
         require(isinstance(key,str) and re.fullmatch(IDENTIFIER,key) and key not in names,
@@ -41,7 +44,7 @@ def validate(plan,size=(65536,65536)):
         names.add(key)
         if 'crop' in area:require(isinstance(area['crop'],list),'BAD_REGION')
         l,t,r,b=local_ocr.region(size,area.get('crop'))
-        for k in ('preview','ocr','palette'):
+        for k in ('preview','ocr','palette','review'):
             require(type(area.get(k,False)) is bool,'BAD_REGION_FLAG')
         require(any(area.get(k) for k in ('preview','ocr','points','palette')),'EMPTY_REGION')
         previews+=int(area.get('preview',False))
@@ -58,6 +61,10 @@ def validate(plan,size=(65536,65536)):
         if 'radius' in area:
             require('points' in area and type(area['radius']) is int and 1<=area['radius']<=16,
                     'BAD_SAMPLE_RADIUS')
+        require('reference' not in area or area.get('review'),'REVIEW_REQUIRED')
+        if area.get('review'):
+            known=size!=(65536,65536) or 'crop' in area
+            field_review.validate(area,r-l if known else None,b-t if known else None)
         if not area.get('ocr'):
             require(not set(area).intersection(('scale','lang','find','contrast')),'OCR_REQUIRED')
             continue
@@ -73,6 +80,12 @@ def validate(plan,size=(65536,65536)):
                     all(type(q) is str and q.strip() and len(q)<=200 and
                         not re.search(r'[\x00-\x1f\ud800-\udfff]',q) for q in queries),'BAD_QUERIES')
         job=(l,t,r,b,scale,lang,contrast)
+        if area.get('review') and job not in fields:
+            fields.add(job)
+            require(len(fields)<=field_review.MAX_FIELDS,'TOO_MANY_REVIEWS')
+            if known:
+                ocr_pixels+=field_review.reserve(r-l,b-t)
+                require(ocr_pixels<=2*MAX_PIXELS,'OCR_BUDGET_EXCEEDED')
         if job not in jobs and (size!=(65536,65536) or 'crop' in area):
             minimum=1 if scale=='auto' else scale
             pixels=(r-l)*(b-t)*minimum**2
@@ -177,12 +190,16 @@ def _read_auto(image,lang,scale):
 def _spare_pixels(image,areas):
     # Reserve all explicitly requested work and at least 1x for each auto job.
     jobs=set()
+    extra=set()
     total=0
     for area in areas:
         if not area.get('ocr'):continue
         l,t,r,b=local_ocr.region(image.size,area.get('crop'))
         scale=area.get('scale','auto')
         key=(l,t,r,b,scale,area.get('lang','ko'),area.get('contrast','auto'))
+        if area.get('review') and key not in extra:
+            extra.add(key)
+            total+=field_review.reserve(r-l,b-t)
         if key in jobs:continue
         jobs.add(key)
         total+=(r-l)*(b-t)*(1 if scale=='auto' else scale**2)
@@ -249,6 +266,8 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
     spare=_spare_pixels(image,plan['regions'])
     masks=plan.get('masks',[])
     jobs={}
+    reviews={}
+    extra_reads=0
     crops={}
     remaining={(local_ocr.region(image.size,a.get('crop')),a.get('max_edge',1280))
                for a in plan['regions'] if a.get('preview')}
@@ -299,6 +318,13 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
             status,lines=jobs[key]
             row['ocr']=dict(status)
             if status['status']=='ok':
+                if area.get('review'):
+                    if key not in reviews:
+                        normalized,_=_contrast(part,mode)
+                        review,count=field_review.review(normalized,lang,status['scale'],lines,reader,check)
+                        reviews[key]=review
+                        extra_reads+=count
+                    row['review']=field_review.compare(reviews[key],area.get('reference'))
                 if 'find' in area:
                     row['ocr']['matches']=_find(lines,area['find'])
                 else:
@@ -317,6 +343,6 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
         require(text_budget>=0,'ANALYSIS_TOO_LARGE')
         results.append(row)
     check()
-    out={'size':list(image.size),'regions':results,'read_only':True,'ocr_calls':len(jobs)}
+    out={'size':list(image.size),'regions':results,'read_only':True,'ocr_calls':len(jobs)+extra_reads}
     if frames:out['previews']=frames
     return out
