@@ -12,6 +12,7 @@ const python={
 };
 const commands={
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
+  selftest:'[--quick]  합성 예제로 실제 동작 확인. 앱과 브라우저는 열지 않음',
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
   evidence:'PLAN.json [--details]  여러 자료를 항목별로 대조',
   find:'PLAN.json --source ID FILE [--source ID FILE ...] [--context N]  선택한 원문에서 문구 위치 대조',
@@ -83,7 +84,13 @@ export async function main(argv){
     help(name);
     return 0;
   }
-  if(name==='doctor'){
+  if(name==='selftest'){
+    argument(!args.length||args.length===1&&args[0]==='--quick');
+    const {selftest}=await import('./selftest.mjs');
+    const out=await selftest({quick:args[0]==='--quick'});
+    print(out);
+    return out.status==='failed'?1:out.status==='partial'?2:0;
+  }else if(name==='doctor'){
     argument(!args.length||args.length===1&&args[0]==='--quick');
     const {doctor}=await import('./doctor.mjs');
     print(await doctor({quick:args[0]==='--quick'}));

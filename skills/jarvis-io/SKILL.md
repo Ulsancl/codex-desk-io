@@ -9,7 +9,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## 작업에 맞는 도구
 
-같은 작업에서 여러 종류의 파일을 다루거나 설치를 확인할 때는 [통합 명령](references/commands.md)을 사용한다. `node jarvis.mjs health`는 현재 설치된 코드의 통신 확인만 수행한다. 자동으로 화면을 열거나 입력을 준비하지 않는다.
+같은 작업에서 여러 종류의 파일을 다루거나 설치를 확인할 때는 [통합 명령](references/commands.md)을 사용한다. `node jarvis.mjs selftest`는 예제 자료와 서버 통신을 점검한다. `health`는 서버 통신만 확인한다. 두 명령 모두 화면을 열거나 입력을 준비하지 않는다.
 
 | 요청 | 우선 경로 | 확인할 결과 |
 |---|---|---|
