@@ -25,6 +25,7 @@ node $jarvis health
 | 명령 | 작업 |
 |---|---|
 | `text`, `scan`, `lines` | [UTF-8 파일 수정](text.md), [바이트와 줄 수 또는 여러 인용 구간](scan.md) |
+| `find` | [여러 원본의 인용 위치](find.md)를 파일별로 찾고 중복을 구분 |
 | `draw` | [SVG 도형과 글자](draw.md) |
 | `sheet`, `cached` | [엑셀 생성, 범위 조회, 저장된 값](sheet.md) |
 | `chart` | [엑셀 차트의 참조 셀, 저장값과 그림 대조](chart.md) |

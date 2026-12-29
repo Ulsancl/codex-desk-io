@@ -20,6 +20,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | Word 작성, 문단 수정, 표 추출 | [word.py](references/word.md)와 현재 Documents 스킬 | 수정 전후의 지정 문구, 표와 페이지 배치 |
 | UTF-8 문서 작성, 줄 단위 읽기, 여러 문구 수정 | [text.mjs](references/text.md) | 인코딩·줄바꿈·치환 횟수와 원본 보존 |
 | 큰 로컬 파일의 줄 수 또는 여러 구간 읽기 | [scan, lines](references/scan.md) | 지정한 줄 번호, 바이트 위치, 요청 순서와 실제 원문 |
+| 여러 문서에서 문구의 위치와 중복 여부 확인 | [원문 검색](references/find.md)의 `find` | 줄·문단·셀·슬라이드별 일치, 문구와 주장 근거 구별 |
 | 도형·벡터 일러스트·안내 그림 | [draw.mjs](references/draw.md) | SVG 렌더링, 한글 표시와 잘림 |
 | 로컬 그림·창의 여러 영역에서 글자·색·그래프 대조 | [사진·화면 분석](references/visual.md)에서 `regions`와 `masks` 설정 | 같은 장면인지, 원본 크기, 중복·누락 문구와 범례 |
 | 막대나 꺾은선의 표시 수치 확인 | [축과 계열을 대조](references/visual.md)한 뒤 `plot`으로 위치 측정 | 원자료와 추정 범위, 잘림·겹침, 화면에 없는 값은 보류 |

@@ -14,6 +14,7 @@ const commands={
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
   evidence:'PLAN.json [--details]  여러 자료를 항목별로 대조',
+  find:'PLAN.json --source ID FILE [--source ID FILE ...] [--context N]  선택한 원문에서 문구 위치 대조',
   tables:'read|compare|report|verify ...  지정한 문서의 표를 직접 대조',
   chart:'BOOK.xlsx PLAN.json [--image PICTURE] [--details]  차트 계열과 원본 범위 대조',
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',
@@ -91,6 +92,9 @@ export async function main(argv){
     print(health(resolvePython().vision));
   }else if(Object.hasOwn(python,name)){
     return runPython(name,args,ocr||name==='picture'||name==='grid');
+  }else if(name==='find'){
+    const {runFind}=await import('./find.mjs');
+    print(await runFind(args));
   }else if(name==='lines'){
     argument(args.length>=2);
     const {readLineRanges}=await import('./scan.mjs');
