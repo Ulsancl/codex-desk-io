@@ -55,7 +55,7 @@ export async function doctor({quick=false}={}){
     officeCopy:has(here,['office_edit.py','xml_edits.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
     publicTables:has(home,['web/scripts/public-table.mjs','scripts/evidence.py']),
     fileModules:{
-      tables:has(here,['tables.py','table_source.py','evidence.py','grid_check.py','read_cached.py']),
+      tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py']),
       report:has(here,['report.py','report_model.py','report_book.mjs','report_word.py','report_check.py']),
       grid:has(here,['grid_check.py','read_cached.py'])&&has(desktop,['grid_digits.py','table_vision.py']),
       pdf:has(here,['pdf_reader.py']),word:has(here,['word.py']),sheet:has(here,['sheet.mjs'])

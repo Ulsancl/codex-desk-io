@@ -16,7 +16,7 @@ from package_io import Package
 from pptx_reader import Pptx
 import read_cached as wb
 
-FORMATS={'.xlsx','.docx','.pptx','.hwpx','.csv','.tsv'}
+FORMATS={'.xlsx','.docx','.pptx','.hwpx','.csv','.tsv','.pdf'}
 W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 X=wb.X
 LIMIT=20000
@@ -38,7 +38,11 @@ def validate(kind,plan):
     if kind in ('.hwpx','.pptx','.docx'):
         required.add('table')
         if kind!='.docx':required.add('part')
-    evidence.schema(plan,required,optional)
+    if kind=='.pdf':
+        from pdf_table import validate as pdf_grid
+        l,t,r,b=pdf_grid(plan)
+        required=set()
+    else:evidence.schema(plan,required,optional)
     for k in ('part','table'):
         if k in required:
             require(type(plan[k]) is int and 1<=plan[k]<=2000,'BAD_TABLE_ADDRESS')
@@ -47,7 +51,7 @@ def validate(kind,plan):
                 type(plan['sheet']) is str and 1<=len(plan['sheet'])<=31 and
                 not re.search(r'[\x00-\x1f:\\/*?\[\]]',plan['sheet']),'BAD_SHEET_SELECTION')
         l,t,r,b=_rect(plan['range'])
-    else:
+    elif kind!='.pdf':
         t,b=_interval(plan['rows'])
         l,r=_interval(plan['columns'])
     h,w=b-t+1,r-l+1
@@ -254,16 +258,26 @@ def inspect(data,kind,plan):
     rect,depth=validate(kind,plan)
     digest=sha256(data).hexdigest()
     require(digest==plan.get('source_sha256',digest),'SOURCE_CHANGED')
-    matrix,spans,count=_matrix(data,kind,plan,rect,depth)
+    if kind=='.pdf':
+        from pdf_table import extract
+        cells,xs,ys=extract(data,plan)
+        matrix=[[_scalar(v) for v in row] for row in cells]
+        spans,count=[],0
+    else:matrix,spans,count=_matrix(data,kind,plan,rect,depth)
     table=_fold(matrix,spans,depth,plan.get('row_headers',[]))
     require(len(encode(table))<=2*MIB,'RESULT_TOO_LARGE')
     l,t,r,b=rect
     if kind=='.xlsx':locator=f"{plan['sheet']} {plan['range'].upper()}"
+    elif kind=='.pdf':
+        locator=(f"{plan['page']}쪽 표, {plan.get('dpi',120)}dpi, "
+                 f"x {xs[0]}~{xs[-1]}, y {ys[0]}~{ys[-1]}")
     else:
         key={'.hwpx':'구역','.pptx':'슬라이드'}.get(kind)
         first=f"{key} {plan['part']}, " if key else ''
         if 'table' in plan:first+=f"표 {plan['table']}, "
         locator=f'{first}{t}~{b}행, {l}~{r}열'
     if count:locator+=f', 수식 저장값 {count}칸'
-    return dict(table=table,locator=locator,local=dict(sha256=digest,first_row=t,
+    result=dict(table=table,locator=locator,local=dict(sha256=digest,first_row=t,
                 format=kind[1:],formula_count=count))
+    if kind=='.pdf':result.update(x=xs,y=ys)
+    return result
