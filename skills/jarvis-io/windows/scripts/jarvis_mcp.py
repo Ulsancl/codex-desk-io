@@ -11,7 +11,7 @@ if __package__ in ('',None):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 from window_frame import APPS,HANCOM,PROFILES,no_duplicates,require
 
-VERSION='9.6.0'
+VERSION='9.7.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -55,6 +55,8 @@ REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'gr
             'find':{'type':'array','items':{'type':'string','maxLength':200},'minItems':1,'maxItems':16}},['id'])
 VIEW=obj({**REVIEW,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
           'folder':STR,
+          'wait_for_caret_ms':{'type':'integer','minimum':80,'maximum':1200,
+             'description':'Read-only, named HWP, Word or Notepad editor with hwnd only. If a caret obscures text, wait briefly for a real clearer frame. Never combine with prepare.'},
           'compare':{'type':'string','pattern':'^(start|frame_[0-9a-f]{32})$',
                      'description':'Read-only regions only. Supply hwnd and exact document. Use start once, then the last frame_id with identical options to receive changed regions. Never use frame_id as a ticket.'},
           'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},

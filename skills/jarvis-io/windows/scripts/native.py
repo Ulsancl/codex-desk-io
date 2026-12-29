@@ -334,6 +334,16 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
         if editor:
             require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
         proof={'editor':scope} if editor else {}
+        if read_plan and 'wait_for_caret_ms' in read_plan:
+            from caret_read import select
+            def fresh():
+                check(win)
+                require(exact_binding(win,active,app,expected)==b,'TARGET_CHANGED')
+                require(scope==win.editor(b),'CARET_CHANGED')
+                next_frame=stable_frame(win,b,box)
+                require(scope==win.editor(b),'CARET_CHANGED')
+                return next_frame
+            image,proof['caret_read']=select(image,read_plan,scope,fresh,lambda:check(win))
         if compare:
             proof.update(identity=digest((b,scope[0] if scope else None)),tick=win.tick64())
         return proof,image
@@ -644,7 +654,7 @@ def parse(plan,execute):
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
         keys.update({'app','hwnd','title_sha256','prepare','document','folder','editor_only','wait_for_target_ms',
-                     'regions','masks'})
+                     'regions','masks','wait_for_caret_ms'})
         batch='regions' in plan
         if batch:
             from visual import validate as validate_regions
@@ -659,6 +669,10 @@ def parse(plan,execute):
         require(not execute and type(plan.get('app')) is str and plan.get('app') in APPS,'SPECIFY_APP')
         require(not editor or plan['app'] in EDITORS,'EDITOR_UNAVAILABLE_FOR_APP')
         require(type(plan.get('prepare',False)) is bool,'BAD_PREPARE')
+        if 'wait_for_caret_ms' in plan:
+            limit=plan['wait_for_caret_ms']
+            require(editor and not plan.get('prepare') and plan['app'] in ('hwp','word','notepad')
+                    and 'hwnd' in plan and type(limit) is int and 80<=limit<=1200,'CARET_READ_ONLY')
         require(type(plan.get('hwnd',1)) is int and plan.get('hwnd',1)>0,'BAD_HANDLE')
         if 'wait_for_target_ms' in plan:
             delay=plan['wait_for_target_ms']
@@ -740,6 +754,7 @@ def view_plan(win,plan,*,comparison=None):
         result['waited_ms']=waited
     if editor:
         result['editor_only']=True
+        if 'caret_read' in proof:result['caret_read']=proof['caret_read']
         if 'regions' not in plan and plan.get('preview'):
             result['editor_caret']=caret_box(proof['editor'])
     if plan['app'] in HANCOM:
