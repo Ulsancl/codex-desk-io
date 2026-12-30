@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,LIBREOFFICE,NAV_KEYS,PROFILES,no_duplicates
 from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 
-VERSION='14.4.0'
+VERSION='14.5.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -98,6 +98,8 @@ VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'
           'compare':{'type':'string','pattern':'^(start|frame_[0-9a-f]{32})$',
                      'description':'Read-only regions only. Supply hwnd and exact document. Use start once, then the last frame_id with identical options to receive changed regions. Never use frame_id as a ticket.'},
           'change_preview':{'type':'boolean','description':'With compare and plain preview regions only. After initial images, return a context crop covering all changed tiles per region. Use row.crop for new origin. Never use these previews as an input target.'},
+          'wait_for_change_ms':{'type':'integer','minimum':120,'maximum':2500,
+            'description':'Only with the previous read-only comparison ID. Sample the exact named foreground scope up to 24 times and wait for a matching pair of changed states. Timeout or instability does not prove success.'},
           'regions':{'type':'array','items':REGION,'minItems':1,'maxItems':12},
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
@@ -204,6 +206,10 @@ class Session:
         mode=plan.pop('compare') if compare else None
         focus=plan.pop('change_preview',False) if compare else False
         require(type(focus) is bool,'INVALID_CHANGE_PREVIEW')
+        wait=plan.pop('wait_for_change_ms',None) if compare else None
+        if name=='observe' and 'wait_for_change_ms' in args:
+            require(type(wait) is int and 120<=wait<=2500 and mode!='start' and not
+                    set(plan).intersection(('wait_for_caret_ms','wait_for_target_ms')),'CHANGE_WAIT_SCOPE')
         resume=plan.pop('resume_after_escape',False) if name=='observe' else False
         require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
@@ -252,7 +258,7 @@ class Session:
             if execute:
                 result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next or prepare_save else None)
             else:
-                proof,result=native.view_plan(win,plan,comparison=comparison)
+                proof,result=native.view_plan(win,plan,comparison=comparison,change_wait=wait)
             phase('finalize')
             require(len(result.get('png',''))+sum(len(item['png']) for item in result.get('previews',[]))
                     <=MAX_PNG,'IMAGE_TOO_LARGE')

@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import re
 import secrets
+import time
 from typing import NamedTuple
 
 from local_ocr import region
@@ -24,6 +25,7 @@ class Baseline(NamedTuple):
     request:bytes
     identity:str
     pixels:tuple[bytes,...]
+    wall_ms:int
 
 
 def _request_key(plan):
@@ -88,12 +90,71 @@ class Comparison:
             require(previous.request==self.key,'COMPARISON_SCOPE_CHANGED')
             self.previous=previous
 
-    def analyze(self,image,options,identity,tick,check):
+    def check_target(self,identity,tick):
         previous=self.previous
         if previous:
-            require(0<=tick-previous.tick<TTL,'COMPARISON_EXPIRED_OR_USED')
+            wall=time.time_ns()//1_000_000-previous.wall_ms
+            require(0<=tick-previous.tick<TTL and -2000<wall<TTL,'COMPARISON_EXPIRED_OR_USED')
             require(previous.identity==identity,'COMPARISON_TARGET_CHANGED')
-        hashes,partial=_fingerprints(image,options,check,tiles=self.focus)
+
+    def measure(self,image,options,identity,tick,check):
+        self.check_target(identity,tick)
+        return _fingerprints(image,options,check,tiles=self.focus)
+
+    def wait(self,image,options,identity,tick,check,refresh,timeout,*,clock=time.perf_counter,pause=time.sleep):
+        """Sample just the pinned regions. Analyze once after an unchanged pair of new states."""
+        require(self.previous and type(timeout) is int and 120<=timeout<=2500,'CHANGE_WAIT_SCOPE')
+        start=clock()
+        deadline=start+timeout/1000
+        candidate=None
+        seen=False
+        first=0.
+        frames=0
+        while True:
+            check()
+            measurement=self.measure(image,options,identity,tick,check)
+            hashes=measurement[0]
+            frames+=1
+            now=clock()
+            changed=hashes!=self.previous.pixels
+            if not changed:candidate=None
+            else:
+                seen=True
+                if hashes!=candidate:first,candidate=now,hashes
+                elif now-first>=.075 and now<=deadline:
+                    state='settled'
+                    break
+            if now>=deadline or frames>=24:
+                state='unstable' if changed else 'transient' if seen else 'timeout'
+                break
+            # Back off on unchanged frames. Check Escape/cancellation while waiting.
+            interval=(max(.012,.075-(now-first)) if changed else min(.12,.03*(1+(frames-1)//2)))
+            until=min(deadline,now+interval)
+            for _ in range(10):
+                check()
+                delay=until-clock()
+                if delay<=0:break
+                pause(min(.016,delay))
+            check()
+            if clock()>=deadline:
+                state='unstable' if changed else 'transient' if seen else 'timeout'
+                break
+            image,identity,tick=refresh()
+        waited=round((clock()-start)*1000,3)
+        if state=='unstable':
+            self.new=None
+            result=dict(size=list(image.size),regions=[],ocr_calls=0,read_only=True,
+                        comparison='unstable',comparison_stopped='NO_STABLE_FRAME')
+        else:
+            result=self.analyze(image,options,identity,tick,check,measured=measurement)
+        result['change_wait']=dict(status=state,samples=frames,elapsed_ms=waited)
+        check()
+        return result
+
+    def analyze(self,image,options,identity,tick,check,*,measured=None):
+        previous=self.previous
+        self.new=None
+        hashes,partial=measured or self.measure(image,options,identity,tick,check)
         areas=options['regions']
         changed=[a for i,a in enumerate(areas) if not previous or hashes[i]!=previous.pixels[i]]
         selected=changed if partial or not changed else areas
@@ -120,7 +181,7 @@ class Comparison:
         if all(row.get('ocr',{}).get('status','ok')=='ok' and
                row.get('grid',{}).get('status','ok')=='ok' and
                row.get('review',{}).get('status')!='unavailable' for row in out['regions']):
-            self.new=Baseline('frame_'+secrets.token_hex(16),tick,self.key,identity,hashes)
+            self.new=Baseline('frame_'+secrets.token_hex(16),tick,self.key,identity,hashes,time.time_ns()//1_000_000)
         else:out['comparison_stopped']=('GRID_UNAVAILABLE' if any(
             row.get('grid',{}).get('status','ok')!='ok' for row in out['regions']) else 'OCR_UNAVAILABLE')
         check()
