@@ -33,6 +33,8 @@ def during_dispatch(win,proof):
     finally:_active.reset(token)
 
 
-def last_check():
+def last_check(hit=None):
     state=_active.get()
-    if state is not None:remaining(*state)
+    if state is not None:
+        remaining(*state)
+        if 'guard_hit' in state[1]:require(hit and hit==state[1]['guard_hit'],'HIT_CHANGED')

@@ -239,7 +239,8 @@ def stable_frame(win,b,box=None):
     end=exact_binding(win,t.hwnd,t.app,t.title_digest)
     require(end.target==t and end.process_start==b.process_start and
             end.dpi==b.dpi and end.client==b.client, 'TARGET_CHANGED')
-    require(end.focus==b.focus and end.focus_class==b.focus_class, 'FOCUS_CHANGED')
+    require(end.focus==b.focus and end.focus_class==b.focus_class and
+            end.calculator_content==b.calculator_content,'FOCUS_CHANGED')
     return image
 
 
@@ -365,14 +366,24 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
     return proof,image
 
 
-def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None):
+def _guard_digest(guard):
+    from controls import click_spec
+    click_spec(guard)
+    return digest([guard[k] for k in ('role','point','box','name_is')])
+
+
+def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
+    if 'guard' in proof or click_guard is not None:
+        require(click_guard is not None and 'guard' in proof and not handoff and
+                secrets.compare_digest(_guard_digest(click_guard),proof['guard']) and
+                action=={'op':'click','point':click_guard['point']},'GUARDED_CLICK_REQUIRED')
     with win.exclusive():
-        return _act(win,proof,action,timeout,verify,handoff)
+        return _act(win,proof,action,timeout,verify,handoff,click_guard)
 
 
-def _preflight(win,proof,action,verify,baseline):
+def _preflight(win,proof,action,verify,baseline,click_guard=None):
     def valid():
         check(win)
         remaining(win,proof)
@@ -382,6 +393,13 @@ def _preflight(win,proof,action,verify,baseline):
     b=exact_binding(win,proof['hwnd'],proof['app'],proof['title'])
     require(digest(b)==proof['window'],'TARGET_CHANGED')
     check_action(b,action)
+    if click_guard is not None:
+        from controls import confirm_click
+        phase('controls')
+        hit=confirm_click(win,b,click_guard)
+        require(hit==proof['guard_hit'],'HIT_CHANGED')
+        phase('preflight')
+        valid()
     indicate(win,b,'act',action.get('point'))
     scope=proof.get('editor')
     if action['op']=='navigate':
@@ -437,7 +455,7 @@ def _preflight(win,proof,action,verify,baseline):
     return b,scope
 
 
-def _act(win,proof,action,timeout,verify,handoff):
+def _act(win,proof,action,timeout,verify,handoff,click_guard=None):
     validate(action)
     require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
     control=getattr(win,'control',None)
@@ -447,7 +465,7 @@ def _act(win,proof,action,timeout,verify,handoff):
     while True:
         phase('preflight')
         try:
-            b,scope=_preflight(win,proof,action,verify,baseline)
+            b,scope=_preflight(win,proof,action,verify,baseline,click_guard)
         except ValueError as exc:
             # Word may briefly remove or reposition the caret on modifier
             # release. Do not adopt the new position or replay a dispatch.
@@ -486,6 +504,7 @@ def _act(win,proof,action,timeout,verify,handoff):
         baseline=control.settle(proof['hwnd'],deadline)
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
+    if click_guard is not None:result['guarded_click']=True
     deadline=time.perf_counter()+timeout/1000
     t=b.target
     navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
@@ -497,7 +516,8 @@ def _act(win,proof,action,timeout,verify,handoff):
         try:
             check(win)
             new=exact_binding(win,t.hwnd,t.app,t.title_digest)
-            if new.target!=t or new.process_start!=b.process_start or new.dpi!=b.dpi:
+            if (new.target!=t or new.process_start!=b.process_start or new.dpi!=b.dpi or
+                    new.calculator_content!=b.calculator_content):
                 raise ValueError('TARGET_CHANGED')
             activity=win.activity() if handoff else None
             post_scope=win.editor(new) if scope else None
@@ -675,7 +695,20 @@ def parse(plan,execute):
         folder_name(app,plan.get('folder'))
         if app!='calculator':document_name(app,plan['document'])
         return
-    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit'}
+    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit','click_guard'}
+    if 'click_guard' in plan:
+        _guard_digest(plan['click_guard'])
+        require(plan.get('preview') is True and not set(plan).intersection(
+                ('crop','ocr','lang','expect','scale','expect_digit','editor_only','controls','regions','masks')),
+                'GUARD_REQUIRES_FULL_PREVIEW')
+        if execute:
+            require(plan.get('action')==dict(op='click',point=plan['click_guard']['point']),
+                    'GUARDED_CLICK_REQUIRED')
+        else:
+            app=plan.get('app')
+            require(type(app) is str and app in PROFILES and 'click' in PROFILES[app].actions and
+                    'hwnd' in plan and (app=='calculator' or 'document' in plan) and
+                    plan.get('prepare') is True,'GUARD_REQUIRES_NAMED_TARGET')
     for k in ('preview','ocr'):
         if k in plan:
             require(type(plan[k]) is bool,'BAD_ARGUMENT')
@@ -792,6 +825,16 @@ def view_plan(win,plan,*,comparison=None):
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
                         editor=editor,read_plan=plan,compare=comparison is not None)
+    if 'click_guard' in plan:
+        from controls import confirm_click
+        phase('controls')
+        binding=exact_binding(win,hwnd,plan['app'],proof['title'])
+        require(digest(binding)==proof['window'],'TARGET_CHANGED')
+        hit=confirm_click(win,binding,plan['click_guard'])
+        require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
+        remaining(win,proof)
+        proof['guard']=_guard_digest(plan['click_guard'])
+        proof['guard_hit']=hit
     phase('analyze')
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
@@ -810,6 +853,7 @@ def view_plan(win,plan,*,comparison=None):
         result=details(image,plan)
     if waited is not None:
         result['waited_ms']=waited
+    if 'click_guard' in plan:result['guarded_click']=True
     if editor:
         result['editor_only']=True
         if 'caret_read' in proof:result['caret_read']=proof['caret_read']
@@ -831,7 +875,7 @@ def act_plan(win,proof,plan,handoff=None):
         return None if result.get('reason') in ('AMBIGUOUS_TEXT','INCONCLUSIVE_DIGIT') else result.get('verified')
     expect='expect' in plan or 'expect_digit' in plan
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
-                             verify=verify if expect else None,handoff=handoff)
+                             verify=verify if expect else None,handoff=handoff,click_guard=plan.get('click_guard'))
     phase('analyze')
     if 'editor' in proof and image is not None:
         require('editor_box' in outcome,'EDITOR_NOT_CONFIRMED')

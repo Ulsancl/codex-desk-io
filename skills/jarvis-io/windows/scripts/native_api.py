@@ -55,6 +55,25 @@ class Binding(NamedTuple):
     focus_class: str
     client: tuple
     dpi: int
+    calculator_content: tuple=()
+
+
+def calculator_content(win,target,focus):
+    """Bind the packaged Calculator's focused CoreWindow inside its Windows frame."""
+    if target.app!='calculator' or target.kind!='ApplicationFrameWindow':return ()
+    host,exe,kind=win.owner(target.hwnd)
+    require(host==target.pid and exe.casefold()=='applicationframehost.exe' and kind==target.kind,
+            'CONTROL_OWNER_CHANGED')
+    require(focus and win.parent(focus)==target.hwnd and win.root(focus,2)==target.hwnd
+            and win.visible(focus) and win.enabled(focus),'CONTROL_OWNER_CHANGED')
+    pid,exe,kind=win.owner(focus)
+    require(pid and pid!=host and exe.casefold()=='calculatorapp.exe'
+            and kind=='Windows.UI.Core.CoreWindow','CONTROL_OWNER_CHANGED')
+    family,app_id,started=win.package_identity(pid)
+    require(family=='Microsoft.WindowsCalculator_8wekyb3d8bbwe' and app_id==family+'!App'
+            and started>0,'CALCULATOR_PACKAGE_REQUIRED')
+    require(win.owner(focus)==(pid,exe,kind) and win.parent(focus)==target.hwnd,'CONTROL_OWNER_CHANGED')
+    return (focus,pid,started)
 
 
 def normalized(point, origin, span):
@@ -162,6 +181,25 @@ class Desktop(Win):
         require(0<size[0]<=65536 and 0<size[1]<=65536,'GEOMETRY')
         return size
 
+    def package_identity(self,pid):
+        """Read the OS package family, exact application ID and process creation time."""
+        k=c.WinDLL('kernel32',use_last_error=True)
+        handle=self.open(0x1000,False,pid)
+        require(handle,'OWNER_UNAVAILABLE')
+        try:
+            def field(name):
+                value=c.create_unicode_buffer(256)
+                length=t.DWORD(len(value))
+                fn=api(k,name,t.LONG,t.HANDLE,c.POINTER(t.DWORD),t.LPWSTR)
+                require(fn(handle,c.byref(length),value)==0 and 1<length.value<=len(value),
+                        'CALCULATOR_PACKAGE_REQUIRED')
+                return value.value
+            times=[t.FILETIME() for _ in range(4)]
+            require(self.times(handle,*(c.byref(v) for v in times)),'OWNER_UNAVAILABLE')
+            started=times[0].dwLowDateTime+(times[0].dwHighDateTime<<32)
+            return field('GetPackageFamilyName'),field('GetApplicationUserModelId'),started
+        finally:self.close(handle)
+
     def binding(self, hwnd, app, expected):
         require(hwnd and self.active() == hwnd, "FOREGROUND_CHANGED")
         target = self.inspect(hwnd, app, expected)
@@ -186,10 +224,11 @@ class Desktop(Win):
             started=values[0].dwLowDateTime+(values[0].dwHighDateTime<<32)
         finally:
             self.close(handle)
+        content=calculator_content(self,target,info.focus)
         dpi=self.dpi(hwnd)
         require(dpi and self.active()==hwnd, "FOREGROUND_CHANGED")
         return Binding(target,started,info.focus,lower,
-            (origin.x,origin.y,origin.x+rect.right,origin.y+rect.bottom),dpi)
+            (origin.x,origin.y,origin.x+rect.right,origin.y+rect.bottom),dpi,content)
 
     def editor(self,b):
         """Visible document viewport in window coordinates, plus exact system caret."""
@@ -244,6 +283,8 @@ class Desktop(Win):
                 limit.top<=y<limit.bottom, "POINTER_CONSTRAINED")
         child=self.hit(t.POINT(x,y))
         require(child and self.root(child,2)==hwnd and self.enabled(child), "OCCLUDED")
+        if binding.calculator_content:
+            require(child==binding.calculator_content[0]==binding.focus,'CONTROL_OWNER_CHANGED')
         dx=normalized(x,self.metric(76),self.metric(78))
         dy=normalized(y,self.metric(77),self.metric(79))
         events=[Event(0,Payload(mouse=Mouse(dx,dy,0,0xC001,0,0)))]
@@ -286,7 +327,7 @@ class Desktop(Win):
             raise InputRace('USER_ACTIVE') from exc
         if not unchanged:raise InputRace('USER_ACTIVE')
         check(self)
-        last_check()
+        last_check(child if op in ('click','scroll','move') else None)
         phase('dispatch','unknown')
         sent=self.send(len(events),buf,c.sizeof(Event))
         if sent!=len(events):

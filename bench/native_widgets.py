@@ -66,7 +66,12 @@ def rejection_checks():
     return dict(refused=results,visible=False,input=False)
 
 
-def run():
+class Individual(Automation):
+    def refresh(self,item,owner):
+        return self.read(item,owner,current=True)
+
+
+def run(compare=False):
     ensure(os.name=='nt','WINDOWS_REQUIRED')
     u=c.WinDLL('user32',use_last_error=True)
     V=t.HANDLE
@@ -131,13 +136,19 @@ def run():
                 try:observe(client,4)
                 except ValueError as exc:ensure(str(exc)=='CONTROL_PROTECTED','WRONG_REFUSAL')
                 else:raise RuntimeError('PASSWORD_ALLOWED')
-            times=[]
+            samples={'updated':[]}
+            if compare:samples['individual']=[]
             for i in range(6):
-                t0=perf_counter()
-                with Automation() as client:
-                    ensure([observe(client,k) for k in range(4)]==expected,'ROLES')
-                times.append(round((perf_counter()-t0)*1e3,3))
-            return dict(ownWindow=True,role_checks=28,protectedRefused=True,medianMs=median(times),calls=times)
+                for mode in (list(samples) if i%2 else reversed(samples)):
+                    t0=perf_counter()
+                    with (Individual if mode=='individual' else Automation)() as client:
+                        ensure([observe(client,k) for k in range(4)]==expected,'ROLES')
+                    samples[mode].append(round((perf_counter()-t0)*1e3,3))
+            result=dict(ownWindow=True,role_checks=4+24*len(samples),protectedRefused=True,
+                        medianMs=median(samples['updated']),calls=samples['updated'],input=False)
+            if compare:result.update(individualMedianMs=median(samples['individual']),
+                                     individualCalls=samples['individual'])
+            return result
         end=monotonic()+10
         msg=t.MSG()
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -155,7 +166,8 @@ if __name__=='__main__':
     options=p.add_mutually_exclusive_group(required=True)
     options.add_argument('--show-test',action='store_true')
     options.add_argument('--negative-test',action='store_true')
+    options.add_argument('--compare',action='store_true',help='Show one fixture and alternate the two read paths.')
     a=p.parse_args()
-    result=run() if a.show_test else rejection_checks()
+    result=rejection_checks() if a.negative_test else run(a.compare)
     print(json.dumps(result))
     if result.get('skipped'):sys.exit(2)
