@@ -8,11 +8,13 @@
 
 ## 시작하기
 
+**v24는 Chrome에서 승인한 표를 수집하고 근거 자료와 문서 준비 결과를 함께 확인합니다.** [조사 범위와 사용법](skills/jarvis-io/references/research-set.md) · [새 수집부터 앱 저장까지의 실측](bench/research-v24.md)
+
 **v23에서는 문서 사이에서 제어기가 끊겨도 한 번의 요청으로 이어갈 수 있습니다.** [문서별 실행 순서와 복구 조건](skills/jarvis-io/references/document-set.md)을 지정하면 이전 사본의 종료, 저장본, 다음 앱의 미실행 상태를 먼저 확인합니다. [Windows에서 확인한 시간과 중단 조건](bench/watch-v23.md)도 함께 살펴보세요.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
-| Chrome에서 승인한 표 수집 | [사이트 권한 확인과 자동 연결](skills/jarvis-io/references/automatic-chrome.md) |
+| Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
@@ -41,6 +43,8 @@
 </details>
 
 ### 설치와 확인
+
+v24부터 새로 만드는 CLI 전용 연결은 긴 문서 작업을 위해 도구 호출당 360초를 사용합니다. 기존 20초 설정은 `cli-profile.mjs --check`에서 안내만 하며 덮어쓰지 않습니다. 기본 프로필과 접근 승인 설정은 변경하지 않습니다.
 
 받은 ZIP의 SHA-256 값을 같은 릴리스의 `.sha256` 파일과 확인하고 압축을 풉니다. Node.js 20 이상에서 `install.mjs`가 있는 폴더를 엽니다.
 

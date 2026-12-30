@@ -102,10 +102,17 @@ class AutoConnect(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'UNVERIFIED_RESPONSE'):
                 e.finish(dict(body=body,mac=e.mac('response',body)))
 
-    def test_unchanged_approval_scope(self):
+    def test_only_the_two_chrome_tools_declare_external_access_and_writes(self):
         external=[item['name'] for item in TOOLS if item['annotations']['openWorldHint']]
-        self.assertEqual(external,['chrome_tables'])
-        self.assertFalse(next(t for t in TOOLS if t['name']=='chrome_tables')['annotations']['readOnlyHint'])
+        self.assertEqual(external,['chrome_tables','research_set'])
+        for name in external:
+            tool=next(t for t in TOOLS if t['name']==name)
+            self.assertFalse(tool['annotations']['readOnlyHint'])
+            self.assertFalse(tool['annotations']['idempotentHint'])
+            self.assertTrue(tool['annotations']['destructiveHint'])
+            self.assertFalse(tool['inputSchema']['additionalProperties'])
+            self.assertNotIn('grant',tool['inputSchema']['properties'])
+            self.assertNotIn('install',tool['inputSchema']['properties'])
 
 
 class EntryRules(unittest.TestCase):

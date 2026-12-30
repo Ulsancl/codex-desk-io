@@ -41,6 +41,7 @@ test('profile preview and check have no side effects',t=>{
   assert.equal(status,0);
   assert.match(stdout,/^\[mcp_servers\.jarvis_io\]$/m);
   assert.match(stdout,/default_tools_approval_mode = "prompt"/);
+  assert.match(stdout,/tool_timeout_sec = 360/);
   assert.match(stdout,/\[mcp_servers\.jarvis_io\.tools\.health\]\r?\napproval_mode = "auto"/);
   assert.equal(stdout.match(/"auto"/g)?.length,1);
   assert.doesNotMatch(stdout,/sandbox_mode|approval_policy|trust_level|web_search|model\s*=/);
@@ -61,6 +62,25 @@ test('named profile is idempotent and refuses to overwrite existing settings',t=
     assert.notEqual(result.status,0);
     assert.match(result.stderr,/Left untouched/);
     assert.equal(readFileSync(profile,'utf8'),'# hand-edited\n');
+  }
+});
+test('long jobs get a wider window only on new profiles, leaving prior limits and approvals intact',t=>{
+  const {run,profile}=fixture(t);
+  assert.equal(run(['--install']).status,0);
+  const now=readFileSync(profile,'utf8');
+  assert.match(now,/tool_timeout_sec = 360/);
+  const legacy=now.replace('tool_timeout_sec = 360','tool_timeout_sec = 20');
+  writeFileSync(profile,legacy);
+  for(const command of ['--install','--check']){
+    const result=run([command]);
+    assert.equal(result.status,0);
+    assert.match(result.stdout,/20 second timeout/);
+    assert.equal(readFileSync(profile,'utf8'),legacy);
+  }
+  for(const altered of [legacy.replace('20\n','21\n'),legacy.replace('"prompt"','"auto"')]){
+    writeFileSync(profile,altered);
+    assert.notEqual(run(['--check']).status,0);
+    assert.equal(readFileSync(profile,'utf8'),altered);
   }
 });
 test('different installed dependency, invalid switches and nonlocal executable fail before writing',t=>{

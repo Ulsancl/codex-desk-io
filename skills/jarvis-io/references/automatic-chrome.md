@@ -30,6 +30,8 @@ node jarvis.mjs chrome read --table https://www.usgs.gov/water-science-school/sc
 
 ## 동작 범위
 
+단위 대조와 문서 준비까지 필요하면 [조사 묶음](research-set.md)의 `research_set`을 사용한다. 실제 사이트 여러 곳을 묶는 요청은 해당 사이트 모두에 대한 활성 권한 응답이 필요하다. 파일에 표시된 사이트나 버전만으로 권한과 실행 여부를 단정하지 않는다.
+
 같은 주소의 여러 표를 한 요청에 넣으면 v20 확장이 같은 임시 탭의 문서에서 함께 읽고 요청 순서대로 돌려준다. 머리글 전체를 굵게 표시하거나 제목 태그를 넣은 표는 `styled_header`, 첫 열에 행 이름이 있고 왼쪽 위 칸이 빈 표는 `blank_corner`로 기록한다. 빈 칸의 출력 이름은 `[row]`다. 마지막 행이 표 전체 너비의 링크 하나이고 숫자가 없으면 `reference_footer`로 기록하고 데이터에서 제외한다. 다른 병합 셀과 숨겨진 셀은 계속 보류한다. 머리글이 원자료의 실제 단위와 일치하는지 확인한다.
 
 - Chrome이 짧은 로컬 연결 페이지를 열면 [외부 메시지 연결](https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable)을 통해 해당 확장과 통신한다. 임시 수신기는 요청 중에만 이 PC의 127.0.0.1에서 동작한다. 확장이 생성한 일회성 값과 이번 연결 주소를 이용해 양쪽에서 메시지를 확인한다. 연결 키는 페이지에 전달하지 않는다.

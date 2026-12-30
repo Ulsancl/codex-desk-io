@@ -65,11 +65,11 @@ export function health(python){
     const data=JSON.parse(answers[2].result.content[0].text);
     const version=releaseVersion();
     if(answers[0].result.serverInfo.version!==version||data.version!==version||
-       data.server!=='jarvis_io'||data.window_access!==false||tools.join(',')!=='health,chrome_tables,plan_goals,document_batch,document_set,run_goals,locate,observe,act')
+       data.server!=='jarvis_io'||data.window_access!==false||tools.join(',')!=='health,chrome_tables,research_set,plan_goals,document_batch,document_set,run_goals,locate,observe,act')
       throw Error();
     return {server:data.server,version,tools,communicated:true,
             windows:data.windows,pillow:data.pillow,ocrLanguages:data.ocr,
-            applications:data.applications,drag:data.drag,controlProbe:data.control_probe,documentBatch:data.document_batch,documentSet:data.document_set,
+            applications:data.applications,drag:data.drag,controlProbe:data.control_probe,documentBatch:data.document_batch,documentSet:data.document_set,researchSet:data.research_set,
             windowAccess:false,inputTested:false};
   }catch{throw Error('INVALID_HEALTH_RESPONSE')}
 }

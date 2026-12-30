@@ -1,0 +1,378 @@
+"""Capture approved Chrome tables in a bounded study. Re-read all evidence before using it."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+HERE=Path(__file__).resolve().parent
+sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
+
+import chrome_link
+import study
+import study_report
+from batch_records import digest
+from batch_store import publish
+from evidence import schema
+from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
+from page_bridge import page_data,public_url
+from run_state import Progress,exclusive
+
+MODES=('plan','collect','resume','verify')
+HEADER='scope.json'
+FINAL='complete.json'
+STUDY='study-research'
+PROOF='capture.json'
+HEX=re.compile('[a-f0-9]{64}')
+
+
+def group(selections,maximum):
+    """Retain request order in the evidence. Group repeated URLs when possible."""
+    buckets={}
+    for item in selections:buckets.setdefault(item['url'],[]).append(item)
+    groups=[]
+    current=[]
+    for bucket in buckets.values():
+        require(len(bucket)<=maximum,'KEEP_URL_TOGETHER')
+        if len(bucket)+len(current)>maximum and current:
+            groups.append(current)
+            current=[]
+        current.extend(bucket)
+    if current:groups.append(current)
+    return groups
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec='milliseconds')
+
+
+def parsed(value):
+    require(type(value) is str and len(value)<=38,'CAPTURE_TIME_INVALID')
+    try:dt=datetime.fromisoformat(value)
+    except ValueError:raise ValueError('CAPTURE_TIME_INVALID') from None
+    require(dt.tzinfo is not None and dt.isoformat(timespec='milliseconds')==value,'CAPTURE_TIME_INVALID')
+    return dt
+
+
+def freshness(first,last,window_s):
+    elapsed=(parsed(last)-parsed(first)).total_seconds()
+    require(0<=elapsed<=window_s,'CAPTURE_WINDOW_EXPIRED')
+
+
+def with_dates(plan,dates):
+    return plan|dict(sources={k:src|dict(accessed=dates[k]) for k,src in plan['sources'].items()})
+
+
+def packed(value):return encode(value)+b'\n'
+
+
+class Request:
+    def __init__(self,args):
+        self.args=args
+        self.path=checked_path(args.request)
+        self.raw=read_local(self.path,{'.json'},MIB)
+        data=decode(self.raw)
+        schema(data,('schema','study','tables'),('max_tables','window_minutes','prepare_documents','require_agreement'))
+        require(type(data['schema']) is int and data['schema']==1 and args.mode in MODES,'CHECK_RESEARCH')
+        self.prepare=data.get('prepare_documents',False)
+        self.strict=data.get('require_agreement',False)
+        minutes=data.get('window_minutes',15)
+        maximum=data.get('max_tables',3)
+        require(type(self.prepare) is bool and type(self.strict) is bool and type(minutes) is int and 1<=minutes<=90
+                and type(maximum) is int and 1<=maximum<=3 and type(args.timeout) is int
+                and 15<=args.timeout<=300,'CHECK_RESEARCH_OPTIONS')
+        self.window=minutes*60
+        self.plan=data['study']
+        tables=data['tables']
+        require(type(self.plan) is dict and type(self.plan.get('sources')) is dict and type(tables) is dict
+                and tables.keys()==self.plan['sources'].keys() and 1<=len(tables)<=12,'BIND_STUDY_PAGES')
+        sources=self.plan['sources']
+        require(all(type(x) is dict and x.get('accessed')=='capture' for x in sources.values()),
+                'USE_CAPTURE_DATE')
+        urls={k:public_url(x.get('url')) for k,x in sources.items()}
+        study.validate(with_dates(self.plan,dict.fromkeys(sources,stamp()[:10])),urls)
+        self.items=[dict(key=k,url=u,index=tables[k]) for k,u in urls.items()]
+        require(all(type(i['index']) is int and 1<=i['index']<=30 for i in self.items),'TABLE_NUMBER')
+        require(len({(i['url'],i['index']) for i in self.items})==len(self.items),'DUPLICATE_SELECTION')
+        self.sites=list(dict.fromkeys('https://'+urlsplit(url).netloc for url in urls.values()))
+        require(len(self.sites)<=8,'SELECT_SITES')
+        self.groups=group(self.items,maximum)
+        self.out=checked_path(args.out,directory=True,destination=not os.path.lexists(args.out))
+        require(not self.path.is_relative_to(self.out),'SEPARATE_RESEARCH_FOLDER')
+        self.job=digest(encode(['research-v1',str(self.path),digest(self.raw),str(self.out)]))
+        if args.mode in ('collect','resume'):
+            require(args.reviewed is not None,'RESEARCH_PLAN_REQUIRED')
+            require(args.reviewed==self.job,'RESEARCH_SCOPE_CHANGED')
+        else:require(args.reviewed is None,'CHECK_RESEARCH_OPTIONS')
+
+    def check(self):
+        require(read_local(self.path,{'.json'},MIB)==self.raw,'RESEARCH_SCOPE_CHANGED')
+
+    def describe(self):
+        return dict(status='planned',opens_browser=False,opens_app=False,reviewed=self.job,
+                    sources=len(self.items),sites=self.sites,groups=len(self.groups),
+                    prepare_documents=self.prepare,require_agreement=self.strict,window_seconds=self.window,
+                    checks_live_permissions=len(self.sites)>1)
+
+
+def parts(group):
+    return [dict(url=item['url'],index=item['index']) for item in group]
+
+
+def verify_table(src,page):
+    page_data(page,src['url'])
+    if 'heading' in src:require(study.clean(page['heading'])==study.clean(src['heading']),'HEADING_CHANGED')
+    table=page['table']
+    mark=digest(encode([table['headers'],table['rows']]))
+    require(src.get('sha256',mark)==mark,'TABLE_CHANGED')
+    return mark
+
+
+def reading(directory,job,number,chain):
+    """Validate every file, selection, time, row count and header in one published group."""
+    root=checked_path(directory,directory=True)
+    before=root.stat()
+    expected=job.groups[number]
+    meta=read_local(root/PROOF,{'.json'},16384)
+    record=decode(meta)
+    schema(record,('schema','job','number','previous','opened','captured','pages'))
+    require(type(record['schema']) is int and record['schema']==1 and record['job']==job.job
+            and record['previous']==chain and type(record['number']) is int and record['number']==number+1
+            and type(record['pages']) is list and len(record['pages'])==len(expected),'CAPTURE_CHANGED')
+    freshness(record['opened'],record['captured'],job.window)
+    allowed={PROOF,*('page-'+str(i+1)+'.json' for i in range(len(expected)))}
+    require({f.name for f in root.iterdir()}==allowed,'CAPTURE_FILES_CHANGED')
+    pages={}
+    for index,(spec,saved) in enumerate(zip(expected,record['pages']),1):
+        page=read_local(root/f'page-{index}.json',{'.json'},MIB)
+        data=decode(page)
+        key=spec['key']
+        mark=verify_table(job.plan['sources'][key],data)
+        fields=dict(key=key,index=spec['index'],sha256=digest(page),table=mark,
+                    rows=len(data['table']['rows']),columns=len(data['table']['headers']))
+        require(encode(saved)==encode(fields),'CAPTURE_CHANGED')
+        pages[key]=data
+    require(os.path.samestat(before,checked_path(root,directory=True).stat()),'CAPTURE_CHANGED')
+    return pages,record,digest(meta)
+
+
+class Session:
+    def __init__(self,job,root,progress):
+        self.job=job
+        self.root=root
+        self.progress=progress
+        self.identity=root.stat()
+        self.resume=job.args.mode!='collect'
+        self.verify=job.args.mode=='verify'
+        self.final=root/FINAL
+        self.done=os.path.lexists(self.final)
+        self.seal=packed(dict(schema=1,job=job.job,groups=len(job.groups)))
+        self.journal=SimpleNamespace(root=root,published={'research'} if self.done or self.verify else set())
+        self.pages={}
+        self.times={}
+        self.records=[]
+        self.chain=digest(self.seal)
+        self.origin=None
+        self.browser_ms=[]
+        self.reused=0
+        self.connection=None
+        self.summary=None
+        if not self.resume:publish(root/HEADER,self.seal)
+        self.check()
+
+    def check(self):
+        self.progress.check()
+        self.job.check()
+        require(os.path.samestat(self.identity,checked_path(self.root,directory=True).stat()),'OUTPUT_CHANGED')
+        require(read_local(self.root/HEADER,{'.json'},8192)==self.seal,'RESEARCH_SCOPE_CHANGED')
+
+    def step(self,phase):self.progress.stage=phase
+
+    def path(self,i):return self.root/('tables-'+str(i+1).zfill(2))
+
+    def absorb(self,index,*,reused=False):
+        self.check()
+        pages,record,chain=reading(self.path(index),self.job,index,self.chain)
+        if not self.records:self.origin=record['opened']
+        else:freshness(self.records[-1]['captured'],record['opened'],self.job.window)
+        freshness(self.origin,record['captured'],self.job.window)
+        self.pages.update(pages)
+        self.times.update(dict.fromkeys(pages,record['captured'][:10]))
+        self.records.append(record)
+        self.chain=chain
+        if reused:self.reused+=len(pages)
+        self.progress.done=len(self.pages)
+        self.check()
+
+    def inspect(self):
+        self.step('verify')
+        # A lost process may leave an unconfirmed in-flight group. Never
+        # start another browser read while its disposition is unknown.
+        require(not any(p.name.startswith(('.capture-','.compose-')) for p in self.root.iterdir()),
+                'PENDING_CAPTURE_REVIEW')
+        missing=False
+        for i in range(len(self.job.groups)):
+            if not os.path.lexists(self.path(i)):missing=True
+            else:
+                require(not missing,'CAPTURE_GAP')
+                self.absorb(i,reused=True)
+        if missing:
+            require(not self.done and not self.verify and not os.path.lexists(self.root/STUDY),'INCOMPLETE_RESEARCH')
+            if self.origin:freshness(self.origin,stamp(),self.job.window)
+        if self.verify:require(self.done,'INCOMPLETE_RESEARCH')
+
+    def connect(self):
+        self.check()
+        self.step('connect')
+        cfg=chrome_link.load_config(chrome_link.home())
+        for group in self.job.groups:chrome_link.validate_requests(parts(group),cfg['sites'])
+        if len(self.job.sites)>1:
+            status=chrome_link.status(cfg,self.job.sites,live=True,cancelled=self.progress.stopped)
+            grants=status.get('granted')
+            require(status.get('connected') is True and type(grants) is list
+                    and len(grants)==len(self.job.sites) and all(type(v) is bool for v in grants),
+                    'UNCONFIRMED_PERMISSIONS')
+            self.connection=dict(verified=True,version=status['version'],sites=len(self.job.sites),
+                                 granted=grants,ready=all(grants))
+            require(all(grants) and status.get('ready') is True,'SITE_PERMISSION_REQUIRED')
+        self.check()
+        return cfg
+
+    def capture(self,cfg,index):
+        self.check()
+        self.step('capture')
+        require(chrome_link.load_config(chrome_link.home())==cfg,'CHROME_CONFIGURATION_CHANGED')
+        selection=self.job.groups[index]
+        self.recheck_files()
+        opened=stamp()
+        if self.origin:freshness(self.origin,opened,self.job.window)
+        with TemporaryDirectory(prefix='.capture-',dir=self.root) as scratch:
+            stage=Path(scratch)/'ready'
+            result=chrome_link.collect(cfg,parts(selection),stage,cancelled=self.progress.stopped)
+            captured=stamp()
+            require(chrome_link.load_config(chrome_link.home())==cfg,'CHROME_CONFIGURATION_CHANGED')
+            require(result.get('connected') and result.get('verified') and len(result['pages'])==len(selection),
+                    'UNCONFIRMED_CAPTURE')
+            self.browser_ms.append(result['ms'])
+            info=[]
+            for k,(item,verified) in enumerate(zip(selection,result['pages']),1):
+                self.check()
+                raw=read_local(stage/f'page-{k}.json',{'.json'},MIB)
+                require(digest(raw)==verified['sha256'],'CAPTURE_CHANGED')
+                page=decode(raw)
+                src=self.job.plan['sources'][item['key']]
+                table=verify_table(src,page)
+                info.append(dict(key=item['key'],index=item['index'],sha256=verified['sha256'],table=table,
+                                 rows=verified['rows'],columns=verified['columns']))
+            freshness(self.origin or opened,captured,self.job.window)
+            record=dict(schema=1,job=self.job.job,number=index+1,previous=self.chain,opened=opened,
+                        captured=captured,pages=info)
+            publish(stage/PROOF,packed(record))
+            reading(stage,self.job,index,self.chain)
+            self.check()
+            checked_path(self.path(index),directory=True,destination=True)
+            os.rename(stage,self.path(index))
+        self.absorb(index)
+        if self.job.args.events:
+            sys.stderr.buffer.write(packed(dict(stage='captured',group=index+1,
+                tables=len(self.pages),requested=len(self.job.items),ms=result['ms'])))
+            sys.stderr.buffer.flush()
+
+    def recheck_files(self):
+        chain=digest(self.seal)
+        for i,row in enumerate(self.records):
+            self.check()
+            pages,actual,chain=reading(self.path(i),self.job,i,chain)
+            require(row==actual and all(pages[k]==self.pages[k] for k in pages),'CAPTURE_CHANGED')
+        require(chain==self.chain,'CAPTURE_CHANGED')
+
+    def report(self):
+        self.check()
+        self.recheck_files()
+        require(len(self.pages)==len(self.job.items),'INCOMPLETE_RESEARCH')
+        self.step('compare')
+        data=study.analyze(with_dates(self.job.plan,self.times),self.pages,self.check)
+        self.summary=data['summary']
+        self.progress.done+=1
+        if self.job.strict:require(data['summary']['review']==0,'REVIEW_REQUIRED')
+        goal=SimpleNamespace(key='research',spec=dict(prepare_documents=self.job.prepare))
+        summary=study_report.write(data,goal,self,self.step)
+        self.recheck_files()
+        proof=read_local(self.root/STUDY/'verified.json',{'.json'},8192)
+        seal=packed(dict(schema=1,job=self.job.job,chain=self.chain,study=digest(proof)))
+        if not self.done:
+            require(not self.verify,'INCOMPLETE_RESEARCH')
+            self.check()
+            publish(self.final,seal)
+        require(read_local(self.final,{'.json'},8192)==seal,'RESEARCH_RESULT_CHANGED')
+        self.check()
+        self.progress.done+=1
+        self.step('complete')
+        return dict(status='verified',summary=data['summary'],report=STUDY,
+                    study_sha256=digest(proof),evidence=digest(packed(data)),
+                    receipt=digest(seal),tables=len(self.pages),urls=len({p['url'] for p in self.pages.values()}),
+                    rows=sum(len(p['table']['rows']) for p in self.pages.values()),
+                    sites=len(self.job.sites),capture_started=self.origin,capture_ended=self.records[-1]['captured'],
+                    prepared=summary['prepared'],verified=True,read_only=self.verify)
+
+    def run(self):
+        try:
+            self.inspect()
+            if len(self.pages)<len(self.job.items):
+                cfg=self.connect()
+                for i in range(len(self.records),len(self.job.groups)):self.capture(cfg,i)
+            result=self.report()
+        except Exception as exc:
+            self.step('blocked')
+            result=dict(status='stopped',reason=self.progress.reason or safe_error(exc),summary=self.summary,
+                        automatic_retry=False)
+        return result|dict(permission_check=self.connection,completed_tables=len(self.pages),
+                           collected=len(self.pages)-self.reused,reused=self.reused,chrome_ms=self.browser_ms)
+
+
+def run(args,cancelled=None):
+    start=time.perf_counter()
+    require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    job=Request(args)
+    if args.mode=='plan':return job.describe()
+    with exclusive(job.out,args.mode!='collect') as root:
+        with Progress(len(job.items)+2,show=not args.headless and args.mode!='verify',
+                      timeout=args.timeout,cancelled=cancelled) as progress:
+            result=Session(job,root,progress).run()
+    return result|dict(overlay=progress.overlay,ms=round((time.perf_counter()-start)*1000,2))
+
+
+def from_mcp(data,cancelled=None):
+    require(type(data) is dict and {'mode','request','out'}<=data.keys()<={'mode','request','out','reviewed'}
+            and data['mode'] in MODES,'CHECK_RESEARCH_FIELDS')
+    require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in ('request','out')),
+            'ABSOLUTE_BINDINGS_REQUIRED')
+    require('reviewed' not in data or type(data['reviewed']) is str and HEX.fullmatch(data['reviewed']),
+            'CHECK_RESEARCH_FIELDS')
+    return run(argparse.Namespace(**(dict(reviewed=None,timeout=270,headless=False,events=False)|data)),cancelled)
+
+
+def parse(argv):
+    cli=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    cli.add_argument('mode',choices=MODES)
+    cli.add_argument('request')
+    cli.add_argument('--out',required=True)
+    cli.add_argument('--reviewed')
+    cli.add_argument('--timeout',type=int,default=270)
+    cli.add_argument('--headless',action='store_true')
+    cli.add_argument('--events',action='store_true')
+    return cli.parse_args(argv)
+
+
+if __name__=='__main__':
+    try:answer=run(parse(sys.argv[1:]))
+    except Exception as e:answer=dict(status='rejected',reason=safe_error(e))
+    sys.stdout.buffer.write(packed(answer))
+    sys.exit(0 if answer['status'] in ('verified','planned') else 2)

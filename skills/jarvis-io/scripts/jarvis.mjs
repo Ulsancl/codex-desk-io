@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
+  research:'research.py',
   packet:'packet.py',
   batch:'batch.py',
   run:'engine.py',receive:'page_bridge.py',chrome:'chrome_link.py',entry:'entry_once.py',
@@ -15,6 +16,7 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  research:'plan|collect|resume|verify REQUEST --out FOLDER [--reviewed SHA256]  승인한 Chrome 표를 묶어 수집하고 근거와 비교 결과를 검증',
   packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
   batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--close-copy] [--events]  셀·문단·줄을 나누어 저장하고 앱 종료 시 검증한 사본에서 재개',
   entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',
@@ -129,7 +131,7 @@ export async function main(argv){
     argument(!args.length);
     print(health(resolvePython().vision));
   }else if(Object.hasOwn(python,name)){
-    return runPython(name,args,ocr||name==='picture'||name==='grid'||name==='entry'||name==='batch'||name==='packet');
+    return runPython(name,args,ocr||['picture','grid','entry','batch','packet','research'].includes(name));
   }else if(name==='diff'){
     const {difference}=await import('./difference.mjs');
     print(await difference(args));
