@@ -1,0 +1,67 @@
+{
+  "method": "First-time mouse input on separate blank Windows Paint windows. No path replay or reference image.",
+  "previous_control": {
+    "version": "15.2.0",
+    "subject": "cat",
+    "from_blank_request_to_final_capture_s": 555.703,
+    "drags": 39,
+    "pointer_at_end_and_release_sent": 39,
+    "commands": 80
+  },
+  "trials": [
+    {
+      "subject": "dog with ball",
+      "stage": "development",
+      "launch_to_return_ms": 292607,
+      "blank_to_capture_ms": 290014,
+      "stops": 8
+    },
+    {
+      "subject": "winking dog",
+      "stage": "development",
+      "launch_to_return_ms": 127126,
+      "blank_to_capture_ms": 124752,
+      "stops": 2
+    },
+    {
+      "subject": "dog with bow tie",
+      "stage": "final",
+      "launch_to_return_ms": 72177,
+      "blank_to_capture_ms": 69780,
+      "stops": 0
+    }
+  ],
+  "final_run": {
+    "version": "15.4.0",
+    "launch_and_design_ms": 41265,
+    "prepare_and_review_ms": 5524,
+    "execution_with_process_ms": 25388,
+    "engine_ms": 24748.968,
+    "inside_engine_ms": {
+      "preflight": 4132.791,
+      "input": 1952.438,
+      "result": 18604.725
+    },
+    "commands": 86,
+    "drags": 45,
+    "clicks": 39,
+    "planned_pointer_parks": 2,
+    "extra_hover_check_moves": 1,
+    "os_events": 2984,
+    "pointer_at_end_and_release_sent": 45,
+    "on_screen_checks": {
+      "exact_centerline_samples": 10081,
+      "centerline_samples": 10081,
+      "checked_fills": 17,
+      "pixels_checked_at_fill_time": 987680,
+      "final_3x3_color_spots": 28,
+      "final_3x3_matches": 28
+    }
+  },
+  "limits": [
+    "One test of each drawing. The compositions and number of actions differ. The first two include development stops and corrections.",
+    "Time includes in-run retries of observation and planning. Application launch is included only in launch_to_return_ms. No separate user approval timing.",
+    "Execution checks are per mark and may count the same pixel multiple times. Final color samples do not prove overall artistic similarity.",
+    "No private screen content, stroke coordinates, titles, names or input plans are included."
+  ]
+}

@@ -23,6 +23,8 @@ node jarvis.mjs check
 
 ### 파일 작업과 연결 확인
 
+**그림판에서 새 그림 그리기**는 이전 그림이나 이동 기록 없이 사용할 수 있습니다. [새 그림용 마우스 입력](skills/jarvis-io/windows/references/paint-live.md)은 확인한 빈 캔버스에서 시작해 실제 브러시·색상표·채우기를 사용합니다. 각 선의 중심 색상과 채워진 영역을 현재 화면에서 대조합니다. [강아지 세 장의 실측과 중간 중단 기록](bench/README.md)
+
 **그림판에서 연속으로 그리기**는 [그림판 전용 안내](skills/jarvis-io/windows/references/paint-repeat.md)를 참고하세요. 매번 다음 선을 결정할 때 앞선 결과 화면을 활용합니다. 같은 그림을 다시 그려 달라는 요청에서는 검토한 입력과 각 단계의 기준 화면이 있을 때 중간 출력 비용을 줄입니다. [실제 소요 시간과 픽셀 대조](bench/README.md)
 
 **마우스 드래그**는 그림판·Word·Excel·메모장·PowerPoint의 [지정한 영역](skills/jarvis-io/windows/references/drag.md) 안에서 한 번에 한 획을 입력합니다. 기본 제공 Computer Use 없이 독립 실행판과 CLI 서버에서 사용할 수 있습니다. 전용 시험 창에서 마우스 입력 24획을 확인했으며 각 앱의 도구와 입력 결과는 별도로 확인해야 합니다.

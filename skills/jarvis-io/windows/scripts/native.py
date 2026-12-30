@@ -422,6 +422,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     require('paint_repeat' not in proof,'PAINT_REPEAT_ONLY')
+    require('paint_live' not in proof,'PAINT_DRAWING_ONLY')
     if drag_offer is not None:
         require('drag_area' in proof and proof.get('app')=='paint' and not handoff and callable(drag_offer),
                 'PAINT_DRAG_ONLY')
@@ -458,7 +459,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
         return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request,drag_offer)
 
 
-def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None,caret_request=None):
+def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None,caret_request=None,*,return_image=False):
     def valid():
         check(win)
         remaining(win,proof)
@@ -543,7 +544,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
     valid()
     if scope:
         require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
-    return b,scope
+    return (b,scope,before) if return_image else (b,scope)
 
 
 def dispatch_reviewed(win,b,action,baseline,proof):
