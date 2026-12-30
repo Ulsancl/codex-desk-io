@@ -9,6 +9,7 @@ from window_frame import Win, api, informative, require, NAV_KEYS
 from interaction import Interaction, check
 from request_metrics import phase
 from freshness import last_check
+import drag
 
 
 class InputRace(ValueError):
@@ -294,11 +295,51 @@ class Desktop(Win):
             events.append(Event(0,Payload(mouse=Mouse(0,0,120*action['steps'],0x800,0,0))))
         return events,child
 
+    def drag_events(self,binding,path):
+        """Preflight the full stroke before constructing one balanced input batch."""
+        t0=binding.target
+        require(drag.available(t0.app),'ACTION_UNAVAILABLE_FOR_APP')
+        require(not self.metric(23),'SWAPPED_BUTTONS')  # SM_SWAPBUTTON
+        vx,vy,vw,vh=(self.metric(i) for i in (76,77,78,79))
+        limit=t.RECT()
+        require(self.clip(c.byref(limit)),'POINTER_CONSTRAINED')
+        left,top,right,bottom=binding.client
+        ox,oy,wr,wb=t0.bounds
+        child=None
+        events=[]
+        for i,(px,py,emit) in enumerate(drag.pixels(path)):
+            if i%32==0:
+                check(self)
+                require(self.active()==t0.hwnd,'FOREGROUND_CHANGED')
+            x,y=px+ox,py+oy
+            require(left<=x<min(right,wr) and top<=y<min(bottom,wb),'OUTSIDE_CLIENT')
+            require(limit.left<=x<limit.right and limit.top<=y<limit.bottom,'POINTER_CONSTRAINED')
+            hit=self.hit(t.POINT(x,y))
+            if not i:
+                require(hit and self.root(hit,2)==t0.hwnd and self.enabled(hit),'OCCLUDED')
+                child=hit
+            require(hit==child,'DRAG_SURFACE_CHANGED')
+            if emit:
+                # Absolute virtual desktop, preserving individual move messages.
+                dx,dy=normalized(x,vx,vw),normalized(y,vy,vh)
+                events.append(Event(0,Payload(mouse=Mouse(dx,dy,0,0xE001,0,0))))
+                if not i:events.append(Event(0,Payload(mouse=Mouse(0,0,0,2,0,0))))
+        check(self)
+        require(self.root(child,2)==t0.hwnd and self.enabled(child),'DRAG_SURFACE_CHANGED')
+        require((vx,vy,vw,vh)==tuple(self.metric(i) for i in (76,77,78,79)) and
+                not self.metric(23),'DESKTOP_CHANGED')
+        final=t.RECT()
+        require(self.clip(c.byref(final)) and bytes(limit)==bytes(final),'POINTER_CONSTRAINED')
+        events.append(Event(0,Payload(mouse=Mouse(0,0,0,4,0,0))))
+        return events,child
+
     def dispatch(self,binding,action,activity):
         phase('dispatch','not_sent')
         op=action['op']
         if op in ('click','scroll','move'):
             events,child=self.point_events(binding,action)
+        elif op=='drag':
+            events,child=self.drag_events(binding,action['path'])
         elif op=='type':
             events=list(unicode_pairs(action['text']))
         elif op=='digit':
@@ -320,6 +361,10 @@ class Desktop(Win):
         require(self.binding(t0.hwnd,t0.app,t0.title_digest)==binding, "TARGET_CHANGED")
         if op in ('click','scroll','move'):
             require(child==self.point_events(binding,action)[1],"HIT_CHANGED")
+        elif op=='drag':
+            final,hit=self.drag_events(binding,action['path'])
+            require(child==hit and bytes(buf)==bytes((Event*len(final))(*final)),'HIT_CHANGED')
+            require(self.binding(t0.hwnd,t0.app,t0.title_digest)==binding,'TARGET_CHANGED')
         try:
             unchanged=self.activity()==activity and self.active()==t0.hwnd
         except ValueError as exc:
@@ -327,9 +372,15 @@ class Desktop(Win):
             raise InputRace('USER_ACTIVE') from exc
         if not unchanged:raise InputRace('USER_ACTIVE')
         check(self)
-        last_check(child if op in ('click','scroll','move') else None)
+        last_check(child if op in ('click','scroll','move','drag') else None)
         phase('dispatch','unknown')
         sent=self.send(len(events),buf,c.sizeof(Event))
         if sent!=len(events):
+            if op=='drag' and 2<=sent<len(events):
+                # The reported prefix includes our DOWN but not its UP. Only
+                # release, even if the scene changed. Never replay a stroke.
+                released=self.send(1,(Event*1)(events[-1]),c.sizeof(Event))
+                if released!=1:raise RuntimeError('DRAG_RELEASE_UNCONFIRMED')
+                raise RuntimeError('DRAG_PARTIAL_RELEASE_SENT')
             raise RuntimeError(f'DELIVERY_UNKNOWN {sent}/{len(events)}; inspect before any subsequent action')
         return sent

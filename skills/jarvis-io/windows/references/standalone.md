@@ -54,6 +54,7 @@ $plan | ConvertTo-Json -Depth 4 -Compress |
 | op | 인수 | 조건 |
 |---|---|---|
 | move, click | `point: [x,y]` | 테두리와 제목 표시줄을 뺀 클라이언트 안, 가려지지 않은 지점 |
+| drag | `document`와 `path` | [드래그 영역](drag.md)을 지정하고 전체 창으로 확인한 한 획만 허용 |
 | scroll | `point: [x,y]`, `steps` | 한 번에 1~5칸, 음수는 아래 방향 |
 | type | `text` | 지원하는 실제 편집 영역이 포커스를 가진 경우에만, 일반 한 줄 최대 160자 |
 | digit | `digit` | 계산기 키보드용 숫자 문자열 한 자리 |

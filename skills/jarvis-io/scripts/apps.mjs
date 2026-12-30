@@ -6,7 +6,7 @@ const labels=new Map([
   ['hshow','한쇼'],['hword','한워드'],['hpdf','한PDF'],['lo_writer','LibreOffice Writer'],
   ['lo_calc','LibreOffice Calc'],['lo_impress','LibreOffice Impress'],['lo_draw','LibreOffice Draw']
 ]);
-const actions={move:'포인터 이동',click:'클릭',scroll:'스크롤',digit:'숫자 한 자리',
+const actions={move:'포인터 이동',click:'클릭',scroll:'스크롤',drag:'영역 안에서 드래그',digit:'숫자 한 자리',
   type:'한 줄 입력',navigate:'본문 이동',save:'저장',commit_cell:'셀 편집 확정'};
 export function describeApps(health,selected){
   if(health?.communicated!==true||health.windowAccess!==false||health.inputTested!==false||
@@ -29,6 +29,7 @@ export function describeApps(health,selected){
     if(spec.requires_window_id)details.push('창 번호 필수');
     if(spec.editor_only)details.push('본문만 보기 가능');
     if(spec.requires_click_guard)details.push('click_guard 필수');
+    if(spec.actions.includes('drag'))details.push('드래그 시 창 번호·문서명·drag_area 필수');
     if(key==='excel')details.push('빈 셀 검사 가능');
     if(key==='word'||key==='notepad')details.push('삽입 위치 검사 가능');
     result.push({id:key,name,extensions:spec.extensions,actions:supported,

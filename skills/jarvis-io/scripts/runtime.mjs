@@ -69,6 +69,6 @@ export function health(python){
       throw Error();
     return {server:data.server,version,tools,communicated:true,
             windows:data.windows,pillow:data.pillow,ocrLanguages:data.ocr,
-            applications:data.applications,controlProbe:data.control_probe,windowAccess:false,inputTested:false};
+            applications:data.applications,drag:data.drag,controlProbe:data.control_probe,windowAccess:false,inputTested:false};
   }catch{throw Error('INVALID_HEALTH_RESPONSE')}
 }

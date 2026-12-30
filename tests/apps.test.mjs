@@ -20,6 +20,8 @@ test('declared profiles are never counted as installed or approved apps',()=>{
   assert.ok(calc.conditions.includes('click_guard 필수'));
   assert.ok(!calc.actions.includes('한 줄 입력')&&!calc.actions.includes('저장'));
   assert.ok(data.applications.find(a=>a.id==='hwp').actions.includes('HWPX 저장'));
+  assert.deepEqual(data.applications.filter(a=>a.actions.includes('영역 안에서 드래그')).map(a=>a.id).sort(),
+                   ['excel','notepad','paint','powerpoint','word']);
   assert.doesNotMatch(r.stdout,/\.exe|\\Users\\|\.bin|\/home\//i);
 });
 test('only named profiles with a verified health handshake',()=>{

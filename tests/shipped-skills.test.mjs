@@ -16,7 +16,7 @@ const skills = {
     'scripts/package_io.py','references/office.md',
     'windows/GUIDE.md', 'web/GUIDE.md',
     ...['scripts/window-io.mjs','scripts/window_frame.py','references/frame.md',
-     'scripts/native.py','scripts/native_api.py','scripts/local_ocr.py','scripts/numerals.py',
+     'scripts/native.py','scripts/native_api.py','scripts/drag.py','references/drag.md','scripts/local_ocr.py','scripts/numerals.py',
      'scripts/changes.mjs','asm/changes.wat','asm/pixels.S','references/standalone.md',
      'scripts/jarvis_mcp.py','scripts/interaction.py','scripts/effects.py','scripts/visual.py','references/mcp.md']
       .map(name=>'windows/'+name),

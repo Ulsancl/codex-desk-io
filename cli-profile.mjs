@@ -29,7 +29,7 @@ const scripts='skills/jarvis-io/windows/scripts';
 const server=resolve(base,scripts,'jarvis_mcp.py');
 const source=resolve(dirname(fileURLToPath(import.meta.url)),scripts);
 requireLocal(py);
-for(const name of ['jarvis_mcp.py','native.py','native_api.py','window_frame.py','local_ocr.py','numerals.py','effects.py','interaction.py','visual.py']){
+for(const name of ['jarvis_mcp.py','native.py','native_api.py','drag.py','window_frame.py','local_ocr.py','numerals.py','effects.py','interaction.py','visual.py']){
   const installed=resolve(base,scripts,name);
   requireLocal(installed);
   if(!readFileSync(installed).equals(readFileSync(resolve(source,name))))

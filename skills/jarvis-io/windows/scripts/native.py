@@ -24,6 +24,7 @@ from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
 from request_metrics import phase
 from frame_digest import rgb_digest
+import drag
 from freshness import TTL_MS,during_dispatch,remaining,stamp
 
 KEYS={app:EDITORS[app] for app in ('notepad','word','hwp')}
@@ -33,6 +34,7 @@ DOC_EXT={name:p.extensions for name,p in PROFILES.items() if p.extensions}
 
 
 def document_name(app,name):
+    if app=='paint' and name in drag.UNTITLED:return name
     ext=DOC_EXT.get(app)
     require(ext and isinstance(name,str) and 1<=len(name)<=200 and
             any(name.casefold().endswith(e) and len(name)>len(e) for e in ext) and
@@ -182,6 +184,10 @@ def validate(action):
             fields.add('steps')
             v=action.get('steps')
             require(type(v) is int and 1<=abs(v)<=5,'BAD_WHEEL')
+    elif op=='drag':
+        fields={'op','path','document'}
+        require(type(action.get('document')) is str and action['document'],'DOCUMENT_REQUIRED')
+        drag.validate(action.get('path'))
     elif op=='type':
         fields={'op','text'}
         value=action.get('text')
@@ -214,6 +220,12 @@ def check_action(binding,action):
         x,y=action['point']
         l,top,r,b=binding.client
         require(l<=t.bounds[0]+x<r and top<=t.bounds[1]+y<b,'OUTSIDE_CLIENT')
+    elif action['op']=='drag':
+        require(drag.available(t.app),'ACTION_UNAVAILABLE_FOR_APP')
+        document_name(t.app,action['document'])
+        for x,y in action['path']:
+            l,top,r,b=binding.client
+            require(l<=t.bounds[0]+x<r and top<=t.bounds[1]+y<b,'OUTSIDE_CLIENT')
     elif action['op']=='type':
         require(binding.focus_class in KEYS.get(t.app,set()),'UNVERIFIED_EDIT_FIELD')
         if t.app=='excel':
@@ -409,6 +421,13 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                caret_request=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
+    if 'drag_area' in proof or (type(action) is dict and action.get('op')=='drag'):
+        require('drag_area' in proof and drag.available(proof.get('app')) and not handoff and
+                not verify and type(action) is dict and action.get('op')=='drag','DRAG_TICKET_REQUIRED')
+        validate(action)
+        drag.validate(action['path'],proof['drag_area'])
+        require(secrets.compare_digest(digest(action['document']),proof['drag_document']),
+                'DRAG_DOCUMENT_CHANGED')
     if proof.get('app') in LIBREOFFICE and type(action) is dict and action.get('op')=='click':
         require('guard' in proof and click_guard is not None,'GUARDED_CLICK_REQUIRED')
     if 'only_save' in proof:
@@ -452,7 +471,10 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         require(hit==proof['guard_hit'],'HIT_CHANGED')
         phase('preflight')
         valid()
-    indicate(win,b,'act',action.get('point'))
+    if action['op']=='drag':
+        drag.rectangle(proof['drag_area'],b)
+        indicate(win,b,'drag',action['path'][0])
+    else:indicate(win,b,'act',action.get('point'))
     scope=proof.get('editor')
     if action['op']=='navigate':
         require(scope and caret_box(scope) and 1<=scope[1][2]<=4 and scope[1][3]<=160,
@@ -569,6 +591,9 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
         baseline=control.settle(proof['hwnd'],deadline)
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
+    dragging=action['op']=='drag'
+    if dragging:
+        result.update(vertices=len(action['path']),release_sent=True,drag_area_changed=None)
     if click_guard is not None:result['guarded_click']=True
     if cell_guard is not None:result['guarded_cell']=True
     if caret_request is not None:result['guarded_caret']=True
@@ -590,17 +615,31 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
     while True:
         try:
             check(win)
-            new=exact_binding(win,t.hwnd,t.app,t.title_digest)
-            if (new.target!=t or new.process_start!=b.process_start or new.dpi!=b.dpi or
+            expected=t
+            if dragging and t.app=='paint':
+                # Only after dispatch can Paint prefix the exact reviewed title
+                # with its unsaved marker. Never carry this into another action.
+                require(win.active()==t.hwnd,'FOREGROUND_CHANGED')
+                label=win.caption(t.hwnd)
+                current=hashlib.sha256(label.encode('utf-8')).hexdigest()
+                if current!=t.title_digest:
+                    require(label.startswith('*') and
+                            hashlib.sha256(label[1:].encode('utf-8')).hexdigest()==t.title_digest,
+                            'CHECK_DOCUMENT_TITLE')
+                    expected=t._replace(title_digest=current)
+            new=exact_binding(win,t.hwnd,t.app,expected.title_digest)
+            if (new.target!=expected or new.process_start!=b.process_start or new.dpi!=b.dpi or
                     new.calculator_content!=b.calculator_content):
                 raise ValueError('TARGET_CHANGED')
+            if dragging:require(new.client==b.client,'TARGET_CHANGED')
             activity=win.activity() if handoff or caret_transition else None
             post_scope=_editor(win,new,caret_transition) if scope else None
             captured=stamp(win) if handoff else None
             after=stable_frame(win,new)
-            if action['op']=='move':
+            if action['op']=='move' or dragging:
                 _,x,y=win.activity()
-                result['pointer_at_target']=(x-t.bounds[0],y-t.bounds[1])==tuple(action['point'])
+                point=action['path'][-1] if dragging else action['point']
+                result['pointer_at_target']=(x-t.bounds[0],y-t.bounds[1])==tuple(point)
             if scope and not same_editor(new,post_scope,_editor(win,new,caret_transition)):
                 raise ValueError('FOCUS_CHANGED')
             if caret_transition:
@@ -620,6 +659,22 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
             return result,None
         observed=None if scope else framehash(after)
         changed=observed!=proof['image'] if not scope else False
+        if dragging:
+            # Toolbar and title changes outside the region do not count.
+            # A brush preview inside it can still change the image.
+            crop=framehash(after.crop(drag.rectangle(proof['drag_area'],new)))
+            area_changed=crop!=proof['drag_image']
+            now=time.perf_counter()
+            if candidate!=crop:
+                candidate=crop
+                since=now
+            settled=area_changed and now-since>=.06
+            if settled or now>=deadline:
+                result.update(changed=changed,drag_area_changed=area_changed,settled=settled,
+                              status='CHECK_DRAG_RESULT' if settled else 'DRAG_UNCONFIRMED')
+                return result,after
+            time.sleep(.02)
+            continue
         if navigation:
             # A thumbnail can update before the actual slide or page. Require
             # a matching pair over an interval. Never synthesize another input.
@@ -861,6 +916,15 @@ def parse(plan,execute):
         require(isinstance(plan['crop'],list),'BAD_REGION')
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
+        if 'drag_area' in plan:
+            keys.add('drag_area')
+            require(type(plan.get('app')) is str and drag.available(plan['app']) and
+                    set(plan)<={'op','app','hwnd','document','preview','prepare','drag_area','wait_for_target_ms'}
+                    and 'hwnd' in plan and 'document' in plan and plan.get('prepare') is True
+                    and plan.get('preview') is True,'DRAG_REQUIRES_FULL_PREVIEW')
+            drag.rectangle(plan['drag_area'])
+        if plan.get('app')=='paint' and plan.get('document') in drag.UNTITLED:
+            require('hwnd' in plan,'EXACT_WINDOW_REQUIRED')
         keys.update({'app','hwnd','title_sha256','prepare','document','folder','editor_only','wait_for_target_ms',
                      'regions','masks','wait_for_caret_ms','controls'})
         batch='regions' in plan
@@ -918,6 +982,9 @@ def parse(plan,execute):
         require(execute,'EXECUTE_REQUIRED')
         require(plan.get('preview') or 'expect' in plan or 'expect_digit' in plan,'RESULT_CHECK_REQUIRED')
         validate(plan.get('action'))
+        if plan['action']['op']=='drag':
+            require(plan.get('preview') is True and set(plan)<={'op','preview','action','ticket'},
+                    'DRAG_REQUIRES_FULL_PREVIEW')
     else:
         raise ValueError('INVALID_REQUEST')
     require(set(plan)<=keys,'UNEXPECTED_FIELDS')
@@ -963,6 +1030,15 @@ def view_plan(win,plan,*,comparison=None,change_wait=None):
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
                         editor=editor,read_plan=plan,compare=comparison)
+    if 'drag_area' in plan:
+        binding=exact_binding(win,hwnd,plan['app'],title)
+        require(digest(binding)==proof['window'],'TARGET_CHANGED')
+        area=list(plan['drag_area'])
+        box=drag.rectangle(area,binding)
+        proof.update(drag_area=area,drag_document=digest(plan['document']),
+                     drag_image=framehash(image.crop(box)))
+        require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
+        remaining(win,proof)
     if 'click_guard' in plan:
         from controls import confirm_click
         phase('controls')
@@ -1033,6 +1109,7 @@ def view_plan(win,plan,*,comparison=None,change_wait=None):
     if waited is not None:
         result['waited_ms']=waited
     if 'click_guard' in plan:result['guarded_click']=True
+    if 'drag_area' in plan:result['drag_area']=list(plan['drag_area'])
     if 'cell_guard' in plan:result['guarded_cell']=True
     if 'caret_guard' in plan:result.update(guarded_caret=True,offset=offset)
     if editor:

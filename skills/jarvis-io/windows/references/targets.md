@@ -7,11 +7,11 @@
 | app | 문서 | 독립 모드의 동작 |
 |---|---|---|
 | `calculator` | 계산기 기본 창 | 마우스, 숫자 한 자리 |
-| `notepad` | .txt | 마우스, 본문 위치 이동, 한 줄 텍스트, 저장 |
-| `word` | .docx | 마우스, 본문 위치 이동, 한 줄 텍스트, 저장 |
-| `excel` | .xlsx | 마우스, 한 줄 텍스트, 편집 중인 셀 확정, 저장 |
-| `powerpoint` | .pptx | 마우스로 슬라이드 선택 및 스크롤 |
-| `paint` | .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp | 마우스 이동·클릭·스크롤 |
+| `notepad` | .txt | 마우스, 드래그, 본문 위치 이동, 한 줄 텍스트, 저장 |
+| `word` | .docx | 마우스, 드래그, 본문 위치 이동, 한 줄 텍스트, 저장 |
+| `excel` | .xlsx | 마우스, 드래그, 한 줄 텍스트, 편집 중인 셀 확정, 저장 |
+| `powerpoint` | .pptx | 마우스로 슬라이드 선택, 드래그 및 스크롤 |
+| `paint` | .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp, 확인한 저장 전 캔버스 | 마우스 이동·클릭·스크롤·[드래그](drag.md) |
 | `notepadpp` | .txt, .md, .csv | Notepad++ 마우스 이동·클릭·스크롤 |
 | `acrobat` | .pdf | Adobe Acrobat의 열린 문서 스크롤 |
 | `sumatra` | .pdf | SumatraPDF의 열린 문서 스크롤 |
