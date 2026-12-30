@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
 from request_metrics import Metrics,phase
 
-VERSION='11.2.0'
+VERSION='11.3.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -57,7 +57,12 @@ PLOT=obj({'kind':{'type':'string','enum':['bars','line']},'scale':{'type':'strin
           'baseline':{'type':'integer','minimum':0},'tolerance':{'type':'integer','minimum':0,'maximum':48},
           'samples':{'type':'array','items':PLOT_SAMPLE,'minItems':1,'maxItems':96}},
          ['kind','scale','ticks','samples'])
+MARKER=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'sample':vec(4),'within':vec(4),
+            'tolerance':{'type':'integer','minimum':0,'maximum':24}},['id','sample','within'])
 REGION=obj({'id':{'type':'string','pattern':'^[a-zA-Z][a-zA-Z0-9_-]{0,39}$'},'grid':GRID,'plot':PLOT,
+            'markers':{'type':'array','items':MARKER,'minItems':1,'maxItems':12,
+              'description':'Count a visible symbol repeated in this crop. Use sample [x,y,w,h] and within [x,y,w,h] relative to the region. Exact RGB by default. Read-only evidence, never an action target.'},
+            'marker_grid':obj({'x':GRID['properties']['x'],'y':GRID['properties']['y']},['x','y']),
             'crop':vec(4),'preview':BOOL,'max_edge':{'type':'integer','minimum':96,'maximum':2048},
             'palette':BOOL,'points':{'type':'array','items':vec(2),'minItems':1,'maxItems':16},
             'radius':{'type':'integer','minimum':1,'maximum':16},

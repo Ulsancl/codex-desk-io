@@ -53,7 +53,10 @@ def _vision():
     row=result['regions'][0]
     require(row['points'][1]['hex']=='#000000' and row['points'][0]['hex']=='#155777' and
             row['plot']['samples'][0]['value']=='69' and result.get('read_only'),'VISUAL_CHECK_FAILED')
-    return {'masked':True,'measured':True}
+    marks=analyze(image,dict(regions=[dict(id='corner',markers=[
+        dict(id='mark',sample=[8,17,9,9],within=[0,0,160,120])])]))
+    require(marks['regions'][0]['markers'][0].get('boxes')==[[8,17,9,9]],'MARKER_CHECK_FAILED')
+    return {'masked':True,'measured':True,'markers':True}
 
 
 def _korean():

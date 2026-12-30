@@ -42,7 +42,15 @@ node jarvis.mjs selftest
 | `$jarvis-io Excel 보고서의 세 시트를 검산하고 Word에 요약해 줘.` | 필요한 범위를 한 번에 읽고 요약과 원자료를 비교합니다. |
 | `$jarvis-io 독립 모드로 지금 선택한 연습.docx의 첫 문단을 확인해 줘.` | 지정한 전경 창 한 곳의 편집 화면을 확인합니다. |
 
+### 범례로 상태표 읽어 보기
+
+`node jarvis.mjs picture examples/markers.png examples/markers.json`으로 아래 연습용 그림을 읽어 보세요. 36칸 중 확인 21개, 수정 필요 8개, 대기 7개입니다. [기호 위치와 가린 칸을 다루는 방법](skills/jarvis-io/references/visual.md)
+
+![여섯 문서의 여섯 단계에 서로 다른 검토 표시가 있는 연습 표](examples/markers.png)
+
 ## 이전 버전에서 갱신
+
+통합 이름은 **Jarvis IO(자비스 아이오)**입니다. 예전 이름은 기존 설치의 호출 경로를 유지할 때만 사용합니다.
 
 `node install.mjs --dry-run --upgrade`로 대상을 살펴본 후 `node install.mjs --upgrade`를 실행하세요. `--check`의 종료 코드는 0이면 일치, 1이면 변경 필요, 2이면 오류입니다. 이전 파일은 먼저 백업합니다. 백업 폴더 이름은 설치 명령이 출력합니다.
 

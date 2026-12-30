@@ -12,6 +12,7 @@ import local_ocr
 import field_review
 import table_vision
 import plot_read
+import markers
 from window_frame import require
 
 MAX_ENCODED=6*1024*1024
@@ -36,12 +37,15 @@ def validate(plan,size=(65536,65536)):
     grid_cells=0
     grid_pixels=0
     plot_pixels=0
+    marker_count=0
+    marker_work=0
+    marker_cells=0
     ocr_pixels=0
     jobs=set()
     for area in areas:
         require(type(area) is dict and set(area)<={
             'id','crop','preview','max_edge','ocr','scale','lang','find','contrast','points','palette','radius',
-            'review','reference','grid','plot'
+            'review','reference','grid','plot','markers','marker_grid'
         },'UNKNOWN_REGION_FIELD')
         key=area.get('id')
         require(isinstance(key,str) and re.fullmatch(IDENTIFIER,key) and key not in names,
@@ -51,8 +55,15 @@ def validate(plan,size=(65536,65536)):
         l,t,r,b=local_ocr.region(size,area.get('crop'))
         for k in ('preview','ocr','palette','review'):
             require(type(area.get(k,False)) is bool,'BAD_REGION_FLAG')
-        require('grid' in area or 'plot' in area or any(area.get(k) for k in ('preview','ocr','points','palette')),
+        require('markers' in area or 'grid' in area or 'plot' in area or any(area.get(k) for k in ('preview','ocr','points','palette')),
                 'EMPTY_REGION')
+        if 'markers' in area:
+            marker_work+=markers.validate(area['markers'],(r-l,b-t))
+            marker_count+=len(area['markers'])
+            require(marker_count<=markers.MAX_MARKERS and marker_work<=markers.MAX_WORK,'MARKER_BUDGET_EXCEEDED')
+        if 'marker_grid' in area:
+            marker_cells+=markers.validate_grid(area['marker_grid'],area.get('markers'),(r-l,b-t))
+            require(marker_cells<=table_vision.MAX_CELLS,'TOO_MANY_MARKER_CELLS')
         if 'plot' in area:
             plot_pixels+=plot_read.validate(area['plot'],(r-l,b-t))
             require(plot_pixels<=plot_read.MAX_WORK,'PLOT_BUDGET_EXCEEDED')
@@ -303,6 +314,10 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
             last_rect=rect
         row={'id':area['id'],'crop':[l,t,r-l,b-t]}
         if overlap:row['masked']=overlap
+        if 'markers' in area:
+            row['markers']=[markers.inspect(part,s,l,t,overlap,check) for s in area['markers']]
+            if 'marker_grid' in area:
+                row['marker_grid']=markers.place(area['marker_grid'],row['markers'],l,t,overlap,check)
         if 'plot' in area:row['plot']=plot_read.inspect(part,area['plot'],l,t,overlap,check)
         if 'grid' in area:
             row['grid']=table_vision.inspect(part,area['grid'],l,t,overlap,check,reader)
