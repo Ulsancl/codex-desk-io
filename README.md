@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v28은 앱이 열려 있는 상태에서 실행 담당 프로세스가 끊겼을 때 미저장 입력을 확인해 이어 씁니다.** [이어 쓸 수 있는 조건](skills/jarvis-io/references/editor-handoff.md)과 [Chrome 수집 뒤 두 장애를 연이어 시험한 결과](bench/editor-v28.md)를 확인하세요.
+
 **v27은 Excel의 여러 시트를 한 통합 문서에 저장합니다.** 같은 셀 주소를 시트별로 구분하고 이미 확인한 저장 위치에서 재개합니다. [시트 입력 계획](skills/jarvis-io/references/document-batch.md) · [시트 경계에서 강제 종료한 실측](bench/sheets-v27.md)
 
 **v26에서는 경로나 이름이 바뀐 문서를 앱 없이 검산합니다.** [실제 연결 상태와 저장본 대조](skills/jarvis-io/references/check-results.md)에서 사용법을 확인하세요. [실측 결과](bench/review-v26.md)에는 파일 내용과 바이트 단위의 차이를 각각 확인한 기록이 있습니다.
@@ -22,6 +24,7 @@
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
+| 제어기는 중단됐지만 편집창은 남은 경우 | [미저장 입력 보존](skills/jarvis-io/references/editor-handoff.md) |
 | 설치된 파일과 실제 응답 구분, 옮긴 결과물 검증 | [상태 점검과 읽기 전용 검산](skills/jarvis-io/references/check-results.md) |
 
 <details>

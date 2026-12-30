@@ -105,6 +105,7 @@ class Window:
         self.initial=None
         self.notepad_copy=notepad_copy
         self.marker_rechecks=0
+        self.handoff=None
 
     def check(self):
         self.progress.check()
@@ -128,6 +129,23 @@ class Window:
         require(b.target.pid==self.pin['pid'] and b.process_start==self.pin['started']
                 and b.focus==self.pin['focus'],'TARGET_CHANGED')
         return b
+
+    def check_handoff(self):
+        """No activation or input while proving identity across a short worker loss."""
+        require(self.handoff is not None and 0<=time.monotonic_ns()-self.handoff['time']<=5_000_000_000,
+                'LIVE_BINDING_EXPIRED')
+        self.binding()
+        require(self.win.activity()[0]==self.handoff['activity'],'EDITOR_INTERACTION_CHANGED')
+
+    def adopt(self,raw,ticket):
+        require(self.owner is None and self.pin is None and self.proc is None and not self.notepad_copy,
+                'BAD_LIVE_BINDING')
+        self.handoff=ticket
+        self.initial=raw
+        self.pin=ticket['pin'].copy()
+        self.check()
+        self.owner=Owner(self.win,self.pin['pid'],self.pin['started'])
+        self.check_handoff()
 
     def launch(self,spec,opening):
         require(self.proc is None and self.path==opening[0],'ALREADY_OPENED')

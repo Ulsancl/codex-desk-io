@@ -33,7 +33,7 @@ def event(args,store,stage,**extra):
     if not args.events:return
     s=store.state
     info=dict(stage=stage,app=store.plan.app,generation=s['generation'],committed=s['committed'],
-              attempted=s['attempted'],ms=round((time.perf_counter()-args.started)*1000,2))
+              attempted=s['attempted'],observed=store.observed,ms=round((time.perf_counter()-args.started)*1000,2))
     sys.stderr.buffer.write(encode(info|extra)+b'\n')
     sys.stderr.buffer.flush()
 
@@ -64,6 +64,11 @@ def between(store,progress):
     require(digest(read_local(store.work,{store.plan.ext}))==store.state['sha'],'WORKING_FILE_CHANGED')
 
 
+def observe_point(args,store,ctx):
+    witness=getattr(args,'witness',None)
+    if witness:witness(store,ctx)
+
+
 def edit(ctx,store,progress,args):
     import native
     s=store.state
@@ -71,11 +76,32 @@ def edit(ctx,store,progress,args):
     plan=store.plan
     with native.active_request(win),win.exclusive():
         with ctx.adapter() as editor:
-            initial=s['committed']
-            if not getattr(editor,'whole',False):editor.verify(0,initial)
+            handoff=ctx.handoff
+            initial=handoff['attempted'] if handoff else s['committed']
+            if initial==store.count or not getattr(editor,'whole',False):editor.verify(0,initial)
             editor.verify(initial,store.count,empty=True)
             between(store,progress)
-            store.write('active')
+            if handoff:
+                from editor_watch import verify_attempt
+                verify_attempt(store,handoff)
+                ctx.check_handoff()
+                retained=initial-s['committed']
+                store.observed=initial
+                store.write(s['stage'],handoff_attempts=1)
+                if initial>s['committed']:
+                    # The lost worker acknowledged these exact values, with
+                    # no save intent. Preserve them once, without reinsertion.
+                    progress.stage='batch_save'
+                    ctx.check_handoff()
+                    store.write('saving')
+                    editor.save()
+                    saved=verify_written(ctx,store,initial)
+                    store.advance(saved,initial)
+                store.write('active',editor_handoffs=1,retained=retained)
+                ctx.handoff=None
+                progress.done=initial
+                event(args,store,'editor_retained',locations=s['retained'])
+            else:store.write('active')
             progress.stage='batch_write'
             event(args,store,'app_ready',**ctx.pin)
             while s['committed']<store.count:
@@ -97,12 +123,15 @@ def edit(ctx,store,progress,args):
                         amount=len(run.items) if run else 1
                         offset+=amount
                         require(offset<=end,'SAVE_BOUNDARY_CHANGED')
+                        require(ctx.owner.exit_code() is None,'APP_EXITED')
                         store.write('writing',attempted=offset,writes=s['writes']+amount,
                                     transfers=s.get('transfers',0)+1)
                         if run:write(item,run)
                         else:write(item)
+                        store.acknowledged(offset)
                         progress.done=offset
                         event(args,store,'live_match',locations=amount,**location)
+                        observe_point(args,store,ctx)
                 require(offset==end,'MISSING_LOCATIONS')
                 editor.verify(start,end)
                 between(store,progress)
@@ -113,6 +142,7 @@ def edit(ctx,store,progress,args):
                 data=verify_written(ctx,store,end)
                 store.advance(data,end)
                 event(args,store,'checkpoint')
+                observe_point(args,store,ctx)
             if args.close_copy:
                 between(store,progress)
                 editor.close_copy()
@@ -126,6 +156,7 @@ def edit(ctx,store,progress,args):
 
 def execute(args,store,progress):
     from batch_window import Window
+    store.editor_started=time.monotonic_ns()
     plan=store.plan
     s=store.state
     if s['committed']==store.count:return store.finish()
@@ -187,6 +218,16 @@ def _run(args,*,cancelled=None):
     require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
     inputs=Input(args.request,args.source)
     plan=inputs.plan
+    if getattr(args,'recover_editor_once',False):
+        from editor_watch import settings,supervised
+        reviewed=settings(args,inputs)
+        if args.mode=='plan':
+            return dict(status='planned',app=plan.app,positions=len(plan.items),**plan.dimensions(),
+                        save_every=plan.every,opens_app=False,template_unchanged=True,reviewed=reviewed,
+                        recover_editor_once=True,close_copy=args.close_copy,recover_app=args.recover_app)
+        require(os.name=='nt','WINDOWS_REQUIRED')
+        if not getattr(args,'witness',None):return supervised(args,inputs,cancelled)
+        args.reviewed=inputs.signature
     if args.notepad_copy:
         require(plan.app=='notepad' and args.mode in ('create','resume') and
                 Path(args.notepad_copy).is_absolute(),'NOTEPAD_ONLY')
@@ -239,6 +280,7 @@ def parse(argv):
     p.add_argument('--reviewed')
     p.add_argument('--notepad-copy')
     p.add_argument('--recover-app',type=int,default=0)
+    p.add_argument('--recover-editor-once',action='store_true')
     p.add_argument('--close-copy',action='store_true')
     p.add_argument('--events',action='store_true')
     p.add_argument('--headless',action='store_true')
@@ -248,12 +290,17 @@ def parse(argv):
 
 def from_mcp(data,cancelled=None):
     require(type(data) is dict and {'mode','request','source'}<=data.keys()<=
-            {'mode','request','source','out','recover_app','close_copy','reviewed','result'}
+            {'mode','request','source','out','recover_app','close_copy','reviewed','result','recover_editor_once'}
             and data['mode'] in ('plan','create','resume','verify'),'CHECK_BATCH_FIELDS')
     write=data['mode'] in ('create','resume')
     require(not write or (type(data.get('reviewed')) is str and len(data['reviewed'])==64
                           and 'out' in data),'BATCH_PLAN_REQUIRED')
-    require(write or set(data)==({'mode','request','source','result'} if data['mode']=='verify' else
+    watch=data.get('recover_editor_once',False)
+    if watch is False and 'recover_editor_once' in data:
+        data={k:v for k,v in data.items() if k!='recover_editor_once'}
+    require(type(watch) is bool and (not watch or data['mode'] in ('plan','create') and 'out' in data
+                and 'result' not in data),'CHECK_EDITOR_WATCH')
+    require(write or watch or set(data)==({'mode','request','source','result'} if data['mode']=='verify' else
                                  {'mode','request','source'}),'PLAN_ONLY')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute()
                 for k in ('request','source','out','result') if k in data),'ABSOLUTE_BINDINGS_REQUIRED')
@@ -262,7 +309,8 @@ def from_mcp(data,cancelled=None):
     args=argparse.Namespace(mode=data['mode'],request=data['request'],source=data['source'],
                             out=data.get('out'),recover_app=data.get('recover_app',0),
                             close_copy=data.get('close_copy',False),reviewed=data.get('reviewed'),
-                            result=data.get('result'),notepad_copy=None,headless=False,events=False,timeout=240)
+                            result=data.get('result'),notepad_copy=None,headless=False,events=False,timeout=240,
+                            recover_editor_once=watch)
     return run(args,cancelled=cancelled)
 
 

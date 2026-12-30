@@ -55,6 +55,11 @@ class Adapter:
         b=self.ctx.binding()
         require(b.focus_class in EDITORS['notepad'],'NOTE_EDITOR_REQUIRED')
         self.newline='\r\n' if b.focus_class=='edit' else '\r'
+        live=getattr(self.ctx,'handoff',None)
+        if live:
+            for item in self.ctx.plan.items[live['committed']:live['attempted']]:
+                require(self.lines[item.position-1]=='','TARGET_NOT_EMPTY')
+                self.lines[item.position-1]=item.value
         self.check()
         return self
 

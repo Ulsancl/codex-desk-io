@@ -49,6 +49,9 @@ class Packet:
         require(type(args.recover_worker_once) is bool,'CHECK_PACKET_OPTIONS')
         if args.recover_worker_once:
             require(len(apps)>1 and args.close_copy and args.mode!='verify','WORKER_REQUIRES_CLOSED_COPIES')
+        require(type(args.recover_editor_once) is bool,'CHECK_EDITOR_WATCH')
+        if args.recover_editor_once:
+            require(args.recover_worker_once and not args.notepad_copy,'CHECK_EDITOR_WATCH')
         if args.notepad_copy is not None:
             require('notepad' in apps and Path(args.notepad_copy).is_absolute(),'NOTEPAD_ONLY')
             checked_path(args.notepad_copy,directory=True)
@@ -78,6 +81,7 @@ class Packet:
                                 [[a,i.signature] for a,i in self.inputs.items()]]))
         self.reviewed=digest(encode([self.key,args.recover_app,args.close_copy,args.notepad_copy]))
         if args.recover_worker_once:self.reviewed=digest(encode([self.reviewed,'verified-boundary-once']))
+        if args.recover_editor_once:self.reviewed=digest(encode([self.reviewed,'verified-editor-once']))
         self.header=encode(dict(schema=1,key=self.key,apps=apps,positions=self.counts))+b'\n'
         if args.mode in ('create','resume'):
             require(args.reviewed is not None,'PACKET_PLAN_REQUIRED')
@@ -94,7 +98,8 @@ class Packet:
         return dict(status='planned',opens_app=False,reviewed=self.reviewed,positions=self.counts,
                     total=self.total,save_every={a:i.plan.every for a,i in self.inputs.items()},
                     apps=list(self.inputs),recover_app=self.args.recover_app,close_copy=self.args.close_copy,
-                    recover_worker_once=self.args.recover_worker_once,evidence=self.index['evidence.json'])
+                    recover_worker_once=self.args.recover_worker_once,recover_editor_once=self.args.recover_editor_once,
+                    evidence=self.index['evidence.json'])
 
 
 def validate_file(path,expected,code):
@@ -217,16 +222,24 @@ def prior(packet,stores):
     return done
 
 
-def run_packet(packet,progress,*,notify=None,prior_boundary=None):
+def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None):
     args=packet.args
     results=[]
     reused=[]
     timings={}
     active=None
+    retained=None
     with ExitStack() as stack:
         stores,check=acquire(packet,stack,progress)
         try:
-            if prior_boundary is not None:
+            if live_point is not None:
+                from packet_watch import safe_prefix,ONCE
+                require(args.mode=='resume' and args.recover_editor_once and
+                        not os.path.lexists(packet.out/ONCE),'WORKER_RECOVERY_USED')
+                safe_prefix(packet,stores,prior_boundary,live_point)
+                check()
+                publish(packet.out/ONCE,encode(prior_boundary)+b'\n')
+            elif prior_boundary is not None:
                 from packet_watch import safe_prefix,ONCE
                 validate_file(packet.out/ONCE,encode(prior_boundary)+b'\n','WORKER_RECEIPT_CHANGED')
                 safe_prefix(packet,stores,prior_boundary)
@@ -238,19 +251,28 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None):
                 check()
                 for record in results:seal(packet.out,stores[record['app']])
                 require(args.mode in ('create','resume'),'INCOMPLETE_PACKET')
-                started=time.perf_counter()
+                started=live_point['started'] if live_point else time.monotonic_ns()
                 worker=argparse.Namespace(mode=args.mode,close_copy=args.close_copy,
                     confirm_close=args.recover_worker_once,
                     recover_app=args.recover_app,notepad_copy=args.notepad_copy if app=='notepad' else None,
                     events=args.events,started=getattr(args,'started',progress.start))
                 window=Span(progress,progress.done,app)
-                report=batch.execute(worker,store,window)
+                if live_point is not None:
+                    from editor_watch import rescue_store
+                    window.stage='editor_verify'
+                    report=rescue_store(worker,store,window,live_point)
+                    retained=dict(app=app,from_position=report['resumed_at'],pending=report['live_retained'])
+                    live_point=None
+                else:
+                    if notify and args.recover_editor_once:
+                        worker.witness=notify.witness
+                    report=batch.execute(worker,store,window)
                 require(report.get('status')=='verified','INCOMPLETE_DOCUMENT')
                 check()
                 record=seal(packet.out,store,write=True)
                 results.append(record)
                 progress.done=sum(r['positions'] for r in results)
-                timings[app]=round((time.perf_counter()-started)*1000,2)
+                timings[app]=round((time.monotonic_ns()-started)/1000000,2)
                 batch.event(worker,store,'verified')
                 if notify and len(results)<len(stores):
                     progress.stage='handoff'
@@ -267,6 +289,10 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None):
             check()
             progress.stage='complete'
             return dict(status='verified',documents=results,positions=packet.total,
+                        retained=retained,
+                        interruptions={app:s.interruption_counts() for app,s in stores.items() if s.state['lost']},
+                        editor_history={app:dict(handoffs=s.state['editor_handoffs'],positions=s.state['retained'])
+                                        for app,s in stores.items() if s.state.get('editor_handoffs')},
                         record_waits=sum(s.record.waits for s in stores.values()),
                         marker_rechecks=sum(s.marker_rechecks for s in stores.values()),
                         reused=reused,app_ms=timings,receipt=digest(body),read_only=args.mode=='verify')
@@ -305,6 +331,7 @@ def parse(argv):
     p.add_argument('--notepad-copy')
     p.add_argument('--recover-app',type=int,default=0)
     p.add_argument('--recover-worker-once',action='store_true')
+    p.add_argument('--recover-editor-once',action='store_true')
     p.add_argument('--close-copy',action='store_true')
     p.add_argument('--events',action='store_true')
     p.add_argument('--headless',action='store_true')
@@ -314,13 +341,14 @@ def parse(argv):
 
 def from_mcp(data,cancelled=None):
     require(type(data) is dict and {'mode','source','apps','out'}<=data.keys()<=
-            {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once'}
+            {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once','recover_editor_once'}
             and data['mode'] in MODES,'CHECK_PACKET_FIELDS')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in ('source','out')),
             'ABSOLUTE_BINDINGS_REQUIRED')
     require('reviewed' not in data or type(data['reviewed']) is str and SHA.fullmatch(data['reviewed']),
             'CHECK_PACKET_FIELDS')
-    fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,reviewed=None,timeout=270,notepad_copy=None,
+    fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,recover_editor_once=False,
+                reviewed=None,timeout=270,notepad_copy=None,
                 headless=False,events=False)|data
     return run(argparse.Namespace(**fields),cancelled=cancelled)
 

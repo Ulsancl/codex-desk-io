@@ -19,8 +19,8 @@ const python={
 const commands={
   review:'EVIDENCE [--tables JSON | --page ID JSON ...] [--report HTML] [--excel XLSX] [--word DOCX] [--notepad TXT] [--expected SHA256]  옮긴 자료와 저장본을 앱을 열지 않고 대조',
   research:'plan|collect|resume|verify|analyze|verify-analysis REQUEST --out FOLDER [--reviewed SHA256] [--capture DIR --questions FILE]  승인한 Chrome 표를 수집해 첫 조사나 후속 비교에 사용',
-  packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
-  batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--close-copy] [--events]  셀·문단·줄을 나누어 저장하고 앱 종료 시 검증한 사본에서 재개',
+  packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once] [--recover-editor-once]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
+  batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--recover-editor-once] [--close-copy] [--events]  셀·문단·줄을 저장하고 확인 지점에서 재개',
   entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',
   chrome:'pair --extension ID --site ORIGIN | status [--diagnose] [--live] [--site ORIGIN] | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
   run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume | --recover-once] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',

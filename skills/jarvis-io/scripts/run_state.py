@@ -90,6 +90,7 @@ def badge(stage,done,total,elapsed):
     text={'batch_open':'작업 사본 열기','batch_write':'입력 위치와 내용 대조','batch_save':'저장본 확인 중',
           'batch_recover':'앱 종료 감지 · 저장 위치 확인',
           'handoff':'저장 확인 · 다음 앱 준비',
+          'editor_verify':'편집창과 미저장 입력 확인',
           'connect':'Chrome 연결 범위 확인','capture':'Chrome 공개 표 수집',
           'catalog':'표 구조와 출처 확인',
           'start':'준비 중','extract':'원본 표 읽기','compare':'자료 대조','compose':'보고서 작성',

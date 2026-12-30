@@ -199,6 +199,26 @@ class WorkingCopies(unittest.TestCase):
         self.assertEqual(self.s.state['exits'],1)
         self.assertTrue(self.s.finish()['status']=='verified')
 
+    def test_recorded_attempt_is_not_proof_of_a_live_match(self):
+        self.advance(1)
+        self.s.write('writing',attempted=2,writes=2)
+        self.s.acknowledged(2)
+        self.s.write('writing',attempted=3,writes=3)
+        self.s.reconcile(crash=True)
+        self.assertEqual(self.s.interruption_counts(),dict(confirmed_unsaved=1,unconfirmed=1,prior_unclassified=0))
+        self.assertEqual(self.s.observed,1)
+        self.assertEqual(self.s.state['lost'],2)
+        self.assertEqual(self.s.state['committed'],1)
+        self.assertEqual(Store(self.out,self.inp,resume=True).interruption_counts(),self.s.interruption_counts())
+
+    def test_save_on_disk_does_not_count_as_lost(self):
+        self.s.write('writing',attempted=3,writes=3)
+        self.s.acknowledged(3)
+        self.s.write('saving')
+        self.s.work.write_bytes(self.make(3))
+        self.s.reconcile(crash=True)
+        self.assertEqual(sum(self.s.interruption_counts().values()),0)
+
     def test_empty_file_during_observed_save_keeps_prior_checkpoint(self):
         self.advance(1)
         self.s.write('saving',attempted=2)

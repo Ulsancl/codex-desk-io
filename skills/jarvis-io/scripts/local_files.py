@@ -8,11 +8,54 @@ import re
 import stat
 
 MIB=1024*1024
+REMOTE=0x1000|0x400000
+AMBIGUOUS_EA=0x40000
 
 
 def require(ok,reason):
     if not ok:
         raise ValueError(reason)
+
+
+def local_ea(item,info):
+    """On Windows only, distinguish FILE_ATTRIBUTE_EA from RECALL_ON_OPEN.
+
+    They share the same value, but only enumeration exposes the recall flag.
+    Query this exact plain local file without following a link or opening data.
+    Any uncertainty continues to block access.
+    """
+    raw=getattr(info,'st_file_attributes',0)
+    forbidden=REMOTE|0x400|0x200|0x10
+    if (os.name!='nt' or not stat.S_ISREG(info.st_mode) or raw&forbidden
+            or getattr(info,'st_reparse_tag',None)!=0 or info.st_nlink!=1
+            or any(ch in str(item) for ch in '*?')):return False
+    try:
+        import ctypes as c
+        from ctypes import wintypes as t
+        k=c.WinDLL('kernel32',use_last_error=True)
+        k.GetDriveTypeW.argtypes=[t.LPCWSTR]
+        if k.GetDriveTypeW(item.anchor)!=3:return False
+        k.GetFileAttributesW.argtypes=[t.LPCWSTR]
+        k.GetFileAttributesW.restype=t.DWORD
+        actual=k.GetFileAttributesW(str(item))
+        if actual==0xffffffff or actual&(forbidden|AMBIGUOUS_EA):return False
+        cloud=c.WinDLL('cldapi',winmode=0x800).CfGetPlaceholderStateFromAttributeTag
+        cloud.argtypes=[t.DWORD,t.DWORD]
+        cloud.restype=t.DWORD
+        if cloud(raw,0)!=0:return False
+        find=k.FindFirstFileW
+        find.argtypes=[t.LPCWSTR,c.POINTER(t.WIN32_FIND_DATAW)]
+        find.restype=t.HANDLE
+        entry=t.WIN32_FIND_DATAW()
+        handle=find(str(item),c.byref(entry))
+        if not handle or handle==t.HANDLE(-1).value:return False
+        try:
+            return (entry.cFileName.casefold()==item.name.casefold() and
+                    entry.dwFileAttributes==actual and (raw&~AMBIGUOUS_EA)==actual
+                    and entry.nFileSizeLow+(entry.nFileSizeHigh<<32)==info.st_size
+                    and os.path.samestat(item.lstat(),info))
+        finally:k.FindClose(t.HANDLE(handle))
+    except (OSError,AttributeError,TypeError):return False
 
 
 def checked_path(raw,*,destination=False,directory=False):
@@ -36,7 +79,7 @@ def checked_path(raw,*,destination=False,directory=False):
         attrs=getattr(info,'st_file_attributes',0)
         require(not stat.S_ISLNK(info.st_mode) and not getattr(item,'is_junction',lambda:False)()
                 and not getattr(info,'st_reparse_tag',0)&0x20000000,'NO_LINKS')
-        require(not attrs&(0x1000|0x40000|0x400000),'ONLINE_ONLY_UNSUPPORTED')
+        require(not (attrs&REMOTE) and (not attrs&AMBIGUOUS_EA or local_ea(item,info)),'ONLINE_ONLY_UNSUPPORTED')
         if item!=path or directory:
             require(stat.S_ISDIR(info.st_mode),'LOCAL_DIRECTORY_REQUIRED')
         else:
