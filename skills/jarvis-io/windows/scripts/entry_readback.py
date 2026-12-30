@@ -34,11 +34,14 @@ def field(client,obj,name,expected):
 class Sheet(FocusedWindow):
     properties=FocusedWindow.properties|{'Saved'}
 
-    @contextmanager
     def address(self,sheet,addr):
-        # The only indexed getter is Worksheet.Range, with one validated A1 coordinate.
+        # The single-entry API still accepts exactly one A1 coordinate.
         import re
         require(re.fullmatch('[A-Z]{1,3}[1-9][0-9]{0,6}',addr),'BAD_CELL_ADDRESS')
+        return self._bounded_range(sheet,addr)
+
+    @contextmanager
+    def _bounded_range(self,sheet,addr):
         label=t.LPWSTR('Range')
         zero=Guid()
         prop=c.c_long()

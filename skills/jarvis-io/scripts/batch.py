@@ -68,7 +68,7 @@ def edit(ctx,store,progress,args):
     with native.active_request(win),win.exclusive():
         with ctx.adapter() as editor:
             initial=s['committed']
-            editor.verify(0,initial)
+            if not getattr(editor,'whole',False):editor.verify(0,initial)
             editor.verify(initial,store.count,empty=True)
             between(store,progress)
             store.write('active')
@@ -80,12 +80,19 @@ def edit(ctx,store,progress,args):
                 between(store,progress)
                 progress.stage='batch_write'
                 native.indicate(win,ctx.binding(),'act')
-                for offset in range(start,end):
+                offset=start
+                for item,run in editor.groups(start,end):
                     ctx.check()
-                    store.write('writing',attempted=offset+1,writes=s['writes']+1)
-                    editor.write(plan.items[offset])
-                    progress.done=offset+1
-                    event(args,store,'live_match')
+                    amount=len(run.items) if run else 1
+                    offset+=amount
+                    require(offset<=end,'SAVE_BOUNDARY_CHANGED')
+                    store.write('writing',attempted=offset,writes=s['writes']+amount,
+                                transfers=s.get('transfers',0)+1)
+                    if run:editor.write(item,run)
+                    else:editor.write(item)
+                    progress.done=offset
+                    event(args,store,'live_match',locations=amount)
+                require(offset==end,'MISSING_LOCATIONS')
                 editor.verify(start,end)
                 between(store,progress)
                 store.write('saving')

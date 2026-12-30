@@ -63,7 +63,15 @@ class Book(Sheet):
 
 
 class Doc(Paragraph):
-    properties=Paragraph.properties|{'Documents','Windows','StoryType','Revisions','ProtectionType'}
+    properties=Paragraph.properties|{'Documents','Windows','StoryType','Revisions','ProtectionType','Content'}
+
+
+def body_expected(items,n):
+    """Available only when every paragraph of this private copy is in scope."""
+    if {x.position for x in items}!=set(range(1,len(items)+1)):return None
+    lines=['']*len(items)
+    for entry in items[:n]:lines[entry.position-1]=entry.value
+    return '\r'.join(lines)+'\r'
 
 
 @contextmanager
@@ -105,6 +113,7 @@ class Adapter:
     def __init__(self,ctx):
         self.ctx=ctx
         self.excel=ctx.plan.app=='excel'
+        self.whole=False
 
     def __enter__(self):
         b=self.ctx.binding()
@@ -112,8 +121,14 @@ class Adapter:
         self.client=(Book if self.excel else Doc)(b.focus)
         self.client.__enter__()
         try:
+            if self.excel:
+                from excel_runs import Cells
+                self.matrix=Cells(self.client)
             with self.document() as (doc,_):
                 require(self.client.scalar(doc,'Saved') is True,'UNSAVED_WORK_COPY')
+                if not self.excel and body_expected(self.ctx.plan.items,0) is not None:
+                    with self.client.child(doc,'Paragraphs') as group:
+                        self.whole=self.client.scalar(group,'Count')==len(self.ctx.plan.items)
             return self
         except BaseException:
             self.client.__exit__(None,None,None)
@@ -155,14 +170,19 @@ class Adapter:
         self.check()
 
     @contextmanager
-    def position(self,doc,sheet,item):
+    def position(self,doc,sheet,item,run=None):
         if self.excel:
             client=self.client
-            with client.address(sheet,item.position) as r:
+            if run:
+                from excel_runs import checked
+                checked(run)
+                require(run.items[0]==item,'EXCEL_RUN_MISMATCH')
+            obj=client._bounded_range(sheet,run.address) if run else client.address(sheet,item.position)
+            with obj as r:
                 from read_cached import coordinates
                 x,y=coordinates(item.position)
                 require(client.scalar(r,'Row')==y and client.scalar(r,'Column')==x and
-                        client.scalar(r,'CountLarge')==1 and client.scalar(r,'MergeCells') is False and
+                        client.scalar(r,'CountLarge')==(len(run.items) if run else 1) and client.scalar(r,'MergeCells') is False and
                         client.scalar(r,'HasFormula') is False and client.scalar(r,'HasArray') is False,
                         'EXCEL_CELL_CHANGED')
                 for area in ('EntireRow','EntireColumn'):
@@ -175,27 +195,56 @@ class Adapter:
     def value(self,r,item):
         return (_excel_value if self.excel else _word_value)(self.client,r,item)
 
+    def groups(self,start,end):
+        items=self.ctx.plan.items[start:end]
+        if self.excel:
+            from excel_runs import runs
+            for run in runs(items):
+                yield run.items[0],run if len(run.items)>1 else None
+        else:
+            for item in items:yield item,None
+
     def verify(self,start,end,*,empty=False):
+        if start==end:return
         with self.document() as (doc,sheet):
-            for item in self.ctx.plan.items[start:end]:
+            if self.whole:
+                # Compare the whole sequence, including the still-empty suffix,
+                # in one read. Never read a different or partially approved range.
+                expected=body_expected(self.ctx.plan.items,start if empty else end)
+                with self.client.child(doc,'Content') as body:
+                    self.check()
+                    require(self.client.scalar(body,'StoryType')==1 and self.client.scalar(body,'Start')==0
+                            and self.client.scalar(body,'End')==len(expected.encode('utf-16-le'))//2,
+                            'LIVE_BATCH_MISMATCH')
+                    require(field(self.client,body,'Text',expected)=='match','LIVE_BATCH_MISMATCH')
+                    self.check()
+                return
+            for item,run in self.groups(start,end):
                 self.check()
-                with self.position(doc,sheet,item) as r:
-                    require(self.value(r,item)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
+                with self.position(doc,sheet,item,run) as r:
+                    if run:self.matrix.verify_range(r,run,empty)
+                    else:require(self.value(r,item)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
         self.check()
 
-    def write(self,item):
+    def write(self,item,run=None):
         client=self.client
         with self.document() as (doc,sheet):
-            with self.position(doc,sheet,item) as r:
-                require(self.value(r,item)=='blank','TARGET_NOT_EMPTY')
+            with self.position(doc,sheet,item,run) as r:
+                def blank():
+                    if run:self.matrix.verify_range(r,run,True)
+                    else:require(self.value(r,item)=='blank','TARGET_NOT_EMPTY')
+                blank()
                 if self.excel and type(item.value) is str:
                     with _arg(client,'@') as fmt:_invoke(r,'NumberFormat',self.check,argument=fmt)
-                    require(self.value(r,item)=='blank','TARGET_NOT_EMPTY')
-                with _arg(client,item.value) as arg:
+                    blank()
+                data=self.matrix.build(run) if run else _arg(client,item.value)
+                with data as arg:
                     _invoke(r,'Value2' if self.excel else 'InsertBefore',self.check,argument=arg)
-            self.check()
-            with self.position(doc,sheet,item) as r:
-                require(self.value(r,item)=='match','WRITE_UNCONFIRMED')
+                # Read the very same object while its COM reference is pinned.
+                # The block check independently obtains new ranges before Save.
+                self.check()
+                if run:self.matrix.verify_range(r,run,False)
+                else:require(self.value(r,item)=='match','WRITE_UNCONFIRMED')
         self.check()
 
     def save(self):

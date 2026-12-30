@@ -10,8 +10,14 @@
     return response.json();
   };
   let completed=false;
-  const fail=()=>{
-    if(!completed)message.textContent='연결을 확인하지 못했습니다. 이 프로필에서 확장 버전과 사이트 권한을 확인하세요.';
+  const fail=async()=>{
+    if(completed)return;
+    completed=true;
+    message.textContent='연결을 확인하지 못했습니다. 이 프로필에서 확장 버전과 사이트 권한을 확인하세요.';
+    try{
+      await send('closed',{reason:'no_reply'});
+      if(history.length===1&&location.pathname===endpoint)window.close();
+    }catch{}
   };
   try{
     const port=chrome.runtime.connect(document.body.dataset.extension,{name:'jarvis-local-v1'});
@@ -20,7 +26,7 @@
       try{
         if(packet.challenge){
           port.postMessage(await send('start',packet));
-          message.textContent='허용된 공개 표를 별도 탭에서 확인하고 있습니다.';
+          message.textContent=document.body.dataset.status==='true'?'등록된 사이트의 접근 권한을 확인하고 있습니다.':'허용된 공개 표를 별도 탭에서 확인하고 있습니다.';
         }else{
           const result=await send('finish',packet);
           completed=true;

@@ -19,6 +19,26 @@ URL=SITE+'/report'
 
 
 class AutoConnect(unittest.TestCase):
+    def test_live_grants_are_not_inferred_from_installed_files(self):
+        link.setup(self.folder,self.identifier,[SITE])
+        config=link.load_config(self.folder)
+        self.assertEqual(link.status(config),dict(configured=1,connected=None,granted=None,pages_opened=0))
+        with self.assertRaisesRegex(ValueError,'SITE_NOT_PAIRED'):
+            link.status(config,['https://different.org'])
+        e=link.Exchange(config,{'op':'status','sites':[SITE]})
+        with link.receiver(e,2):
+            request=e.start({'challenge':'a'*48})
+            self.assertEqual(json.loads(request['body'])['op'],'status')
+            body=json.dumps(dict(version='20.1.0',granted=[False]))
+            with self.assertRaisesRegex(ValueError,'UNVERIFIED_RESPONSE'):
+                e.finish(dict(body=body,mac='0'*64))
+            for invalid in ([True,False],[1],['yes']):
+                invalid_body=json.dumps(dict(version='20.1.0',granted=invalid))
+                with self.assertRaisesRegex(ValueError,'CHECK_RESPONSE'):
+                    e.finish(dict(body=invalid_body,mac=e.mac('response',invalid_body)))
+            self.assertTrue(e.finish(dict(body=body,mac=e.mac('response',body)))['ok'])
+            self.assertEqual(e.result,dict(version='20.1.0',granted=[False]))
+
     def test_layout_notes_are_bound_to_a_real_header(self):
         page=dict(schema=1,url=URL,heading='Report',figures=[],layout=['blank_corner','reference_footer'],
                   table=dict(headers=['[row]','value'],rows=[['item','42']]))

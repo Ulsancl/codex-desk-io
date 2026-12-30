@@ -97,6 +97,24 @@ function digest(dir) {
   return directory(dir)?fingerprint(index(dir)):null;
 }
 
+// A live directory scanner can temporarily deny a rename on Windows.
+// Never adjust permissions, force-close handles, or copy over a conflict.
+function moveChecked(from,to,expected) {
+  const waits=[45,110,250,500];
+  for(let attempt=0;;attempt++){
+    requireSafe(digest(from)===expected&&digest(to)===null, 'Path changed: '+from);
+    try{
+      fs.renameSync(from,to);
+      return;
+    }catch(error){
+      const busy=error.code==='EBUSY'||(process.platform==='win32'&&error.code==='EPERM');
+      if(!busy||attempt===waits.length)throw error;
+      // The next pass re-checks both endpoints and hashes the whole source.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,waits[attempt]);
+    }
+  }
+}
+
 // On a fresh PC only the unified skill is installed. Older local command
 // paths receive the same, current module sources and a small routing alias.
 function packageFiles(name){
@@ -174,11 +192,10 @@ function apply(dest, root, changes, planned) {
   // If the process is killed between moves, --restore can resume from the manifest.
   const undo = [];
   function move(from, to, expected) {
-    requireSafe(digest(from) === expected && digest(to) === null, `Path changed: ${from}`);
-    fs.renameSync(from, to);
+    moveChecked(from,to,expected);
     undo.push(() => {
-      requireSafe(!stat(from), `Path already in use: ${from}`);
-      fs.renameSync(to, from);
+      moveChecked(to,from,expected);
+      requireSafe(digest(from)===expected,'Restored contents changed: '+from);
     });
     requireSafe(digest(to) === expected, `Move verification failed: ${to}`);
   }

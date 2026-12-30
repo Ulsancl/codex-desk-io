@@ -101,7 +101,13 @@ def validate_requests(requests,sites):
 
 class Exchange:
     def __init__(self,config,requests):
-        self.requests=validate_requests(requests,config['sites'])
+        self.probe=type(requests) is dict and requests.get('op')=='status'
+        if self.probe:
+            require(set(requests)=={'op','sites'} and type(requests['sites']) is list
+                    and 1<=len(requests['sites'])<=8 and all(site in config['sites'] for site in requests['sites'])
+                    and len(set(requests['sites']))==len(requests['sites']),'SITE_NOT_PAIRED')
+            self.requests=requests
+        else:self.requests=validate_requests(requests,config['sites'])
         self.secret=bytes.fromhex(config['key'])
         self.extension=config['id']
         self.path='/jarvis-io/'+secrets.token_hex(24)
@@ -131,6 +137,12 @@ class Exchange:
             error=response['error']
             require(type(error) is str and re.fullmatch('[A-Z_]{2,50}',error),'CHECK_RESPONSE')
             self.error=error
+        elif self.probe:
+            require(type(response) is dict and set(response)=={'version','granted'} and
+                    type(response['version']) is str and re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}',response['version'])
+                    and type(response['granted']) is list and len(response['granted'])==len(self.requests['sites'])
+                    and all(type(g) is bool for g in response['granted']),'CHECK_RESPONSE')
+            self.result=response
         else:
             require(set(response)=={'pages'} and type(response['pages']) is list and
                     len(response['pages'])==len(self.requests),'CHECK_RESPONSE')
@@ -166,7 +178,7 @@ def receiver(exchange,timeout,cancelled=None):
                 self.send_error(404);return
             nonce=secrets.token_hex(20)
             page=('<!doctype html><html lang="ko"><meta charset="utf-8"><title>Jarvis IO</title>'
-                  '<body data-extension="'+exchange.extension+'"><h1>Jarvis IO</h1>'
+                  '<body data-extension="'+exchange.extension+'" data-status="'+str(exchange.probe).lower()+'"><h1>Jarvis IO</h1>'
                   '<p>이 컴퓨터의 Chrome 확장과 연결하고 있습니다.</p><script nonce="'+nonce+'">'+js+'</script></body></html>')
             self.respond(page.encode(),'text/html',nonce)
         def do_POST(self):
@@ -181,6 +193,12 @@ def receiver(exchange,timeout,cancelled=None):
                 require(len(raw)==length and self.valid(),'EXPIRED')
                 if self.path==exchange.path+'/start':response=exchange.start(decode(raw))
                 elif self.path==exchange.path+'/finish':response=exchange.finish(decode(raw))
+                elif self.path==exchange.path+'/closed' and decode(raw)=={'reason':'no_reply'}:
+                    # An unsigned local message can only fail this exchange.
+                    require(not exchange.finished,'EXPIRED')
+                    exchange.error='CHROME_WORKER_DISCONNECTED' if exchange.challenge else 'CHROME_NOT_CONNECTED'
+                    exchange.finished=True
+                    response={'ok':False}
                 else:raise ValueError('UNKNOWN_ENDPOINT')
             except Exception:
                 self.send_error(403);return
@@ -218,10 +236,7 @@ def chrome():
     raise ValueError('CHROME_NOT_INSTALLED')
 
 
-def collect(config,requests,folder,*,timeout=40,cancelled=None):
-    start=time.perf_counter()
-    exchange=Exchange(config,requests)
-    output=checked_path(folder,directory=True,destination=True)
+def _exchange(exchange,timeout,cancelled):
     with receiver(exchange,timeout,cancelled) as server:
         program=chrome()
         require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
@@ -230,6 +245,24 @@ def collect(config,requests,folder,*,timeout=40,cancelled=None):
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         pages=server.receive()
     require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    return pages
+
+
+def status(config,sites=None,*,live=False):
+    subset=[origin(s) for s in sites] if sites else list(config['sites'])
+    e=Exchange(config,dict(op='status',sites=subset))
+    report=dict(configured=len(subset),connected=None,granted=None,pages_opened=0)
+    if not live:return report
+    result=_exchange(e,12,None)
+    return dict(report,connected=True,granted=result['granted'],version=result['version'],
+                ready=all(result['granted']))
+
+
+def collect(config,requests,folder,*,timeout=40,cancelled=None):
+    start=time.perf_counter()
+    exchange=Exchange(config,requests)
+    output=checked_path(folder,directory=True,destination=True)
+    pages=_exchange(exchange,timeout,cancelled)
     checked_path(output,directory=True,destination=True).mkdir(mode=0o700)
     rows=[]
     for i,page in enumerate(pages,1):
@@ -252,12 +285,16 @@ def main():
     init=sub.add_parser('pair',allow_abbrev=False)
     init.add_argument('--extension',required=True)
     init.add_argument('--site',action='append',required=True)
+    probe=sub.add_parser('status',allow_abbrev=False)
+    probe.add_argument('--live',action='store_true')
+    probe.add_argument('--site',action='append')
     read=sub.add_parser('read',allow_abbrev=False)
     read.add_argument('--table',nargs=2,action='append',required=True)
     read.add_argument('--out',required=True)
     args=cli.parse_args()
     try:
         if args.op=='pair':answer=setup(home(),args.extension,args.site)
+        elif args.op=='status':answer=status(load_config(home()),args.site,live=args.live)
         else:
             require(all(re.fullmatch('[1-9][0-9]?',n) for _,n in args.table),'TABLE_NUMBER')
             answer=collect(load_config(home()),[dict(url=u,index=int(n)) for u,n in args.table],args.out)

@@ -18,6 +18,8 @@ node jarvis.mjs chrome pair --extension $id --site https://www.usgs.gov
 
 ## Codex에서 사용하기
 
+등록과 브라우저의 실제 상태를 나눠 확인한다. `node jarvis.mjs chrome status`는 로컬 설정의 사이트 개수만 알려 주고 Chrome을 열지 않는다. `node jarvis.mjs chrome status --live --site https://www.usgs.gov`는 같은 PC에서 일시적인 연결 화면을 열어 현재 확장 버전과 해당 원본에 대한 권한만 물어본다. 접근할 사이트의 페이지나 기존 탭은 열지 않는다. 여러 `--site`를 지정하면 `granted`는 지정 순서와 같다. `ready`가 참이어도 표의 존재나 정확성은 따로 확인한다. 권한을 자동 요청하거나 추가하지 않는다. 이 검사에는 상태 확인을 지원하는 확장이 필요하다. 기존 판독은 되지만 `CHROME_WORKER_DISCONNECTED`가 나오면 확장 파일과 Chrome에 적용된 버전을 확인한다.
+
 기본 연결의 `chrome_tables`는 기존 승인을 따른다. `tables`에는 `{"url":"https://www.usgs.gov/water-science-school/science/oceans-and-seas-and-water-cycle","index":1}`과 같은 항목을 넣고 `out`에는 새 폴더의 절대 경로를 지정한다. `timing: true`는 서버 처리 시간도 반환한다. 현재 세션에 도구가 없으면 사용자에게 허용된 통합 명령을 쓸 수 있다. 접근이 거절됐을 때는 다른 경로로 시도하지 않는다.
 
 ```powershell

@@ -20,6 +20,17 @@ async function config(){
   return {key,sites:data.sites};
 }
 
+// A status check only asks about the caller's preconfigured origins. It never
+// opens a target page, requests new grants or lists other permissions.
+export async function probe(request,sites,api){
+  require(Object.keys(request).length===2&&request.op==='status'&&Array.isArray(request.sites)&&
+    request.sites.length>=1&&request.sites.length<=8&&new Set(request.sites).size===request.sites.length&&
+    request.sites.every(s=>typeof s==='string'&&sites.includes(s)&&new URL(s).origin===s&&s.startsWith('https://')),
+    'BAD_STATUS_REQUEST');
+  const granted=await Promise.all(request.sites.map(s=>api.permissions.contains({origins:[s+'/*']})));
+  return {version:api.runtime.getManifest().version,granted};
+}
+
 export function groupTables(request){
   const groups=new Map();
   request.forEach(({url,index},position)=>{
@@ -101,13 +112,18 @@ export function accept(port){
       require(typeof body==='string'&&body.length<3200&&/^[0-9a-f]{64}$/.test(mac),'INVALID_ENVELOPE');
       require(await crypto.subtle.verify('HMAC',key,bytes(mac),stamp('request',endpoint,challenge,body)),'PAIR_REQUIRED');
       const request=JSON.parse(body);
-      require(Array.isArray(request)&&request.length>0&&request.length<=3,'CHECK_COUNT');
-      for(const item of request)checkRequest(item,sites);
-      const outcomes=await Promise.allSettled(groupTables(request).map(group=>collect(group,current)));
-      const failed=outcomes.find(o=>o.status==='rejected');
-      const code=String(failed?.reason?.message||'');
-      const result=JSON.stringify(failed?{error:/^[A-Z_]{2,50}$/.test(code)?code:'CHROME_UNAVAILABLE'}:
-        {pages:outcomes.flatMap(o=>o.value).sort((a,b)=>a.position-b.position).map(x=>x.page)});
+      let result;
+      if(request?.op==='status'){
+        result=JSON.stringify(await probe(request,sites,chrome));
+      }else{
+        require(Array.isArray(request)&&request.length>0&&request.length<=3,'CHECK_COUNT');
+        for(const item of request)checkRequest(item,sites);
+        const outcomes=await Promise.allSettled(groupTables(request).map(group=>collect(group,current)));
+        const failed=outcomes.find(o=>o.status==='rejected');
+        const code=String(failed?.reason?.message||'');
+        result=JSON.stringify(failed?{error:/^[A-Z_]{2,50}$/.test(code)?code:'CHROME_UNAVAILABLE'}:
+          {pages:outcomes.flatMap(o=>o.value).sort((a,b)=>a.position-b.position).map(x=>x.page)});
+      }
       const tag=hex(await crypto.subtle.sign('HMAC',key,stamp('response',endpoint,challenge,result)));
       if(current())port.postMessage({body:result,mac:tag});
     }catch{if(live)port.disconnect()}

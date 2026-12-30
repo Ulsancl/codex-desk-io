@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes as c
 from ctypes import wintypes as t
 import time
+from typing import NamedTuple
 
 from window_frame import api,require
 from native_api import EDITORS,Event,Key,Payload
@@ -16,6 +17,31 @@ def _units(string):
 
 def _normalize(value):
     return value.replace('\r\n','\n').replace('\r','\n')
+
+
+class Lines(NamedTuple):
+    items:tuple
+
+
+def line_runs(items):
+    """Only replace adjacent empty lines already separated by line breaks."""
+    i=0
+    while i<len(items):
+        start=i
+        i+=1
+        while i<len(items) and i-start<32 and items[i].position==items[i-1].position+1:i+=1
+        yield Lines(tuple(items[start:i]))
+
+
+def prepared(lines,run,newline):
+    items=run.items
+    require(items and len(items)<=32 and run==next(line_runs(items)),'DISCONTIGUOUS_TARGETS')
+    i=items[0].position-1
+    require(i>=0 and i+len(items)<=len(lines) and
+            all(v=='' for v in lines[i:i+len(items)]),'TARGET_NOT_EMPTY')
+    start=sum(_units(v)+len(newline) for v in lines[:i])
+    end=start+(len(items)-1)*len(newline)
+    return start,end,newline.join(item.value for item in items)
 
 
 class Adapter:
@@ -35,7 +61,7 @@ class Adapter:
     def __exit__(self,*_):pass
 
     def send(self,message,wparam=0,lparam=0):
-        require(message in (0x000d,0x000e,0x00b1,0x00c2),'INVALID_NOTE_OPERATION')
+        require(message in (0x000d,0x000e,0x00b0,0x00b1,0x00c2),'INVALID_NOTE_OPERATION')
         hwnd=self.ctx.binding().focus
         result=c.c_size_t()
         require(self.msg(hwnd,message,wparam,lparam,0x22,1000,c.byref(result)),
@@ -59,16 +85,29 @@ class Adapter:
         for item in self.ctx.plan.items[start:end]:
             require(self.lines[item.position-1]==('' if empty else item.value),'LIVE_BATCH_MISMATCH')
 
-    def write(self,item):
+    def groups(self,start,end):
+        for run in line_runs(self.ctx.plan.items[start:end]):yield run.items[0],run
+
+    def selection_is(self,offset,end):
+        if offset==end:
+            return notepad_offset(self.ctx.pin['focus'])==offset
+        left=t.DWORD(0xffffffff)
+        right=t.DWORD(0xffffffff)
+        self.send(0x00b0,c.addressof(left),c.addressof(right))
+        return left.value==offset and right.value==end
+
+    def write(self,item,run=None):
+        run=run or Lines((item,))
+        require(run.items[0]==item,'NOTE_RUN_MISMATCH')
         self.check()
         i=item.position-1
-        require(self.lines[i]=='','TARGET_NOT_EMPTY')
-        offset=sum(_units(v)+len(self.newline) for v in self.lines[:i])
-        self.send(0x00b1,offset,offset)  # EM_SETSEL
+        offset,end,payload=prepared(self.lines,run,self.newline)
+        before=self.ctx.win.activity()
+        self.send(0x00b1,offset,end)  # EM_SETSEL
         self.check()
-        require(notepad_offset(self.ctx.pin['focus'])==offset,'CARET_POSITION_CHANGED')
-        literal=c.create_unicode_buffer(item.value)
-        self.lines[i]=item.value
+        require(self.selection_is(offset,end) and self.ctx.win.activity()==before,'CARET_POSITION_CHANGED')
+        literal=c.create_unicode_buffer(payload)
+        self.lines[i:i+len(run.items)]=[entry.value for entry in run.items]
         # RichEdit may finish a change just as its window reports busy.
         # Observe the exact expected buffer. Never send the insertion twice.
         try:self.send(0x00c2,1,c.addressof(literal))  # EM_REPLACESEL, undo enabled

@@ -69,6 +69,34 @@ test('read-only checks, first install, idempotence and undo', t => {
   run(['--restore', backup]);
 });
 
+test('a brief directory lock retries the same validated move only', t => {
+  const {run,source,dest}=fixture(t);
+  run();
+  fs.writeFileSync(join(source,'jarvis-io','SKILL.md'),'version two');
+  const output=run(['--upgrade'],0,"throw Object.assign(new Error('busy'),{code:'EBUSY'});");
+  assert.equal(fs.readFileSync(join(dest,'jarvis-io','SKILL.md'),'utf8'),'version two');
+  run(['--restore',backupOf(output)]);
+  assert.equal(fs.readFileSync(join(dest,'jarvis-io','SKILL.md'),'utf8'),'jarvis-io');
+});
+
+test('content changed during a lock is not silently installed', t => {
+  const {run,source,dest}=fixture(t);
+  run();
+  fs.writeFileSync(join(source,'jarvis-io','SKILL.md'),'version two');
+  const output=run(['--upgrade'],2,
+    "fs.writeFileSync(paths[0]+'/SKILL.md','changed');throw Object.assign(new Error('busy'),{code:'EBUSY'});");
+  assert.match(output,/Path changed/);
+  assert.equal(fs.readFileSync(join(dest,'jarvis-io','SKILL.md'),'utf8'),'jarvis-io');
+});
+
+test('an access denial is not retried as a lock', t => {
+  const {run,source,dest}=fixture(t);
+  run();
+  fs.writeFileSync(join(source,'jarvis-io','SKILL.md'),'version two');
+  assert.match(run(['--upgrade'],2,"throw Object.assign(new Error('denied'),{code:'EACCES'});"),/denied/);
+  assert.equal(fs.readFileSync(join(dest,'jarvis-io','SKILL.md'),'utf8'),'jarvis-io');
+});
+
 test('explicit destination, collision preflight, verified upgrade, and restore', t => {
   const { run, home, temp } = fixture(t);
   const dest = join(temp, '스킬 폴더');
