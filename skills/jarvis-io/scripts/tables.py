@@ -12,6 +12,7 @@ import evidence
 from local_files import MIB,encode,read_local,require,safe_error
 import read_cached
 import table_source
+import matrix_source
 
 
 def read(path,plan,*,values=False):
@@ -47,9 +48,13 @@ def collect(request,sources):
         identifiers.add(key)
         if text_mode:require(not {'power','conversion'}.intersection(entry),'TEXT_NO_CONVERSION')
         require('local' not in entry and ('select' in entry)!=('table' in entry),'CHECK_SOURCE_FORMAT')
+        if 'layout' in entry:require('select' in entry,'BAD_MATRIX_LAYOUT')
         if 'select' not in entry:continue
         require(key in paths and 'locator' not in entry,'FILE_SELECTION_REQUIRED')
         selected.add(key)
+        if 'layout' in entry:
+            matrix_source.validate(request,entry,Path(paths[key]).suffix.lower())
+            continue
         table_source.validate(Path(paths[key]).suffix.lower(),entry['select'])
         if text_mode:
             require(not entry['select'].get('percent_columns'),'TEXT_NO_CONVERSION')
@@ -66,7 +71,11 @@ def collect(request,sources):
         kind=Path(path).suffix.lower()
         source=read_local(path,{kind},min(remaining,32*MIB))
         remaining-=len(source)
-        fields=table_source.inspect(source,kind,item.pop('select'),text_columns=_text_columns(item) if text_mode else ())
+        if item.get('layout')=='matrix':
+            fields=matrix_source.unpack(request,item,kind,source)
+            del item['layout'],item['select']
+        else:
+            fields=table_source.inspect(source,kind,item.pop('select'),text_columns=_text_columns(item) if text_mode else ())
         for axis in ('x','y'):fields.pop(axis,None)
         resolved.append(item|fields)
     plan=request|{'sources':resolved}

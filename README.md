@@ -48,6 +48,12 @@ node jarvis.mjs selftest
 
 ![여섯 문서의 여섯 단계에 서로 다른 검토 표시가 있는 연습 표](examples/markers.png)
 
+그림과 [순서가 다른 기록표](examples/status-log.csv)를 연결하면 36칸 중 33칸이 일치합니다. 서로 다른 곳 2개와 기록이 빠진 곳 1개를 원본 위치와 함께 확인하세요. [엑셀 전체 대조표와 워드 요약을 만드는 방법](skills/jarvis-io/references/matrix.md)
+
+```powershell
+node jarvis.mjs tables compare examples/status-review.json --source panel examples/markers.png --source log examples/status-log.csv
+```
+
 ### 안내문과 준비표에서 표기가 다른 곳 찾기
 
 `node jarvis.mjs tables compare examples/labels.json --source list examples/labels-list.csv --source sign examples/labels-sign.csv`를 실행하세요. `001`과 `1`, `HALL-A`와 `Hall-A`를 구분합니다. [엑셀과 워드로 대조 결과를 저장](skills/jarvis-io/references/tables.md)할 수도 있습니다.

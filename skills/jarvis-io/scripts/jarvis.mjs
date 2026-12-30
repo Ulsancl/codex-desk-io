@@ -45,7 +45,7 @@ function help(command){
   const entries=command?[[command,commands[command]]]:Object.entries(commands);
   console.log(['Jarvis IO v'+releaseVersion(),'node jarvis.mjs 명령 [인수]',
     ...entries.map(([key,label])=>'  '+key+' '+label),
-    '이미지와 표는 OCR 환경을 사용합니다. PDF와 Office에서 그림 속 글자를 읽을 때는 명령 앞에 --ocr를 붙이세요.',
+    'picture와 grid는 OCR 환경을 사용합니다. PDF, Office, tables에서 그림 속 글자를 읽을 때는 명령 앞에 --ocr를 붙이세요.',
     '실제 화면 조작은 사용자가 선택한 앱과 CLI의 개별 승인 절차를 따릅니다.'].join('\n'));
 }
 
@@ -69,7 +69,7 @@ export async function main(argv){
   const ocr=args[0]==='--ocr';
   if(ocr)args.shift();
   const name=args.shift()||'help';
-  if(ocr)argument(['pdf','office','picture','grid'].includes(name));
+  if(ocr)argument(['pdf','office','picture','grid','tables'].includes(name));
   if(['--version','version'].includes(name)){
     argument(!args.length);
     console.log('Jarvis IO v'+releaseVersion());

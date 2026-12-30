@@ -104,7 +104,8 @@ function overview(sheet,m){
   const end=8+m.items.length,status=L(start+n);
   const text=m.value_kind==='text';
   const delta=text?'비교 방법':(n===2?'자료 2 − 자료 1':'최댓값 − 최솟값')+(m.unit==='%'?' (%p)':'');
-  const headers=[...m.dimensions,...m.sources.map(s=>'자료 '+s.number),'판정',delta,'원문 행 또는 사유'];
+  const headers=[...m.dimensions,...m.sources.map(s=>'자료 '+s.number),'판정',delta,
+                 m.matrix?'원문 위치 또는 사유':'원문 행 또는 사유'];
   const widths=[...m.dimensions.map((_,i)=>i?145:190),...m.sources.map((_,j)=>
     Math.min(345,Math.max(135,...m.items.map(x=>visualSize(x.display[j])+24)))),132,168,190];
   const mainWidths=[...widths];
@@ -170,7 +171,7 @@ function originals(sheet,m){
     '계통 '+s.originGroup,s.valueColumn.path.join(' / '),s.locator||null,
     [s.conversion,s.comparisonNote].filter(Boolean).join(', ')||null]);
   if(m.sources.some(s=>s.comparisonNote)){top[7]=text?'범위와 판본':'범위와 판본, 환산 근거';width[7]=268}
-  const headers=[...m.dimensions,'자료 번호','원문 행','원문 표기','구분'];
+  const headers=[...m.dimensions,'자료 번호',m.matrix?'원문 위치':'원문 행','원문 표기','구분'];
   const raw=m.raw.map(r=>[...r.key,r.source,r.row,r.raw||null,r.status]);
   setup(sheet,m.title,width,start+raw.length);
   marker(sheet,5);
@@ -192,12 +193,13 @@ function originals(sheet,m){
     line(sheet,7+i,8).format.rowHeight=fit(sourceRows[i].map((v,j)=>j===1?s.accessed:v),width,25);
   }
   marker(sheet,start-1);
-  cell(sheet,'B'+(start-1),'원문 행과 값');
+  cell(sheet,'B'+(start-1),m.matrix?'원문 위치와 값':'원문 행과 값');
   at(sheet,'B'+(start-1)).format.font={...font,bold:true};
   records(sheet,start,headers,raw,width,'JarvisOriginals');
   at(sheet,'B'+(start+1)+':'+L(1+d)+(start+raw.length)).setNumberFormat('@');
   const idx=L(2+d),rawCol=L(4+d);
   at(sheet,idx+(start+1)+':'+rawCol+(start+raw.length)).format.horizontalAlignment='right';
+  if(m.matrix)at(sheet,idx+(start+1)+':'+L(3+d)+(start+raw.length)).format.horizontalAlignment='center';
   at(sheet,L(5+d)+(start+1)+':'+L(5+d)+(start+raw.length)).format.horizontalAlignment='center';
   at(sheet,rawCol+(start+1)+':'+rawCol+(start+raw.length)).setNumberFormat('@');
   if(text)at(sheet,rawCol+(start+1)+':'+rawCol+(start+raw.length)).format.horizontalAlignment='left';
