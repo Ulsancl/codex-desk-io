@@ -85,6 +85,8 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 `click_guard`를 쓰면 승인받은 클릭을 [이름·종류·위치와 활성 상태가 일치하는 버튼](skills/jarvis-io/windows/references/mcp.md) 하나로 한정합니다. 전용 시험 창과 Windows 계산기에서 확인했습니다. 접근성 정보를 제공하지 않는 앱에서는 확인되지 않은 버튼으로 남을 수 있습니다.
 
+Excel에서 `cell_guard`를 사용하면 [정확한 경로·시트·주소와 빈 셀 여부](skills/jarvis-io/windows/references/mcp.md)를 입력 전에 두 번 확인합니다. 기존 값, 수식, 보호·숨김·병합 또는 여러 칸이 선택된 상태에서는 입력하지 않습니다. 셀 확정과 파일 저장은 별도 단계입니다.
+
 창 처리가 느리면 `locate`, `observe`, `act` 요청에 `"timing":true`를 붙여 [화면 판독, 입력 전 대기와 전달 상태](skills/jarvis-io/windows/references/mcp.md)를 확인하세요. 호출 사이의 시간에는 모델 판단과 사용자 검토가 포함됩니다.
 
 넓은 표에서 한 칸이 바뀌는 등 변화가 작으면 [변경된 부분 확대](skills/jarvis-io/windows/references/mcp.md) 옵션 `change_preview:true`를 사용할 수 있습니다. 처음 선택한 범위 안에서 변경된 부분과 주변만 보여 줍니다. 여러 곳이 넓게 바뀌면 원래 범위 전체를 다시 보여 줍니다.

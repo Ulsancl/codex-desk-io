@@ -106,6 +106,28 @@ Windows가 계산기용 프레임과 버튼을 서로 다른 프로세스에 두
 - `not_evaluated`, `persistent`, `ambiguous`는 더 잘 보이는 장면을 확정하지 못한 경우다. 판독 위치와 저장 파일을 확인한다. `SCENE_CHANGED`나 `CARET_CHANGED`일 때는 대상부터 다시 확인한다.
 - 값은 80~1,200밀리초다. 이 시간은 추가로 기다릴 범위를 정하며 앱의 화면 반환이나 OCR에 걸리는 시간은 별도다. `prepare`와 함께 쓸 수 없고 입력용 확인 정보를 발급하지 않는다. 가려진 숫자를 근거 없이 채우지 않는다.
 
+## Excel 빈 셀 한 곳에만 입력하기
+
+특정 XLSX 셀이 비어 있을 때만 문구를 넣는다면 `cell_guard`로 범위를 제한한다. 사용자가 허용한 파일의 로컬 절대 상위 경로, 파일명, 시트명과 주소가 모두 필요하다. 이 값은 요청에 들어가므로 비공개 경로를 전달할 수 있는 환경인지 확인한다. 주소는 `B4`처럼 시트 부분을 제외한 대문자 A1 형식이다.
+
+1. 먼저 그 통합 문서의 실제 창과 그리드, 선택 위치를 확인한다. 다음 예시의 창 번호, 문서와 폴더, 셀은 실제 승인 범위로 바꾼다. 검사만 할 때는 `prepare`를 생략한다.
+
+```json
+{"app":"excel","document":"연습.xlsx","hwnd":123,"editor_only":true,"preview":true,"prepare":true,"cell_guard":{"folder":"C:/자료","document":"연습.xlsx","sheet":"연습","cell":"B4","empty":true}}
+```
+
+2. `guarded_cell:true`와 해당 편집기 화면을 직접 확인한다. 요청한 셀이 맞고 한 번의 쓰기가 승인됐다면 동일한 `cell_guard`로 `type` 한 번만 수행한다.
+
+```json
+{"ticket":"직전의 유효한 확인값","preview":true,"cell_guard":{"folder":"C:/자료","document":"연습.xlsx","sheet":"연습","cell":"B4","empty":true},"action":{"op":"type","text":"확인 완료"}}
+```
+
+3. 입력 후 화면을 먼저 검토한다. 이 방식에서는 후속 동작을 위한 `prepare_next`를 사용하지 않는다. 셀 확정과 저장은 각각 권한과 화면을 새로 확인해 필요한 경우에만 수행한다. 선택 표시가 움직이면 고정된 상태를 다시 확인한다. 실제 파일을 다시 읽기 전까지 저장 성공으로 판단하지 않는다.
+
+Windows 64비트의 실제 Excel 전경 그리드에서만 검사한다. [지정한 창의 Office 개체](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow)에서 선택된 시트 수, 행·열, 읽기 전용 여부와 보호 상태 등을 확인한다. 셀 값 속성은 정확한 위치가 확인된 경우에만 비어 있는지 검사한다. 해당 속성의 원래 내용은 응답에 담지 않는다. `preview`에는 편집 화면의 다른 값이 보일 수 있으므로 화면 전체의 열람 허용 여부를 확인한다.
+
+다중 선택, 묶인 시트, 병합 셀, 숨김, 보호, 수식, 기존 데이터가 있으면 입력하지 않는다. 정확한 확인이 불가능하거나 `EXCEL_CELL_OCCUPIED` 등이 나오면 조건을 제거한 단순 입력으로 바꾸지 않는다. 기존 값을 바꾸는 별도 요청이나 다른 셀로의 이동을 허용하는 기능이 아니다.
+
 ## 문서 작업
 
 우선 `health.applications`에서 해당 앱에 허용된 동작을 확인한다. 창 번호가 없으면 [`locate`](targets.md)에 앱과 확장자를 포함한 파일명을 전달한다. `folder_required`가 참이면 `locate`와 `observe`에 알고 있는 상위 폴더의 경로를 `folder`로 함께 전달한다. 선택한 파일이 정확히 하나일 때만 그 창 번호를 돌려준다. `locate`는 이전 입력용 확인 정보를 폐기하므로 `observe`와 `act` 사이에 호출하지 않는다.

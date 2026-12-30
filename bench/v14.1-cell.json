@@ -1,0 +1,32 @@
+{
+  "scope": "One isolated, generated Microsoft Excel workbook and foreground editor. Local server durations only, no client or approval timing.",
+  "new_file_only": true,
+  "wrong_cell_sheet_and_path_refused": true,
+  "occupied_target_refused": true,
+  "saved_cells_verified_after_reopen": 7,
+  "test_window_closed": true,
+  "selection_motion_detected": true,
+  "approval_wait_measured": false,
+  "input": {
+    "observe_ms": 158.601,
+    "act_ms": 449.776,
+    "dispatch_ms": 9.524,
+    "confirmation_ms": 315.787,
+    "cell_inspection_ms": [
+      17.45,
+      15.533
+    ]
+  },
+  "confirm_cell": {
+    "observe_ms": 160.303,
+    "act_ms": 293.041,
+    "dispatch_ms": 2.236,
+    "confirmation_ms": 167.422
+  },
+  "save": {
+    "observe_ms": 169.395,
+    "act_ms": 168.009,
+    "dispatch_ms": 2.496,
+    "confirmation_ms": 62.875
+  }
+}
