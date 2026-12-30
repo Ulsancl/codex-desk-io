@@ -153,6 +153,8 @@ def _sheet(plan,raw,*,audit=False):
         seen=set()
         numbers={}
         formulas={}
+        from batch_formula import expanded
+        resolved=expanded(doc)
         for row in doc.iterfind(wb.X+'sheetData/'+wb.X+'row'):
             r=int(row.get('r','0'))
             if r in selected_rows:
@@ -168,9 +170,10 @@ def _sheet(plan,raw,*,audit=False):
                 f=cell.find(wb.X+'f')
                 if f is not None:
                     if addr in targets:raise Problem('FORMULA_TARGET',addr)
-                    before[addr]=['formula',f.text or '']
+                    expression=resolved.get(addr,f.text or '')
+                    before[addr]=['formula',expression]
                     if audit:
-                        formulas[addr]=(f.text,cell.get('t','n'),cell.findtext(wb.X+'v'))
+                        formulas[addr]=(expression,cell.get('t','n'),cell.findtext(wb.X+'v'))
                         numbers[addr]=None
                     continue
                 value,kind,_=_extract(cell,shared)

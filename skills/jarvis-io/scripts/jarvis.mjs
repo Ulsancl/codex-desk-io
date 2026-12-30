@@ -16,7 +16,7 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
-  research:'plan|collect|resume|verify REQUEST --out FOLDER [--reviewed SHA256]  승인한 Chrome 표를 묶어 수집하고 근거와 비교 결과를 검증',
+  research:'plan|collect|resume|verify|analyze|verify-analysis REQUEST --out FOLDER [--reviewed SHA256] [--capture DIR --questions FILE]  승인한 Chrome 표를 수집해 첫 조사나 후속 비교에 사용',
   packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
   batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--close-copy] [--events]  셀·문단·줄을 나누어 저장하고 앱 종료 시 검증한 사본에서 재개',
   entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',

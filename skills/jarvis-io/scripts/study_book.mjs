@@ -48,7 +48,7 @@ export async function create(model){
     band(tab,group.start,group.title,widths,false);
     const head=['항목',...group.labels];
     while(head.length<model.maxSeries+1)head.push('');
-    columns(tab,group.start+1,[...head,'첫 값 − 둘째 값','대조 결과'],widths);
+    columns(tab,group.start+1,[...head,group.diff_label??'첫 값 − 둘째 값','대조 결과'],widths);
     for(const [i,row] of group.rows.entries()){
       const n=group.start+i+2;
       const block=get(tab,'A'+n+':'+last+n);
@@ -59,6 +59,10 @@ export async function create(model){
       const amounts=get(tab,'B'+n+':'+A(model.maxSeries+1)+n);
       const normal='#,##0'+(row.precision>0?'.'+'0'.repeat(row.precision):'');
       amounts.format.numberFormat=row.precision<0?'0.0000E+00':normal+';[Red]-'+normal+';0';
+      if(row.digits)row.digits.forEach((precision,j)=>{
+        const mask=precision<0?'0.0000E+00':'#,##0'+(precision?'.'+'0'.repeat(precision):'');
+        get(tab,A(j+1)+n).format.numberFormat=mask+';[Red]-'+mask+';0';
+      });
       amounts.format.horizontalAlignment='right';
       get(tab,'B'+n+':'+A(model.maxSeries)+n).format.font=font(10,'#154D85');
       if(row.diff)get(tab,A(model.maxSeries+1)+n).formulas=[['=B'+n+'-C'+n]];

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "evidence": "",
+  "title": "예시 산책로의 거리와 시간",
+  "metrics": [
+    {
+      "id": "length",
+      "title": "거리",
+      "unit": "m",
+      "subjects": [
+        "노을길",
+        "솔숲길",
+        "바람길"
+      ],
+      "rounding": true,
+      "series": [
+        {
+          "page": "a",
+          "key": "산책로",
+          "field": "거리 (km)",
+          "unit": "km",
+          "basis": "전체 길이"
+        },
+        {
+          "page": "b",
+          "axis": "columns",
+          "key": "측정 항목",
+          "field": "거리 (m)",
+          "unit": "m",
+          "basis": "전체 길이"
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "title": "소요 시간",
+      "unit": "s",
+      "subjects": [
+        "노을길",
+        "솔숲길",
+        "바람길"
+      ],
+      "series": [
+        {
+          "page": "a",
+          "key": "산책로",
+          "field": "소요 시간 (분)",
+          "unit": "min",
+          "basis": "출발점부터 도착점"
+        },
+        {
+          "page": "b",
+          "axis": "columns",
+          "key": "측정 항목",
+          "field": "걸린 시간 (초)",
+          "unit": "s",
+          "basis": "출발점부터 도착점"
+        }
+      ]
+    }
+  ]
+}

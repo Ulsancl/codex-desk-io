@@ -45,6 +45,8 @@ def _number(value):
 
 def series_label(s,m,sources):
     if 'label' in s:return s['label']
+    if 'relative_to' in s:return '원문으로 계산'
+    if any('relative_to' in v for v in m['series']):return '원문 표기'
     if len({v['basis'] for v in m['series']})>1:return s['basis']
     if len({v['unit'] for v in m['series']})>1:
         return s['unit']+(' 환산' if s['unit']!=m['unit'] else ' 표기')
@@ -62,9 +64,31 @@ def describe(meta):
         label+' '+str(n)+'건' for n,label in groups)+'.'
 
 
-def _cell(reading,series):
+def attribution(series,ids):
+    base=f'[{ids.index(series["page"])+1}]'
+    if 'relative_to' in series:
+        base+=f' ÷ [{ids.index(series["relative_to"]["page"])+1}]'
+    return base
+
+
+def _cell(reading,series,ids):
     number=_number(reading['value']) if reading['status']=='ok' else TITLES[reading['status']]
     cell='<td class="number"><span class="num">'+number+'</span>'
+    if 'part' in reading:
+        detail=[]
+        for role,key,src in [('분자','part',series),('분모','total',series['relative_to'])]:
+            value=reading[key]
+            caption=role+f' [{ids.index(src["page"])+1}] '
+            if 'row' not in value:
+                cell+='<small>'+caption+TITLES[value['status']]+'</small>'
+                continue
+            cell+='<small>'+caption+(escape(value['raw']) or '빈칸')+' '+escape(src['unit'])+'</small>'
+            detail.append('<small>'+caption+f'본문 {value["row"]}행 {value["column"]}열 · '+
+                          escape(value['row_label'])+' / '+escape(value['header'])+'</small>')
+        if detail:cell+='<details><summary>계산에 쓴 위치</summary>'+''.join(detail)+'</details>'
+        if 'detail' in reading:
+            why='분모가 양수가 아님' if reading['detail']=='TOTAL_NOT_POSITIVE' else '부분이 허용 범위를 벗어남'
+            cell+='<small>'+why+'</small>'
     if 'row' in reading:
         source=escape(reading['raw']) or '빈칸'
         place=f"본문 {reading['row']}행 {reading['column']}열"
@@ -98,11 +122,11 @@ def render(data):
         blocks.append('<div class="scroll" tabindex="0"><table><thead><tr><th scope="col">항목</th>')
         for s in metric['series']:
             title=escape(series_label(s,metric,data['sources']))
-            blocks.append(f'<th scope="col">[{ids.index(s["page"])+1}] {title}<small>'+escape(s['basis'])+'</small></th>')
+            blocks.append(f'<th scope="col">{attribution(s,ids)} {title}<small>'+escape(s['basis'])+'</small></th>')
         blocks.append('<th scope="col">대조 결과</th></tr></thead><tbody>')
         for row in metric['rows']:
             blocks.append('<tr><th scope="row">'+escape(row['subject'])+'</th>')
-            blocks.extend(_cell(o,s) for o,s in zip(row['readings'],metric['series']))
+            blocks.extend(_cell(o,s,ids) for o,s in zip(row['readings'],metric['series']))
             css='match' if row['status']=='exact' else 'need'
             blocks.append('<td class="finding '+css+'">'+TITLES[row['status']])
             if 'spread' in row:blocks.append('<small>최대 차이 '+_number(row['spread'])+'</small>')
@@ -115,6 +139,9 @@ def render(data):
                       '<small>열람일 '+src['accessed']+' &nbsp; 표 검증값 앞 12자리 '+src['sha256'][:12]+'</small></li>')
     blocks.append('</ol><p>같은 출처, 같은 주소 또는 동일한 표를 공유하면 하나의 근거로 묶었습니다. '
                   '행 번호는 머리글을 제외한 본문을 기준으로 하며 열은 왼쪽부터 1로 셉니다.</p>')
+    if any('relative_to' in s for m in data['metrics'] for s in m['series']):
+        blocks.append('<p>비율은 분자와 분모의 단위를 맞춘 뒤 나누어 계산했습니다. 백분율은 그 값에 100을 곱합니다. '
+                      '분모를 공유하는 두 값은 별개의 근거로 세지 않습니다. 표시 범위는 분자와 분모의 끝자리에서 각각 계산합니다.</p>')
     if any(m['rounding'] for m in data['metrics']):
         blocks.append('<p>‘표시 정밀도 확인’은 마지막 표시 자리의 절반만큼 양쪽으로 넓혔을 때 값의 범위가 겹친다는 뜻입니다. '
                   '통계적 신뢰구간이나 두 값이 같다는 증거로 해석하지 마세요. 끝자리가 0인 정수는 실제 반올림 단위가 더 클 수 있습니다.</p>')

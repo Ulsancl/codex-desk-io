@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='24.0.0'
+VERSION='25.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -131,7 +131,9 @@ TOOLS=[
                         'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
               'out':STR,'timing':TIMING},['tables','out']),False),
     tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Explicit absolute request file and output folder only. Inspect approved exact URLs and table numbers, then use reviewed from plan. Multiple origins require a live permission check. No site grants. verify is offline and no operation opens Office.',
-         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify']},
+         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','analyze','verify-analysis']},
+              'capture':{'type':'string','description':'For offline analyze and verify-analysis only. Absolute completed catalog directory.'},
+              'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
@@ -161,7 +163,8 @@ def capabilities():
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
-    result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False}
+    result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
+                            'catalog':True,'offline_questions':True}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
                             'verified_boundary_recovery':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,

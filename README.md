@@ -8,19 +8,22 @@
 
 ## 시작하기
 
-**v24는 Chrome에서 승인한 표를 수집하고 근거 자료와 문서 준비 결과를 함께 확인합니다.** [조사 범위와 사용법](skills/jarvis-io/references/research-set.md) · [새 수집부터 앱 저장까지의 실측](bench/research-v24.md)
-
-**v23에서는 문서 사이에서 제어기가 끊겨도 한 번의 요청으로 이어갈 수 있습니다.** [문서별 실행 순서와 복구 조건](skills/jarvis-io/references/document-set.md)을 지정하면 이전 사본의 종료, 저장본, 다음 앱의 미실행 상태를 먼저 확인합니다. [Windows에서 확인한 시간과 중단 조건](bench/watch-v23.md)도 함께 살펴보세요.
+**v25에서는 처음 보는 표부터 살펴보고, 같은 원문에 여러 질문을 할 수 있습니다.** 분모와 분자의 위치를 남기고 저장한 Excel의 공유 수식도 셀마다 검산합니다. [표를 읽은 뒤 질문하기](skills/jarvis-io/references/catalog.md) · [실제 앱에서 측정한 결과](bench/catalog-v25.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
+| 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
 
 <details>
 <summary>이전 버전에 추가된 기능</summary>
+
+**v24는 Chrome에서 승인한 표를 수집하고 근거 자료와 문서 준비 결과를 함께 확인합니다.** [조사 범위와 사용법](skills/jarvis-io/references/research-set.md) · [새 수집부터 앱 저장까지의 실측](bench/research-v24.md)
+
+**v23에서는 문서 사이에서 제어기가 끊겨도 한 번의 요청으로 이어갈 수 있습니다.** [문서별 실행 순서와 복구 조건](skills/jarvis-io/references/document-set.md)을 지정하면 이전 사본의 종료, 저장본, 다음 앱의 미실행 상태를 먼저 확인합니다. [Windows에서 확인한 시간과 중단 조건](bench/watch-v23.md)도 함께 살펴보세요.
 
 **v22.1은 Word의 연속 문단을 함께 대조합니다.** 개별 서식이 없는 빈 문단만 묶어 채우고 저장 후 본문과 서식 이름을 다시 확인합니다. [실제 Word 교차 측정](bench/word-v22.1.md)에서 96문단 입력은 53.1%, 29문단은 26.7% 단축됐습니다.
 

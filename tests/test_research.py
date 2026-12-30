@@ -254,4 +254,91 @@ class Research(unittest.TestCase):
             research.from_mcp(self.req|dict(mode='collect',reviewed='a'*64),flag)
         self.assertFalse(self.out.exists())
 
+    def catalog(self):
+        body=self.plan.pop('study')
+        self.plan['catalog']=dict(title='산책로 원문',sources=body['sources'])
+        self.store()
+        report=self.invoke('collect')
+        self.assertTrue(report['catalog'])
+        self.question=self.out.parent/'questions.json'
+        self.target=self.out.parent/'answer'
+        self.question.write_bytes(encode(dict(schema=1,evidence=report['evidence'],
+                                              title='산책로 비교',metrics=body['metrics'])))
+        return report
+
+    def answer(self,mode='analyze'):
+        return research.from_mcp(self.req|dict(mode=mode,out=str(self.target),capture=str(self.out),
+                                               questions=str(self.question)))
+
+    def test_multiple_offline_analyses_and_read_only_verification(self):
+        out=self.catalog()
+        self.assertEqual(out['report'],'catalog')
+        self.assertFalse((self.out/research.STUDY).exists())
+        self.config_mock.side_effect=AssertionError('unexpected request')
+        first=self.answer()
+        self.assertEqual(first['summary']['comparisons'],6)
+        self.assertEqual(first['collected'],0)
+        self.assertEqual(first['sources_used'],['a','b'])
+        kept={f:f.stat().st_mtime_ns for f in self.target.rglob('*') if f.is_file()}
+        second=self.answer('verify-analysis')
+        self.assertEqual(second['receipt'],first['receipt'])
+        self.assertTrue(second['read_only'])
+        self.assertEqual(kept,{f:f.stat().st_mtime_ns for f in kept})
+        query=decode(self.question.read_bytes())
+        query['metrics'].pop()
+        self.question.write_bytes(encode(query))
+        self.target=self.target.with_name('another')
+        self.assertEqual(self.answer()['summary']['comparisons'],3)
+        self.assertEqual(len(self.calls),2)
+
+    def test_catalog_uses_literal_cells(self):
+        for p in self.pages.values():p['table']['rows'][0][1]='<script>doSomething()</script>'
+        self.catalog()
+        report=(self.out/'catalog/tables.html').read_text('utf8')
+        self.assertNotIn('<script>',report)
+        self.assertIn('&lt;script&gt;',report)
+        self.assertIn('Content-Security-Policy',report)
+
+    def test_questions_cannot_substitute_a_source_or_reuse_another_capture(self):
+        self.catalog()
+        data=decode(self.question.read_bytes())
+        for patch_data,code in ((dict(evidence='0'*64),'WRONG_CATALOG'),(dict(sources={}), 'BAD_SCHEMA')):
+            self.question.write_bytes(encode(data|patch_data))
+            self.assertEqual(self.answer()['reason'],code)
+            self.assertFalse(self.target.exists())
+        data['metrics'][0]['series'][0]['page']='other'
+        self.question.write_bytes(encode(data))
+        self.assertEqual(self.answer()['reason'],'UNKNOWN_PAGE')
+        self.assertFalse(self.target.exists())
+
+    def test_modified_inventory_cannot_be_used_as_input(self):
+        self.catalog()
+        inventory=self.out/'catalog/inventory.json'
+        inventory.write_bytes(b'{}')
+        self.assertEqual(self.answer()['reason'],'CATALOG_CHANGED')
+        self.assertFalse(self.target.exists())
+        self.assertEqual(inventory.read_bytes(),b'{}')
+
+    def test_no_overlap_between_input_and_result(self):
+        self.catalog()
+        self.target=self.out/'nested'
+        with self.assertRaisesRegex(ValueError,'SEPARATE_RESEARCH_FOLDER'):self.answer()
+        self.assertFalse(self.target.exists())
+
+    def test_offline_analysis_never_opens_browsers_with_extra_fields(self):
+        self.catalog()
+        with self.assertRaisesRegex(ValueError,'CHECK_ANALYSIS_FIELDS'):
+            research.from_mcp(self.req|dict(mode='analyze',capture=str(self.out),questions=str(self.question),
+                                           reviewed='a'*64))
+        with self.assertRaisesRegex(ValueError,'CHECK_RESEARCH_FIELDS'):
+            research.from_mcp(self.req|dict(mode='collect',capture=str(self.out)))
+        self.assertEqual(len(self.calls),2)
+
+    def test_catalog_cannot_open_editors(self):
+        study=self.plan.pop('study')
+        self.plan.update(catalog=dict(title='목록',sources=study['sources']),prepare_documents=True)
+        self.store()
+        with self.assertRaisesRegex(ValueError,'CATALOG_ONLY'):self.invoke('plan')
+        self.assertFalse(self.out.exists())
+
 if __name__=='__main__':unittest.main()
