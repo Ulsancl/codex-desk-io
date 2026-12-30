@@ -372,18 +372,28 @@ def _guard_digest(guard):
     return digest([guard[k] for k in ('role','point','box','name_is')])
 
 
-def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None):
+def _cell_digest(options):
+    import excel_cell
+    return digest(excel_cell.validate(options))
+
+
+def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     if 'guard' in proof or click_guard is not None:
         require(click_guard is not None and 'guard' in proof and not handoff and
                 secrets.compare_digest(_guard_digest(click_guard),proof['guard']) and
                 action=={'op':'click','point':click_guard['point']},'GUARDED_CLICK_REQUIRED')
+    if 'cell_guard' in proof or cell_guard is not None:
+        require(cell_guard is not None and 'cell_guard' in proof and proof.get('editor') and not handoff
+                and click_guard is None and proof.get('app')=='excel' and type(action) is dict and
+                action.get('op')=='type' and secrets.compare_digest(_cell_digest(cell_guard),proof['cell_guard']),
+                'GUARDED_CELL_REQUIRED')
     with win.exclusive():
-        return _act(win,proof,action,timeout,verify,handoff,click_guard)
+        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard)
 
 
-def _preflight(win,proof,action,verify,baseline,click_guard=None):
+def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None):
     def valid():
         check(win)
         remaining(win,proof)
@@ -411,6 +421,12 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None):
     if scope:
         require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+    if cell_guard is not None:
+        import excel_cell
+        phase('cell_check')
+        excel_cell.verify(win,b,cell_guard)
+        phase('preflight')
+        valid()
     if 'document' in action:
         _,sha=named_target(win,b.target.app,action['document'],b.target.hwnd,action.get('folder'))
         require(sha==proof['title'],'TARGET_CHANGED')
@@ -455,7 +471,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None):
     return b,scope
 
 
-def _act(win,proof,action,timeout,verify,handoff,click_guard=None):
+def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None):
     validate(action)
     require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
     control=getattr(win,'control',None)
@@ -465,7 +481,7 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None):
     while True:
         phase('preflight')
         try:
-            b,scope=_preflight(win,proof,action,verify,baseline,click_guard)
+            b,scope=_preflight(win,proof,action,verify,baseline,click_guard,cell_guard)
         except ValueError as exc:
             # Word may briefly remove or reposition the caret on modifier
             # release. Do not adopt the new position or replay a dispatch.
@@ -505,6 +521,7 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None):
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
     if click_guard is not None:result['guarded_click']=True
+    if cell_guard is not None:result['guarded_cell']=True
     deadline=time.perf_counter()+timeout/1000
     t=b.target
     navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
@@ -695,7 +712,19 @@ def parse(plan,execute):
         folder_name(app,plan.get('folder'))
         if app!='calculator':document_name(app,plan['document'])
         return
-    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit','click_guard'}
+    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit','click_guard','cell_guard'}
+    if 'cell_guard' in plan:
+        guard=plan['cell_guard']
+        _cell_digest(guard)
+        require(plan.get('preview') is True and not set(plan).intersection(
+                ('crop','ocr','lang','expect','scale','expect_digit','controls','regions','masks','click_guard')),
+                'CELL_REQUIRES_EDITOR_REVIEW')
+        if execute:
+            require(type(plan.get('action')) is dict and plan['action'].get('op')=='type',
+                    'GUARDED_CELL_REQUIRED')
+        else:
+            require(plan.get('app')=='excel' and plan.get('editor_only') is True and 'hwnd' in plan and
+                    plan.get('document')==guard['document'],'CELL_REQUIRES_EDITOR_REVIEW')
     if 'click_guard' in plan:
         _guard_digest(plan['click_guard'])
         require(plan.get('preview') is True and not set(plan).intersection(
@@ -835,6 +864,17 @@ def view_plan(win,plan,*,comparison=None):
         remaining(win,proof)
         proof['guard']=_guard_digest(plan['click_guard'])
         proof['guard_hit']=hit
+    if 'cell_guard' in plan:
+        import excel_cell
+        phase('cell_check')
+        binding=exact_binding(win,hwnd,plan['app'],title)
+        require(same_editor(binding,proof['editor'],win.editor(binding)),'CARET_CHANGED')
+        if plan.get('prepare'):require(digest(binding)==proof['window'],'TARGET_CHANGED')
+        excel_cell.verify(win,binding,plan['cell_guard'])
+        if plan.get('prepare'):
+            require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
+            remaining(win,proof)
+            proof['cell_guard']=_cell_digest(plan['cell_guard'])
     phase('analyze')
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
@@ -854,6 +894,7 @@ def view_plan(win,plan,*,comparison=None):
     if waited is not None:
         result['waited_ms']=waited
     if 'click_guard' in plan:result['guarded_click']=True
+    if 'cell_guard' in plan:result['guarded_cell']=True
     if editor:
         result['editor_only']=True
         if 'caret_read' in proof:result['caret_read']=proof['caret_read']
@@ -875,7 +916,8 @@ def act_plan(win,proof,plan,handoff=None):
         return None if result.get('reason') in ('AMBIGUOUS_TEXT','INCONCLUSIVE_DIGIT') else result.get('verified')
     expect='expect' in plan or 'expect_digit' in plan
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
-                             verify=verify if expect else None,handoff=handoff,click_guard=plan.get('click_guard'))
+                             verify=verify if expect else None,handoff=handoff,click_guard=plan.get('click_guard'),
+                             cell_guard=plan.get('cell_guard'))
     phase('analyze')
     if 'editor' in proof and image is not None:
         require('editor_box' in outcome,'EDITOR_NOT_CONFIRMED')

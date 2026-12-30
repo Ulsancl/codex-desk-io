@@ -72,7 +72,7 @@ export async function doctor({quick=false}={}){
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
       'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py',
       'markers.py','ocr_batch.py','label_ink.py','frame_digest.py','freshness.py','request_metrics.py',
-      'preview_tiles.py']),input:'not tested'}
+      'preview_tiles.py','excel_cell.py']),input:'not tested'}
   };
   if(quick)return base;
   const both=files===vision;
