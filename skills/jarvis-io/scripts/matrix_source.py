@@ -10,6 +10,7 @@ from picture import FORMATS,image_from_bytes
 import table_source
 import visual
 import local_ocr
+import ocr_batch
 
 
 def _axis(text):
@@ -110,8 +111,9 @@ def _symbols(data,kind,plan):
     options,probes,legend=_geometry(plan,image.size)
     check=plan['header_check']
     if check!='reviewed':
-        for label,box in probes:
-            lines=local_ocr.read(image,box,check['lang'],check['scale'])
+        results=ocr_batch.read([(image,box,check['scale']) for _,box in probes],check['lang'])
+        require(len(results)==len(probes),'IMAGE_HEADER_MISMATCH')
+        for (label,_),lines in zip(probes,results):
             require(len(lines)==1 and evidence.label(lines[0]['text'],160)==label,'IMAGE_HEADER_MISMATCH')
     status=visual.analyze(image,options)['regions'][0]['marker_grid']
     require(status['status']=='classified' and not status['approximate'],'REVIEW_MARKER_GRID')

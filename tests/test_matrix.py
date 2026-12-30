@@ -67,17 +67,18 @@ class Matrix(unittest.TestCase):
         self.selection['header_check']=dict(lang='ko',scale=2)
         signals={tuple(d['box']):d['text'] for k in ('rows','columns','legend') for d in self.selection[k]}
         calls=[]
-        def read(image,box,language,scale):
-            self.assertEqual((language,scale),('ko',2))
-            calls.append(tuple(box))
-            return [dict(text=signals[tuple(box)])]
-        with patch('local_ocr.read',side_effect=read):
+        def read(jobs,language):
+            for image,box,scale in jobs:
+                self.assertEqual((language,scale),('ko',2))
+                calls.append(tuple(box))
+            return [[dict(text=signals[tuple(box)])] for _,box,_ in jobs]
+        with patch('ocr_batch.read',side_effect=read):
             current=self.result()
         self.assertEqual(set(calls),set(signals))
         self.assertEqual(len(calls),15)
         self.assertEqual(current['sources'][0]['local']['matrix']['header_check'],'ocr')
         for mismatch in ([],[dict(text='other')],[dict(text='문서 1')]*2):
-            with patch('local_ocr.read',return_value=mismatch), self.assertRaisesRegex(ValueError,'IMAGE_HEADER_MISMATCH'):
+            with patch('ocr_batch.read',return_value=[mismatch]*15), self.assertRaisesRegex(ValueError,'IMAGE_HEADER_MISMATCH'):
                 self.result()
 
     def test_scope_geometry_and_duplicate_labels_checked_before_access(self):
