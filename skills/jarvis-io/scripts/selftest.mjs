@@ -44,9 +44,11 @@ export async function selftest({quick=false}={}){
     return result.lf===13&&result.lines===13&&{backend:result.backend};
   });
   checks.regions=await verify(async()=>{
-    const {changes}=await moduleAt('windows/scripts/changes.mjs');
+    const {changes,comparePixels}=await moduleAt('windows/scripts/changes.mjs');
     const im=new Uint8Array(173*71*4),copy=im.slice();
     copy[copy.length-1]=255;
+    const filtered=comparePixels(im,copy,173,71,255);
+    if(filtered.rawChangedPixels!==1||filtered.changedPixels!==0||filtered.box!==null)return false;
     const out=changes(im,copy,173,71);
     return out.changedPixels===1&&out.box.join(',')==='172,70,1,1'&&{lastPixel:true};
   });

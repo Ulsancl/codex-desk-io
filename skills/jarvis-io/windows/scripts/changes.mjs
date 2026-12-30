@@ -4,7 +4,7 @@ import {readFileSync,lstatSync} from 'node:fs';
 import {dirname,resolve,parse,sep,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const CORE = 'AGFzbQEAAAABEAJgAX8Bf2ACf38Ff39/f38DAwIAAQUEAQEEBAcSAgZtZW1vcnkCAAVibG9jawABCqIDAlEAQf//AyAA/QAEACAA/QAEgIAI/TcgAP0ABBAgAP0ABJCACP03/YUBIAD9AAQgIAD9AASggAj9NyAA/QAEMCAA/QAEsIAI/Tf9hQH9Zf1kcwvNAgENfyAARSABRXIEQAALIAFBgIACIABuSwRAAAsgAEEBRiICBEAgASEAQQEhAQsgACEHIAEhCANAQQAhBEEAIQ0CQANAIARBEGogAEsNAUEQIQsgAxAAIQ4gBEEgaiAATQRAQSAhCyAOIANBwABqEABBEHRyIQ4LIA4EQCANRQRAIAQgDmhqIQwLIARBICAOZ2tqIQ0gBiAOaWohBgsgBCALaiEEIAMgC0ECdGohAwwACwsCQANAIAQgAE8NASADKAIAIAMoAoCACEcEQCANRQRAIAQhDAsgBEEBaiENIAZBAWohBgsgBEEBaiEEIANBBGohAwwACwsgDQRAIAwgB0kEQCAMIQcLIA0gCUsEQCANIQkLIApFBEAgBSEICyAFQQFqIQoLIAVBAWoiBSABSQ0ACyACBEAgBiAIIAcgCiAJDwsgBiAHIAggCSAKCw==';
+const CORE = 'AGFzbQEAAAABFgNgAX8Bf2ACf38Ff39/f39gAn9/AX8DBAMAAQIFBAEBBAQHIwMGbWVtb3J5AgAFYmxvY2sAAQ5hcHBseVRocmVzaG9sZAACCpUFA1EAQf//AyAA/QAEACAA/QAEgIAI/TcgAP0ABBAgAP0ABJCACP03/YUBIAD9AAQgIAD9AASggAj9NyAA/QAEMCAA/QAEsIAI/Tf9hQH9Zf1kcwvNAgENfyAARSABRXIEQAALIAFBgIACIABuSwRAAAsgAEEBRiICBEAgASEAQQEhAQsgACEHIAEhCANAQQAhBEEAIQ0CQANAIARBEGogAEsNAUEQIQsgAxAAIQ4gBEEgaiAATQRAQSAhCyAOIANBwABqEABBEHRyIQ4LIA4EQCANRQRAIAQgDmhqIQwLIARBICAOZ2tqIQ0gBiAOaWohBgsgBCALaiEEIAMgC0ECdGohAwwACwsCQANAIAQgAE8NASADKAIAIAMoAoCACEcEQCANRQRAIAQhDAsgBEEBaiENIAZBAWohBgsgBEEBaiEEIANBBGohAwwACwsgDQRAIAwgB0kEQCAMIQcLIA0gCUsEQCANIQkLIApFBEAgBSEICyAFQQFqIQoLIAVBAWoiBSABSQ0ACyACBEAgBiAIIAcgCiAJDwsgBiAHIAggCSAKC/EBAwN7An8BeyAARSAAQYCAAktyBEAACyABQf8BSwRAAAsgAf0PIQQCQANAIABBBEkNASAF/QAEACECIAX9AASAgAghAyACIAP9Uf1TBEAgBiACIAP9OP2kAWlqIQYgAiAD/XMgAyAC/XP9UCEHIAUgAyACIAcgBP0o/VL9CwSAgAgLIAVBEGohBSAAQQRrIQAMAAsLAkADQCAARQ0BIAX9XAIAIQIgBf1cAoCACCEDIAIgA/1zIAMgAv1z/VAhByAGIAf9U2ohBiAFIAMgAiAHIAT9KP1S/VoCgIAIACAFQQRqIQUgAEEBayEADAALCyAGCw==';
 let instance;
 function kernel(){
   if(!instance){
@@ -15,14 +15,20 @@ function kernel(){
   return instance;
 }
 export function changes(a,b,width,height){
+  const {changedPixels,box}=comparePixels(a,b,width,height,0);
+  return {changedPixels,box};
+}
+
+export function comparePixels(a,b,width,height,tolerance=0){
+  if(!Number.isInteger(tolerance)||tolerance<0||tolerance>255)throw Error('BAD_TOLERANCE');
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||
       width>32768||width*height>16777216||!(a instanceof Uint8Array)||!(b instanceof Uint8Array)||
       a.byteLength!==width*height*4||b.byteLength!==a.byteLength)throw Error('Check RGBA sizes');
-  const {block,memory}=kernel();
+  const {block,memory,applyThreshold}=kernel();
   const bytes=new Uint8Array(memory.buffer);
   const stride=width*4, rowsPerBlock=Math.floor(32768/width);
   let used=0;
-  let total=0,x0=width,x1=0,y0=height,y1=0;
+  let total=0,raw=0,x0=width,x1=0,y0=height,y1=0;
   try{
     for(let y=0;y<height;y+=rowsPerBlock){
       const rows=Math.min(rowsPerBlock,height-y),start=y*stride,end=start+rows*stride;
@@ -34,13 +40,14 @@ export function changes(a,b,width,height){
       if(!used) used=before.length;
       bytes.set(before,0);
       bytes.set(after,131072);
+      if(tolerance)raw+=applyThreshold(width*rows,tolerance);
       const [n,left,top,right,bottom]=block(width,rows);
       if(!n) continue;
       total+=n;
       x0=Math.min(left,x0); x1=Math.max(right,x1);
       y0=Math.min(y+top,y0); y1=y+bottom;
     }
-    return {changedPixels:total,box:total?[x0,y0,x1-x0,y1-y0]:null};
+    return {rawChangedPixels:tolerance?raw:total,changedPixels:total,box:total?[x0,y0,x1-x0,y1-y0]:null};
   } finally {
     if(used){
       bytes.fill(0,0,used);

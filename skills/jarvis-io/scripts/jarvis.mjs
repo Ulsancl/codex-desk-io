@@ -22,6 +22,7 @@ const commands={
   fill:'check|create|verify TEMPLATE TABLE PLAN.json [FOLDER]  표의 행별로 서식 사본 작성',
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',
   picture:'IMAGE PLAN.json [--out-dir FOLDER]  사진과 표 읽기',
+  diff:'BEFORE AFTER PLAN.json  지정한 이미지 범위의 바뀐 픽셀과 위치 확인',
   grid:'IMAGE BOOK.xlsx SHEET RANGE PLAN.json [--details]  표와 엑셀 셀 대조',
   office:'FILE PLAN.json [--out-dir FOLDER]  HWP 5·HWPX·PPTX·ODT·ODP 구역과 표 분석',
   edit:'check|create|verify SOURCE PLAN.json [COPY]  DOCX, HWPX, PPTX의 선택한 문구 수정',
@@ -109,6 +110,9 @@ export async function main(argv){
     print(health(resolvePython().vision));
   }else if(Object.hasOwn(python,name)){
     return runPython(name,args,ocr||name==='picture'||name==='grid');
+  }else if(name==='diff'){
+    const {difference}=await import('./difference.mjs');
+    print(await difference(args));
   }else if(name==='find'){
     const {runFind}=await import('./find.mjs');
     print(await runFind(args));
