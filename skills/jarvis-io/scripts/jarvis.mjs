@@ -11,6 +11,7 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  check:'[--json]  이 PC의 구성과 예제 처리 결과를 한국어로 한 번에 확인',
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
   selftest:'[--quick]  합성 예제로 실제 동작 확인. 앱과 브라우저는 열지 않음',
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
@@ -86,7 +87,14 @@ export async function main(argv){
     help(name);
     return 0;
   }
-  if(name==='selftest'){
+  if(name==='check'){
+    argument(!args.length||args.length===1&&args[0]==='--json');
+    const {checkLocal,describe}=await import('./readiness.mjs');
+    const out=await checkLocal();
+    if(args[0]==='--json')print(out);
+    else console.log(describe(out));
+    return out.status==='failed'?1:out.status==='partial'?2:0;
+  }else if(name==='selftest'){
     argument(!args.length||args.length===1&&args[0]==='--quick');
     const {selftest}=await import('./selftest.mjs');
     const out=await selftest({quick:args[0]==='--quick'});

@@ -50,24 +50,28 @@ export async function doctor({quick=false}={}){
     skill:has(home,['SKILL.md']),modules:Object.fromEntries(['windows','web'].map(x=>[x,has(home,[x+'/GUIDE.md'])])),
     scan:scanBytes(Buffer.alloc(8192,10)).backend,
     text:has(here,['text.mjs']),svg:has(here,['draw.mjs']),
-    picture:has(here,['picture.py'])&&has(desktop,['visual.py']),
-    officeRead:has(here,['office_read.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
+    picture:has(here,['picture.py'])&&has(desktop,['visual.py','markers.py','plot_read.py','ocr_batch.py']),
+    officeRead:has(here,['office_read.py','hwpx_reader.py','pptx_reader.py','package_io.py',
+      'hwp_binary.py','compound_storage.py','odf_reader.py']),
     officeCopy:has(here,['office_edit.py','xml_edits.py','docx_edit.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
-    publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','scripts/evidence.py']),
+    publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','web/scripts/section.mjs','scripts/evidence.py']),
     fileModules:{
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),
       chart:has(here,['chart_check.py','pptx_reader.py','read_cached.py']),
       fill:has(here,['fill.py','office_edit.py','table_source.py']),
-      tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py']),
+      tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py',
+                      'matrix_source.py','marker_map.py','local_files.py']),
       report:has(here,['report.py','report_model.py','report_book.mjs','report_word.py','report_check.py']),
-      grid:has(here,['grid_check.py','read_cached.py'])&&has(desktop,['grid_digits.py','table_vision.py']),
+      grid:has(here,['grid_check.py','read_cached.py'])&&has(desktop,['grid_digits.py','table_vision.py','label_ink.py']),
       pdf:has(here,['pdf_reader.py']),word:has(here,['word.py']),sheet:has(here,['sheet.mjs'])
     },
     runtimeFound:{documents:Boolean(files),vision:Boolean(vision)},
     windowsUI:'not tested',chrome:'not tested',server:'not tested',
     nativeWindows:{files:has(desktop,['native.py','window_frame.py','local_ocr.py','native_api.py','numerals.py',
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
-      'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py']),input:'not tested'}
+      'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py',
+      'markers.py','ocr_batch.py','label_ink.py','frame_digest.py','freshness.py','request_metrics.py',
+      'preview_tiles.py']),input:'not tested'}
   };
   if(quick)return base;
   const both=files===vision;

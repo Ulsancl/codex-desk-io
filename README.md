@@ -14,11 +14,12 @@
 node install.mjs --dry-run
 node install.mjs
 node install.mjs --check
-node jarvis.mjs doctor
-node jarvis.mjs selftest
+node jarvis.mjs check
 ```
 
-`selftest`는 새 임시 폴더에서 예제 파일만 만들고 검사한 뒤 정리합니다. 화면과 브라우저에는 접근하지 않습니다. `status`가 `partial`이면 `skipped`와 `review`를 확인하세요. 설치 환경에 없는 기능을 통과로 세지 않습니다. 실제 창 제어는 사용자가 선택한 앱에서 별도로 확인합니다.
+`check`는 구성 파일과 실제 예제 처리 12건을 한 번에 점검하고 한국어로 안내합니다. 임시 폴더에 시험용 문서만 만들고 정리합니다. 환경에 없는 기능은 미실행으로 표시합니다. 사이트를 열거나 화면을 읽고 마우스·키보드를 보내지 않습니다. 앱 유형 등록, 실제 앱 설치와 사용자 승인 상태를 구분하세요.
+
+새 대화에서는 `$jarvis-io 설치 상태를 확인하고 이 PC에서 쓸 수 있는 기능과 따로 확인할 부분을 알려 줘.`라고 요청해도 됩니다.
 
 ### 파일 작업과 연결 확인
 
@@ -26,6 +27,7 @@ node jarvis.mjs selftest
 
 | 확인할 것 | 명령 | 의미 |
 |---|---|---|
+| 로컬 기능 종합 점검 | `node jarvis.mjs check` | 항목별 결과와 미실행 사유를 확인합니다. 자동 처리용 출력은 `check --json`입니다. |
 | 버전과 파일 구성 | `node jarvis.mjs doctor --quick` | 파일이 있는지 확인합니다. |
 | 메모리 처리 | `node jarvis.mjs selftest --quick` | 파일을 만들지 않고 SIMD와 문구, 시계열, 이미지 변화 분석을 시험합니다. |
 | 실행 환경 | `node jarvis.mjs doctor` | 엑셀, 워드, PDF 모듈과 OCR 언어를 불러봅니다. |

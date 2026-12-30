@@ -75,7 +75,54 @@ def _korean():
     ImageDraw.Draw(image).text((28,18),'화면 확인 417',fill='#13284B',font=font)
     words=local_ocr.read(image,None,'ko')
     matched=any(local_ocr.normal(line['text'])=='화면 확인 417' for line in words)
-    return dict(language='ko',exact=matched,**({} if matched else {'review':'OCR_DIFFERENT'}))
+    import ocr_batch
+    batch=ocr_batch.read([(image,None,1)]*3,'ko')
+    same=len(batch)==3 and all(item==words for item in batch)
+    return dict(language='ko',exact=matched,batch=same,
+                **({} if matched and same else {'review':'OCR_DIFFERENT'}))
+
+
+def _hwp_records():
+    """Exercise a generated, deflated paragraph record, not a user HWP file."""
+    import struct
+    import zlib
+    from hwp_binary import Hwp
+    body='자료 217\r'.encode('utf-16le')
+    paragraph=struct.pack('<II',66|(24<<20),len(body)//2)+bytes(20)
+    entry=paragraph+struct.pack('<I',67|(1<<10)|(len(body)<<20))+body
+    compressor=zlib.compressobj(wbits=-15)
+    content=compressor.compress(entry)+compressor.flush()
+    class Sample:
+        entries={('bodytext','section0')}
+        directories=set()
+        def get(self,part,limit):
+            if part==('FileHeader',):
+                return b'HWP Document File'.ljust(32,b'\0')+struct.pack('<II',0x05000302,1)+bytes(216)
+            require(part==('bodytext','section0'),'CHECK_SCOPE')
+            return content
+    require(Hwp(Sample()).load(1)['paragraphs']==['자료 217'],'CHECK_HWP_RECORDS')
+    return dict(section_records=True,compound_container_tested=False)
+
+
+def _odf():
+    from zipfile import ZipFile
+    import table_source
+    from odf_reader import O,T,M,B,MIME
+    ns=' '.join(f'xmlns:{key}="{item[1:-1]}"' for key,item in zip('otmb',(O,T,M,B)))
+    media=MIME+'spreadsheet'
+    root=(f'<o:document-content {ns} o:version="1.3"><o:body><o:spreadsheet>'
+          '<b:table b:name="표"><b:table-row><b:table-cell><t:p>수량</t:p></b:table-cell></b:table-row>'
+          '<b:table-row b:number-rows-repeated="2"><b:table-cell o:value-type="float" o:value="0"/>'
+          '</b:table-row></b:table></o:spreadsheet></o:body></o:document-content>')
+    manifest=f'<m:manifest {ns}><m:file-entry m:full-path="/" m:media-type="{media}"/></m:manifest>'
+    data=io.BytesIO()
+    with ZipFile(data,'w') as archive:
+        archive.writestr('mimetype',media)
+        archive.writestr('content.xml',root)
+        archive.writestr('META-INF/manifest.xml',manifest)
+    info=table_source.inspect(data.getvalue(),'.ods',dict(sheet='표',range='A1:A3'))
+    require([r['values'] for r in info['table']['data']]==[['0'],['0']],'CHECK_ODF')
+    return dict(ods=True,repeated_rows=True)
 
 
 def _evidence():
@@ -120,7 +167,8 @@ def _office():
 def main():
     output={}
     if sys.argv[1:]==['documents']:
-        for name,fn in [('decimal',_evidence),('pdf',_pdf),('documents',_office)]:_run(output,name,fn)
+        for name,fn in [('decimal',_evidence),('hwp_records',_hwp_records),('opendocument',_odf),
+                        ('pdf',_pdf),('documents',_office)]:_run(output,name,fn)
     elif sys.argv[1:]==['images']:
         _run(output,'image',_vision)
         _run(output,'korean_ocr',_korean)
