@@ -315,6 +315,14 @@ def selected_box(binding,scope,plan):
     return None if box==(0,0,w,h) else box
 
 
+def _editor(win,binding,guarded):
+    scope=win.editor(binding)
+    if guarded and not scope[1] and binding.target.app=='notepad' and binding.focus_class=='richeditd2dpt':
+        from caret_guard import active_rectangle
+        return [scope[0],active_rectangle(win,binding,scope[0])]
+    return scope
+
+
 def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None,compare=False):
     require(not compare or not prepare,'REGIONS_READ_ONLY')
     active=win.active()
@@ -328,7 +336,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
             activity=win.activity()
             b=exact_binding(win,active,app,expected)
             indicate(win,b,'observe')
-            scope=win.editor(b) if editor else None
+            scope=_editor(win,b,bool(read_plan and 'caret_guard' in read_plan)) if editor else None
             box=selected_box(b,scope,read_plan) if not prepare and read_plan else None
             at=stamp(win) if prepare else None
             image=stable_frame(win,b,box)
@@ -343,16 +351,16 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
             control.settle(active,deadline)
     if not prepare:
         if editor:
-            require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+            require(same_editor(b,scope,_editor(win,b,bool(read_plan and 'caret_guard' in read_plan))),'CARET_CHANGED')
         proof={'editor':scope} if editor else {}
         if read_plan and 'wait_for_caret_ms' in read_plan:
             from caret_read import select
             def fresh():
                 check(win)
                 require(exact_binding(win,active,app,expected)==b,'TARGET_CHANGED')
-                require(scope==win.editor(b),'CARET_CHANGED')
+                require(scope==_editor(win,b,bool(read_plan and 'caret_guard' in read_plan)),'CARET_CHANGED')
                 next_frame=stable_frame(win,b,box)
-                require(scope==win.editor(b),'CARET_CHANGED')
+                require(scope==_editor(win,b,bool(read_plan and 'caret_guard' in read_plan)),'CARET_CHANGED')
                 return next_frame
             image,proof['caret_read']=select(image,read_plan,scope,fresh,lambda:check(win))
         if compare:
@@ -361,7 +369,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
     proof=ticket(win,b,image,activity,scope,at=at)
     remaining(win,proof)
     if editor:
-        require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+        require(same_editor(b,scope,_editor(win,b,bool(read_plan and 'caret_guard' in read_plan))),'CARET_CHANGED')
         bind_editor(proof,image,scope)
     return proof,image
 
@@ -377,7 +385,19 @@ def _cell_digest(options):
     return digest(excel_cell.validate(options))
 
 
-def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None):
+def _caret_digest(guard):
+    import caret_guard
+    app,path=caret_guard.validate(guard,known=True)
+    return digest([app,path,guard['offset']])
+
+
+def _caret_anchor(scope):
+    require(scope and caret_box(scope) and 1<=scope[1][2]<=4 and 5<=scope[1][3]<=160,
+            'VISIBLE_INSERTION_POINT_REQUIRED')
+
+
+def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None,
+               caret_request=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     if 'only_save' in proof:
@@ -394,11 +414,17 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                 and click_guard is None and proof.get('app')=='excel' and type(action) is dict and
                 action.get('op')=='type' and secrets.compare_digest(_cell_digest(cell_guard),proof['cell_guard']),
                 'GUARDED_CELL_REQUIRED')
+    if 'caret_guard' in proof or caret_request is not None:
+        require(caret_request is not None and 'caret_guard' in proof and proof.get('editor') and
+                not handoff and click_guard is None and cell_guard is None and
+                proof.get('app') in ('word','notepad') and type(action) is dict and action.get('op')=='type'
+                and secrets.compare_digest(_caret_digest(caret_request),proof['caret_guard']),
+                'GUARDED_CARET_REQUIRED')
     with win.exclusive():
-        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard)
+        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request)
 
 
-def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None):
+def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None,caret_request=None):
     def valid():
         check(win)
         remaining(win,proof)
@@ -425,11 +451,18 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         anchored_hwpx(scope)
     if scope:
         require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
-        require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+        require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
     if cell_guard is not None:
         import excel_cell
         phase('cell_check')
         excel_cell.verify(win,b,cell_guard)
+        phase('preflight')
+        valid()
+    if caret_request is not None:
+        import caret_guard
+        _caret_anchor(scope)
+        phase('caret_check')
+        caret_guard.verify(win,b,caret_request)
         phase('preflight')
         valid()
     if 'document' in action:
@@ -444,7 +477,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
             valid()
             current=stable_frame(win,b)
             if scope:
-                require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+                require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
                 if editor_hash(current,scope,b.target.app)!=proof['content']:
                     if b.target.app=='hwp' and time.perf_counter()<deadline:
                         # The caret in this app can be reported as a single
@@ -472,11 +505,11 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         confirm_frame()
     valid()
     if scope:
-        require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+        require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
     return b,scope
 
 
-def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None):
+def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None,caret_request=None):
     validate(action)
     require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
     control=getattr(win,'control',None)
@@ -486,7 +519,7 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
     while True:
         phase('preflight')
         try:
-            b,scope=_preflight(win,proof,action,verify,baseline,click_guard,cell_guard)
+            b,scope=_preflight(win,proof,action,verify,baseline,click_guard,cell_guard,caret_request)
         except ValueError as exc:
             # Word may briefly remove or reposition the caret on modifier
             # release. Do not adopt the new position or replay a dispatch.
@@ -527,11 +560,17 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
     if click_guard is not None:result['guarded_click']=True
     if cell_guard is not None:result['guarded_cell']=True
+    if caret_request is not None:result['guarded_caret']=True
     deadline=time.perf_counter()+timeout/1000
     t=b.target
     navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
                 action['op'] in ('click','scroll') and verify is None)
     cell_transition=bool(scope and t.app=='excel' and action['op']=='commit_cell' and handoff)
+    caret_transition=caret_request is not None
+    if caret_transition:
+        import caret_guard
+        expected_offset=caret_request['offset']+len(action['text'].encode('utf-16le'))//2
+        location={k:v for k,v in caret_request.items() if k!='offset'}
     first_activity=None
     candidate=None
     since=0.
@@ -543,19 +582,23 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
             if (new.target!=t or new.process_start!=b.process_start or new.dpi!=b.dpi or
                     new.calculator_content!=b.calculator_content):
                 raise ValueError('TARGET_CHANGED')
-            activity=win.activity() if handoff else None
-            post_scope=win.editor(new) if scope else None
+            activity=win.activity() if handoff or caret_transition else None
+            post_scope=_editor(win,new,caret_transition) if scope else None
             captured=stamp(win) if handoff else None
             after=stable_frame(win,new)
             if action['op']=='move':
                 _,x,y=win.activity()
                 result['pointer_at_target']=(x-t.bounds[0],y-t.bounds[1])==tuple(action['point'])
-            if scope and not same_editor(new,post_scope,win.editor(new)):
+            if scope and not same_editor(new,post_scope,_editor(win,new,caret_transition)):
                 raise ValueError('FOCUS_CHANGED')
+            if caret_transition:
+                _caret_anchor(post_scope)
+                result['offset_reached']=caret_guard.verify(win,new,location)==expected_offset
+                if not same_editor(new,post_scope,_editor(win,new,caret_transition)):raise ValueError('FOCUS_CHANGED')
         except (ValueError,OSError) as err:
             if (str(err) in ('GUI_BUSY','FOCUS_UNKNOWN','FOCUS_CHANGED') and win.active()==t.hwnd
                     and time.perf_counter()<deadline):
-                if cell_transition:candidate=None
+                if cell_transition or caret_transition:candidate=None
                 time.sleep(.012)
                 continue
             result['status']='CHECK_TARGET_AGAIN'
@@ -588,29 +631,33 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                      editor_hash(after,scope,new.target.app)!=proof['content'])
             result['editor_box']=post_scope[0]
             result['editor_caret']=caret_box(post_scope)
-            if cell_transition:
-                # A moving selection outline can look like a completed edit.
-                # Inspect a second, identical grid with no intervening activity.
-                # There is never another key press in this loop.
+            if cell_transition or caret_transition:
+                # The insertion point can advance before the last glyph is
+                # painted. A selection border may move. Never replay a key.
                 if first_activity is None:first_activity=activity
-                result['grid_frames']=result.get('grid_frames',0)+1
+                field='grid_frames' if cell_transition else 'caret_frames'
+                result[field]=result.get(field,0)+1
                 result['settled']=False
                 if activity!=first_activity or win.activity()!=activity:
                     result.update(status='CHECK_TRANSITION',changed=changed,handoff_stopped='USER_ACTIVE')
                     return result,after
                 now=time.perf_counter()
-                eligible=changed and new.focus_class=='excel7' and scope[0]==post_scope[0]
+                eligible=changed and scope[0]==post_scope[0] and (
+                    new.focus_class=='excel7' if cell_transition else result['offset_reached'])
                 if eligible:
-                    state=(new,post_scope,rgb_digest(after,tuple(post_scope[0])))
+                    if cell_transition:
+                        state=(new,post_scope,rgb_digest(after,tuple(post_scope[0])))
+                    else:
+                        state=(new,post_scope,editor_hash(after,post_scope,new.target.app))
                     if candidate!=state:
                         candidate=state
                         since=now
                     elif now-since>=.075:
                         result['settled']=True
                 else:candidate=None
-                if now>=deadline or result['grid_frames']>=20:
+                if now>=deadline or result[field]>=20:
                     result.update(status='CHECK_TRANSITION',settled=False,changed=changed,
-                                  handoff_stopped='GRID_NOT_SETTLED')
+                                  handoff_stopped='GRID_NOT_SETTLED' if cell_transition else 'CARET_NOT_SETTLED')
                     return result,after
                 if not result['settled']:
                     time.sleep(min(.025,deadline-now))
@@ -747,7 +794,20 @@ def parse(plan,execute):
         folder_name(app,plan.get('folder'))
         if app!='calculator':document_name(app,plan['document'])
         return
-    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit','click_guard','cell_guard'}
+    keys={'op','preview','crop','expect','ocr','scale','lang','expect_digit','click_guard','cell_guard','caret_guard'}
+    if 'caret_guard' in plan:
+        import caret_guard
+        spec=plan['caret_guard']
+        app,_=caret_guard.validate(spec,known=execute)
+        require(plan.get('preview') is True and not set(plan).intersection(
+                ('crop','ocr','lang','expect','scale','expect_digit','controls','regions','masks',
+                 'click_guard','cell_guard','wait_for_caret_ms')),'CARET_REQUIRES_EDITOR_REVIEW')
+        if execute:
+            require(type(plan.get('action')) is dict and plan['action'].get('op')=='type',
+                    'GUARDED_CARET_REQUIRED')
+        else:
+            require(plan.get('app')==app and plan.get('editor_only') is True and 'hwnd' in plan and
+                    plan.get('document')==spec['document'],'CARET_REQUIRES_EDITOR_REVIEW')
     if 'cell_guard' in plan:
         guard=plan['cell_guard']
         _cell_digest(guard)
@@ -903,13 +963,26 @@ def view_plan(win,plan,*,comparison=None):
         import excel_cell
         phase('cell_check')
         binding=exact_binding(win,hwnd,plan['app'],title)
-        require(same_editor(binding,proof['editor'],win.editor(binding)),'CARET_CHANGED')
+        require(same_editor(binding,proof['editor'],_editor(win,binding,'caret_guard' in plan)),'CARET_CHANGED')
         if plan.get('prepare'):require(digest(binding)==proof['window'],'TARGET_CHANGED')
         excel_cell.verify(win,binding,plan['cell_guard'])
         if plan.get('prepare'):
             require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
             remaining(win,proof)
             proof['cell_guard']=_cell_digest(plan['cell_guard'])
+    if 'caret_guard' in plan:
+        import caret_guard
+        phase('caret_check')
+        _caret_anchor(proof['editor'])
+        binding=exact_binding(win,hwnd,plan['app'],title)
+        require(same_editor(binding,proof['editor'],_editor(win,binding,'caret_guard' in plan)),'CARET_CHANGED')
+        if plan.get('prepare'):require(digest(binding)==proof['window'],'TARGET_CHANGED')
+        offset=caret_guard.verify(win,binding,plan['caret_guard'])
+        require(same_editor(binding,proof['editor'],_editor(win,binding,'caret_guard' in plan)),'CARET_CHANGED')
+        if plan.get('prepare'):
+            require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
+            remaining(win,proof)
+            proof['caret_guard']=_caret_digest(plan['caret_guard']|dict(offset=offset))
     phase('analyze')
     if editor:
         if plan['app']=='hwp' and plan.get('prepare'):
@@ -930,6 +1003,7 @@ def view_plan(win,plan,*,comparison=None):
         result['waited_ms']=waited
     if 'click_guard' in plan:result['guarded_click']=True
     if 'cell_guard' in plan:result['guarded_cell']=True
+    if 'caret_guard' in plan:result.update(guarded_caret=True,offset=offset)
     if editor:
         result['editor_only']=True
         if 'caret_read' in proof:result['caret_read']=proof['caret_read']
@@ -952,7 +1026,7 @@ def act_plan(win,proof,plan,handoff=None):
     expect='expect' in plan or 'expect_digit' in plan
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
                              verify=verify if expect else None,handoff=handoff,click_guard=plan.get('click_guard'),
-                             cell_guard=plan.get('cell_guard'))
+                             cell_guard=plan.get('cell_guard'),caret_request=plan.get('caret_guard'))
     phase('analyze')
     if 'editor' in proof and image is not None:
         require('editor_box' in outcome,'EDITOR_NOT_CONFIRMED')

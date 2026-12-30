@@ -78,7 +78,7 @@ class CellGuard(unittest.TestCase):
                     dict(folder='//host/share'),dict(sheet='[q]'),dict(sheet='A:Z'),dict(sheet='a\nb')):
             with self.assertRaises(ValueError):excel_cell.validate(CELL|opt)
         self.assertTrue({'Open','Activate','Save','Select','Formula','Run','Close'}.isdisjoint(excel_cell.PROPERTIES))
-        with self.assertRaisesRegex(ValueError,'FIXED_EXCEL_READ_ONLY'):
+        with self.assertRaisesRegex(ValueError,'FIXED_OFFICE_READ_ONLY'):
             excel_cell.FocusedWindow(0).scalar(0,'Value2')
 
     def test_eligible_read_only_and_single_use_delivery(self):

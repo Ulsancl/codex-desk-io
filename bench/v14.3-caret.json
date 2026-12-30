@@ -1,0 +1,37 @@
+{
+  "scope": "Generated files in named foreground Word windows and a separate Notepad test tab. No file contents, window names, screenshots or input text included.",
+  "word": {
+    "earlier": {
+      "prepare_ms": 141.935,
+      "act_ms": 284.924,
+      "first_screen_complete": false,
+      "complete_on_new_observation": true,
+      "replayed": false,
+      "saved_paragraphs_matched": 3
+    },
+    "stabilized": {
+      "prepare_ms": 169.126,
+      "act_ms": 789.353,
+      "caret_frames": 5,
+      "offset_reached": true,
+      "settled": true,
+      "displayed_complete": true,
+      "saved_paragraphs_matched": 3
+    },
+    "wrong_offset_blocked": true,
+    "wrong_folder_blocked": true
+  },
+  "notepad": {
+    "named_inserted_and_saved": true,
+    "first_title_changed": true,
+    "explicit_reobservation": true,
+    "active_range_checked": true,
+    "untouched_existing_lines": 2,
+    "only_new_test_tab_closed": true
+  },
+  "synthetic_windows_edit_control": {
+    "offsets_matched": 9,
+    "selection_refused": true
+  },
+  "approval_time_measured": false
+}
