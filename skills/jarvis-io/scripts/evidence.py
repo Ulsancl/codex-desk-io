@@ -235,7 +235,7 @@ def _source(source,plan):
         require(type(selected['sha256']) is str and re.fullmatch('[a-f0-9]{64}',selected['sha256']) and
                 type(selected['first_row']) is int and 1<=selected['first_row']<=1048576 and
                 type(selected['formula_count']) is int and 0<=selected['formula_count']<=20000 and
-                (selected['format'] in ('xlsx','docx','pptx','hwpx','csv','tsv','pdf') or
+                (selected['format'] in ('xlsx','docx','pptx','hwpx','hwp','csv','tsv','pdf') or
                  selected['format']=='image' and 'matrix' in selected) and
                 meta['locator'],'BAD_LOCAL_EVIDENCE')
         meta['local']=dict(selected)

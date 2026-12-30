@@ -1,0 +1,21 @@
+{
+  "counts": {
+    "files": 55,
+    "sections": 64,
+    "body_paragraphs": 154,
+    "top_level_tables": 6,
+    "row_column_slots": 148,
+    "anchors": 115,
+    "unverified_cells": 27,
+    "merges": 8
+  },
+  "cli_pairs": 3,
+  "cli_matches": 3,
+  "median_read_info_first_inspection_ms": 0.4467,
+  "scope": "Read-only aggregate of small, installed program templates. No documents, names, content, metadata values or captures included. No app start or client latency measured.",
+  "windows_istorage": {
+    "independent_header_byte_matches": 55,
+    "independent_section_byte_matches": 64
+  },
+  "source_files_unchanged": true
+}

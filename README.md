@@ -83,7 +83,7 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 넓은 표에서 한 칸이 바뀌는 등 변화가 작으면 [변경된 부분 확대](skills/jarvis-io/windows/references/mcp.md) 옵션 `change_preview:true`를 사용할 수 있습니다. 처음 선택한 범위 안에서 변경된 부분과 주변만 보여 줍니다. 여러 곳이 넓게 바뀌면 원래 범위 전체를 다시 보여 줍니다.
 
-한글·한셀·한쇼·한워드·한PDF는 창 제목에 포함되는 파일명과 상위 폴더를 함께 확인합니다. 한국어 한컴오피스 2024에서 시험했습니다. [한컴 문서 선택 예시](skills/jarvis-io/windows/references/targets.md)에서 앱별 차이를 확인하세요. `.hwp`는 열린 창에서, `.hwpx`는 열린 창과 로컬 파일에서 판독할 수 있습니다.
+한글·한셀·한쇼·한워드·한PDF는 창 제목에 포함되는 파일명과 상위 폴더를 함께 확인합니다. 한국어 한컴오피스 2024에서 시험했습니다. [한컴 문서 선택 예시](skills/jarvis-io/windows/references/targets.md)에서 앱별 차이를 확인하세요. `.hwp`와 `.hwpx`는 열린 창과 로컬 저장본을 구분해서 읽습니다.
 
 한글·한셀·한워드는 편집 영역만 골라 읽을 수 있습니다. 한글에서 이미 열린 HWPX 사본은 커서와 앞뒤 문구를 확인한 뒤 한 줄을 입력하고 저장할 수 있습니다. 저장 결과는 파일을 다시 읽어 확인합니다.
 
@@ -163,7 +163,11 @@ python -I -B -X utf8 skills/jarvis-io/scripts/evidence.py examples/evidence.json
 
 예제는 가상의 접수 현황과 반별 집계를 비교합니다. 다섯 항목 중 세 항목이 일치하고, 한 항목은 숫자가 다르며, 나머지 한 항목은 한쪽 숫자가 없습니다. 0명과 미집계를 구분합니다. 공개 주소는 출처 표시용입니다. 이 명령은 웹에 연결하지 않습니다.
 
-[한글 HWPX와 PowerPoint](skills/jarvis-io/references/office.md)는 원본을 수정하지 않고 문단·병합 표·삽입 그림을 읽습니다. PowerPoint의 범주형 차트는 저장된 계열 값도 읽습니다. 한글 구역 번호와 인쇄된 쪽 번호는 다를 수 있습니다. 예전 `.hwp` 형식은 지원하지 않습니다.
+[한글 HWPX와 PowerPoint](skills/jarvis-io/references/office.md)는 원본을 수정하지 않고 문단·병합 표·삽입 그림을 읽습니다. PowerPoint의 범주형 차트는 저장된 계열 값도 읽습니다. 한글 구역 번호와 인쇄된 쪽 번호는 다를 수 있습니다.
+
+HWP 5는 `node jarvis.mjs office`로 본문과 표를 읽고 `find`와 `tables`로 문구 검색과 대조를 할 수 있습니다. 보호 문서는 중단하며 HWP 편집과 수식 재계산은 지원하지 않습니다.
+
+본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. [한컴 문서 형식 안내](https://swlab.hancom.com/support/downloadCenter/hwpOwpml)
 
 [PDF 페이지 읽기](skills/jarvis-io/references/pdf.md)에서는 한 번에 최대 16쪽을 선택해 본문, 그림과 문구 위치를 대조합니다. 이미지로만 구성된 페이지에는 선택적으로 Windows OCR을 사용합니다. 주석과 상호작용 양식 값은 별도 확인이 필요합니다. 로컬 PDF 처리에는 Pillow와 pypdfium2가 필요하며 시험에 사용한 버전은 13.0.0과 5.13.0입니다.
 
@@ -205,7 +209,7 @@ node jarvis.mjs fill verify template.docx items.xlsx examples/fill.json individu
 
 형식이 다른 자료에서 문구를 확인할 때는 [원문 검색](skills/jarvis-io/references/find.md)을 사용하세요. `find`는 예를 들어 엑셀 B12, 워드 표의 5행 1열, PDF의 1쪽처럼 위치를 돌려줍니다. 원본 경로와 인용 문구 주변은 기본 응답에 넣지 않습니다.
 
-[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWPX·PPTX·PDF·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
+[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWP·HWPX·PPTX·PDF·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
 
 ```powershell
 node jarvis.mjs report create examples/evidence.json sample-source

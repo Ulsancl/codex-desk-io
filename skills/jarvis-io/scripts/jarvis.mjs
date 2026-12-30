@@ -22,7 +22,7 @@ const commands={
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',
   picture:'IMAGE PLAN.json [--out-dir FOLDER]  사진과 표 읽기',
   grid:'IMAGE BOOK.xlsx SHEET RANGE PLAN.json [--details]  표와 엑셀 셀 대조',
-  office:'FILE PLAN.json [--out-dir FOLDER]  HWPX 또는 PPTX 구역과 표 분석',
+  office:'FILE PLAN.json [--out-dir FOLDER]  HWP 5·HWPX·PPTX 구역과 표 분석',
   edit:'check|create|verify SOURCE PLAN.json [COPY]  DOCX, HWPX, PPTX의 선택한 문구 수정',
   pdf:'FILE.pdf PLAN.json [--out-dir FOLDER]  페이지별 판독',
   sheet:'create|create-read|read|read-book ...  새 통합 문서 또는 범위 판독',
@@ -46,7 +46,8 @@ function help(command){
   console.log(['Jarvis IO v'+releaseVersion(),'node jarvis.mjs 명령 [인수]',
     ...entries.map(([key,label])=>'  '+key+' '+label),
     'picture와 grid는 OCR 환경을 사용합니다. PDF, Office, tables에서 그림 속 글자를 읽을 때는 명령 앞에 --ocr를 붙이세요.',
-    '실제 화면 조작은 사용자가 선택한 앱과 CLI의 개별 승인 절차를 따릅니다.'].join('\n'));
+    '실제 화면 조작은 사용자가 선택한 앱과 CLI의 개별 승인 절차를 따릅니다.',
+    '본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.'].join('\n'));
 }
 
 async function runPython(command,args,useVision){
