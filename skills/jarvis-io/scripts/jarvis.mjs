@@ -12,6 +12,7 @@ const python={
 };
 const commands={
   check:'[--json]  이 PC의 구성과 예제 처리 결과를 한국어로 한 번에 확인',
+  apps:'[APP] [--json]  앱별 지원 형식, 허용 동작과 조건 표시. 실제 창에 접근하지 않음',
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
   selftest:'[--quick]  합성 예제로 실제 동작 확인. 앱과 브라우저는 열지 않음',
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
@@ -105,6 +106,14 @@ export async function main(argv){
     argument(!args.length||args.length===1&&args[0]==='--quick');
     const {doctor}=await import('./doctor.mjs');
     print(await doctor({quick:args[0]==='--quick'}));
+  }else if(name==='apps'){
+    const asJSON=args.at(-1)==='--json';
+    if(asJSON)args.pop();
+    argument(args.length<=1&&(!args.length||/^[a-z][a-z_]{1,31}$/.test(args[0])));
+    const {describeApps,describeText}=await import('./apps.mjs');
+    const result=describeApps(health(resolvePython().vision),args[0]);
+    if(asJSON)print(result);
+    else console.log(describeText(result));
   }else if(name==='health'){
     argument(!args.length);
     print(health(resolvePython().vision));

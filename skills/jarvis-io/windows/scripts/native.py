@@ -18,7 +18,7 @@ import unicodedata
 
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from window_frame import APPS, PROFILES, HANCOM, NAV_KEYS, WindowSlice, require, no_duplicates, validate_owner
+from window_frame import APPS, PROFILES, HANCOM, LIBREOFFICE, NAV_KEYS, WindowSlice, require, no_duplicates, validate_owner
 from native_api import Desktop, EDITORS, InputRace
 from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
@@ -62,6 +62,7 @@ def folder_name(app,folder):
 def document_title(app,name,title,folder=None):
     """Match the complete visible file name, including a possible dirty marker."""
     document_name(app,name)
+    if app in LIBREOFFICE:return title in _captions(app,name,folder)
     if app in HANCOM:
         return any(title.lower()==candidate.lower() for candidate in _captions(app,name,folder))
     suffixes=PROFILES[app].suffixes
@@ -92,6 +93,12 @@ def _captions(app,name,folder=None):
         yield from ('Calculator','계산기')
         return
     document_name(app,name)
+    if app in LIBREOFFICE:
+        require(folder is None,'UNEXPECTED_FOLDER')
+        for separator in ('-','–','—'):
+            for mark in ('','*'):
+                yield f'{mark}{name} {separator} {PROFILES[app].suffixes[0]}'
+        return
     if app in HANCOM:
         base=folder_name(app,folder)
         for path in dict.fromkeys((base,base.rstrip('\\')+'\\')):
@@ -400,6 +407,8 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                caret_request=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
+    if proof.get('app') in LIBREOFFICE and type(action) is dict and action.get('op')=='click':
+        require('guard' in proof and click_guard is not None,'GUARDED_CLICK_REQUIRED')
     if 'only_save' in proof:
         require(not handoff and proof.get('app')=='excel' and proof.get('editor') and
                 type(action) is dict and action.get('op')=='save' and
@@ -493,7 +502,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
                 raise ValueError('SCENE_CHANGED')
             time.sleep(.025)
     before=confirm_frame()
-    if b.target.app in HANCOM and action['op'] in MOUSE:
+    if (b.target.app in HANCOM or b.target.app in LIBREOFFICE) and action['op'] in MOUSE:
         # Some WPF controls are not drawn by PrintWindow. A stable black area
         # is not evidence that the real control beneath it is safe to click.
         x,y=action['point']
@@ -563,7 +572,8 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
     if caret_request is not None:result['guarded_caret']=True
     deadline=time.perf_counter()+timeout/1000
     t=b.target
-    navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
+    navigation=(not scope and (t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') or
+                t.app in LIBREOFFICE) and
                 action['op'] in ('click','scroll') and verify is None)
     cell_transition=bool(scope and t.app=='excel' and action['op']=='commit_cell' and handoff)
     caret_transition=caret_request is not None
@@ -870,6 +880,8 @@ def parse(plan,execute):
         require(type(editor) is bool and (not editor or ('document' in plan and
                  not plan.get('crop') and (batch or plan.get('preview') is True))),'EDITOR_REQUIRES_NAMED_DOCUMENT')
         require(not execute and type(plan.get('app')) is str and plan.get('app') in APPS,'SPECIFY_APP')
+        if plan['app'] in LIBREOFFICE:
+            require('document' in plan and 'hwnd' in plan,'EXACT_WINDOW_REQUIRED')
         require(not editor or plan['app'] in EDITORS,'EDITOR_UNAVAILABLE_FOR_APP')
         require(type(plan.get('prepare',False)) is bool,'BAD_PREPARE')
         if 'wait_for_caret_ms' in plan:

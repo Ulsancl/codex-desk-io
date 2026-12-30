@@ -2,6 +2,8 @@
 
 사용자가 허용한 컴퓨터와 문서만 확인한다. 앱 이름과 파일 확장자는 아래 표에서 선택한다. `health.applications`는 이 버전에서 지원하는 요청 형식이다. 앱 설치 여부나 실제 입력 권한은 별도다.
 
+`node jarvis.mjs apps`로 로컬 서버가 알려 주는 기능 목록을 확인한다. `apps excel`은 Excel 하나만, `apps --json`은 전체 목록을 구조화해 반환한다. 실제 앱을 실행하거나 열린 창을 나열하지 않는다.
+
 | app | 문서 | 독립 모드의 동작 |
 |---|---|---|
 | `calculator` | 계산기 기본 창 | 마우스, 숫자 한 자리 |
@@ -18,6 +20,18 @@
 | `hshow` | .pptx, .show | 한쇼 마우스 이동·클릭·스크롤 |
 | `hword` | .docx | 마우스, 편집 영역 판독 |
 | `hpdf` | .pdf | 한PDF의 열린 문서 스크롤 |
+| `lo_writer` | .odt, .docx | LibreOffice Writer의 화면 판독·포인터 이동·스크롤·확인된 버튼 클릭. 실험 기능 |
+| `lo_calc` | .ods, .xlsx | LibreOffice Calc의 화면 판독·포인터 이동·스크롤·확인된 버튼 클릭. 실험 기능 |
+| `lo_impress` | .odp, .pptx | LibreOffice Impress의 화면 판독·포인터 이동·스크롤·확인된 버튼 클릭. 실험 기능 |
+| `lo_draw` | .odg, .pdf | LibreOffice Draw의 화면 판독·포인터 이동·스크롤·확인된 버튼 클릭. 실험 기능 |
+
+## LibreOffice의 실험 기능
+
+Windows용 [공식 프레임 종류](https://github.com/LibreOffice/core/blob/master/vcl/inc/win/saldata.hxx)와 실행 프로세스, 문서 확장자와 제품명을 함께 대조한다. 네 앱은 같은 프로세스와 창 종류를 쓸 수 있으므로 그 둘만 확인해서는 대상을 구분할 수 없다.
+
+- `locate`로 문서명을 확인한 후 `observe`에 `document`와 `hwnd`를 모두 넣는다. 전체 파일명 뒤에 제품명이 나오는 일반 창을 대상으로 한다. 제목이 생략·변형되거나 대화상자가 떠 있으면 추측하지 않는다.
+- 클릭은 [`click_guard`로 확인한 버튼](mcp.md)에만 허용한다. 접근성 정보나 활성 상태를 확인할 수 없으면 클릭하지 않는다. 저장·제출 등 버튼의 실제 결과에 따라 사용자의 별도 승인이 필요하다. 직접 타이핑과 키보드 저장은 지원하지 않는다.
+- 네 앱은 모의 창에서 경계 조건을 확인했다. 실제 LibreOffice의 조작과 접근성 제공 여부는 설치한 컴퓨터에서 별도로 확인해야 한다. ODS·ODT·ODP 파일의 [저장본 판독](../../references/open-document.md)은 이 기능과 독립적이다.
 
 ## 화면을 캡처하기 전
 

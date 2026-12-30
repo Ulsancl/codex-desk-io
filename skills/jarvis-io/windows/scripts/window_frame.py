@@ -45,6 +45,7 @@ NAV_KEYS={'left':0x25,'up':0x26,'right':0x27,'down':0x28,
           'line_start':0x24,'line_end':0x23,'page_up':0x21,'page_down':0x22,
           'document_start':0x24,'document_end':0x23}
 HANCOM=frozenset(('hwp','hcell','hshow','hword','hpdf'))
+LIBREOFFICE=frozenset(('lo_writer','lo_calc','lo_impress','lo_draw'))
 PROFILES={
     'calculator':AppSpec(('applicationframehost.exe','calculatorapp.exe','calculator.exe'),
         ('ApplicationFrameWindow','Windows.UI.Core.CoreWindow','CalcFrame'),(),(),POINTER+('digit',)),
@@ -62,7 +63,13 @@ PROFILES={
     'hpdf':AppSpec(('hpdf.exe',),(),('한PDF',),('.pdf',),('scroll',)),
     'sumatra':AppSpec(('sumatrapdf.exe','sumatrapdf64.exe'),('SUMATRA_PDF_FRAME',),('SumatraPDF',),('.pdf',),('scroll',)),
     'acrobat':AppSpec(('acrobat.exe','acrord32.exe'),('AcrobatSDIWindow',),
-        ('Adobe Acrobat','Adobe Acrobat Reader','Adobe Acrobat Reader DC','Adobe Acrobat Pro'),('.pdf',),('scroll',))
+        ('Adobe Acrobat','Adobe Acrobat Reader','Adobe Acrobat Reader DC','Adobe Acrobat Pro'),('.pdf',),('scroll',)),
+    # The applications share an executable and frame class. Both the document
+    # type and exact product suffix are also required. Never edit a document.
+    'lo_writer':AppSpec(('soffice.bin',),('SALFRAME',),('LibreOffice Writer',),('.odt','.docx'),POINTER),
+    'lo_calc':AppSpec(('soffice.bin',),('SALFRAME',),('LibreOffice Calc',),('.ods','.xlsx'),POINTER),
+    'lo_impress':AppSpec(('soffice.bin',),('SALFRAME',),('LibreOffice Impress',),('.odp','.pptx'),POINTER),
+    'lo_draw':AppSpec(('soffice.bin',),('SALFRAME',),('LibreOffice Draw',),('.odg','.pdf'),POINTER)
 }
 APPS={name:frozenset(profile.processes) for name,profile in PROFILES.items()}
 
@@ -83,6 +90,12 @@ def validate_identity(app, process, title, kind, active, expected):
     else:
         require(active, "Not the foreground window")
         require(bool(expected), "Expected window title digest required")
+    if app in LIBREOFFICE:
+        profile=PROFILES[app]
+        pattern=(r'\*?([^\\/:*?"<>|\x00-\x1f]+) [-–—] '+re.escape(profile.suffixes[0]))
+        m=re.fullmatch(pattern,title)
+        require(m and any(m[1].casefold().endswith(s) and len(m[1])>len(s)
+                          for s in profile.extensions),'CHECK_DOCUMENT_TITLE')
     digest=hashlib.sha256(title.encode("utf-8")).hexdigest()
     require(title and (not expected or digest==expected.lower()), "Window title mismatch")
     return digest
