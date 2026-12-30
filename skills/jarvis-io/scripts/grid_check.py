@@ -54,7 +54,8 @@ def _plan(sheet,address,options):
     area={k:options[k] for k in ('grid','crop') if k in options}
     visual_plan={'regions':[dict(id='source',**area)],'masks':options.get('masks',[])}
     visual.validate(visual_plan)
-    require(not set(pcts).intersection(grid.get('integer_columns',[])),'CONFLICTING_FORMAT')
+    require(not set(pcts).intersection(grid.get('integer_columns',[])+grid.get('hangul_columns',[])),
+            'CONFLICTING_FORMAT')
     return (l,t,r,b),visual_plan
 
 
@@ -163,7 +164,7 @@ def check_image(image,data,sheet,address,options,*,details=False,reader=None):
                     text=format(value,'f') if isinstance(value,Decimal) else value
                     require(len(text)<=1024,'SAVED_TEXT_TOO_LONG')
                     row['stored']=text
-                for k in ('digit_check','digit_candidate','ocr_candidate'):
+                for k in ('digit_check','digit_candidate','ocr_candidate','hangul_check','initial_state'):
                     if k in item:row[k]=item[k]
         rows.append(row)
     counts=Counter(row['state'] for row in rows)
