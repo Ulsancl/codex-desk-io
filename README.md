@@ -23,6 +23,8 @@ node jarvis.mjs check
 
 ### 파일 작업과 연결 확인
 
+**그림판에서 연속으로 그리기**는 [그림판 전용 안내](skills/jarvis-io/windows/references/paint-repeat.md)를 참고하세요. 매번 다음 선을 결정할 때 앞선 결과 화면을 활용합니다. 같은 그림을 다시 그려 달라는 요청에서는 검토한 입력과 각 단계의 기준 화면이 있을 때 중간 출력 비용을 줄입니다. [실제 소요 시간과 픽셀 대조](bench/README.md)
+
 **마우스 드래그**는 그림판·Word·Excel·메모장·PowerPoint의 [지정한 영역](skills/jarvis-io/windows/references/drag.md) 안에서 한 번에 한 획을 입력합니다. 기본 제공 Computer Use 없이 독립 실행판과 CLI 서버에서 사용할 수 있습니다. 전용 시험 창에서 마우스 입력 24획을 확인했으며 각 앱의 도구와 입력 결과는 별도로 확인해야 합니다.
 
 설치 후 Codex의 새 대화에서 `$jarvis-io`를 부르거나, 압축을 푼 폴더에서 `node jarvis.mjs help`로 [통합 명령](skills/jarvis-io/references/commands.md)을 확인하세요. 이 명령은 임의의 프로그램 실행이나 화면 입력을 지원하지 않습니다.

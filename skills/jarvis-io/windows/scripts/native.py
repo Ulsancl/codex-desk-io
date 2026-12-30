@@ -418,9 +418,13 @@ def _caret_anchor(scope):
 
 
 def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None,
-               caret_request=None):
+               caret_request=None,drag_offer=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
+    require('paint_repeat' not in proof,'PAINT_REPEAT_ONLY')
+    if drag_offer is not None:
+        require('drag_area' in proof and proof.get('app')=='paint' and not handoff and callable(drag_offer),
+                'PAINT_DRAG_ONLY')
     if 'drag_area' in proof or (type(action) is dict and action.get('op')=='drag'):
         require('drag_area' in proof and drag.available(proof.get('app')) and not handoff and
                 not verify and type(action) is dict and action.get('op')=='drag','DRAG_TICKET_REQUIRED')
@@ -451,7 +455,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                 and secrets.compare_digest(_caret_digest(caret_request),proof['caret_guard']),
                 'GUARDED_CARET_REQUIRED')
     with win.exclusive():
-        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request)
+        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request,drag_offer)
 
 
 def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None,caret_request=None):
@@ -542,7 +546,26 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
     return b,scope
 
 
-def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None,caret_request=None):
+def dispatch_reviewed(win,b,action,baseline,proof):
+    """Send one preflighted gesture under the caller's exclusive lock."""
+    check(win)
+    control=getattr(win,'control',None)
+    try:
+        with during_dispatch(win,proof):
+            phase('dispatch','unknown')
+            count=win.dispatch(b,action,baseline)
+        phase('verify','sent')
+        if control:control.delivery='sent'
+        return count
+    except InputRace:
+        phase('settle','not_sent')
+        raise
+    except Exception:
+        if control:control.delivery='unknown'
+        raise
+
+
+def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None,caret_request=None,drag_offer=None):
     validate(action)
     require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
     control=getattr(win,'control',None)
@@ -571,20 +594,11 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
             if not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
                 raise
         else:
-            check(win)
             try:
-                with during_dispatch(win,proof):
-                    phase('dispatch','unknown')
-                    count=win.dispatch(b,action,baseline)
-                phase('verify','sent')
-                if control:control.delivery='sent'
+                count=dispatch_reviewed(win,b,action,baseline,proof)
                 break
             except InputRace:
-                phase('settle','not_sent')
                 if not control:raise
-            except Exception:
-                if control:control.delivery='unknown'
-                raise
         # Only the known pre-dispatch branch can arrive here. A fresh frame must
         # still match the reviewed frame, process, editor, selection and caret.
         phase('settle')
@@ -632,9 +646,9 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                     new.calculator_content!=b.calculator_content):
                 raise ValueError('TARGET_CHANGED')
             if dragging:require(new.client==b.client,'TARGET_CHANGED')
-            activity=win.activity() if handoff or caret_transition else None
+            activity=win.activity() if handoff or caret_transition or drag_offer else None
             post_scope=_editor(win,new,caret_transition) if scope else None
-            captured=stamp(win) if handoff else None
+            captured=stamp(win) if handoff or drag_offer else None
             after=stable_frame(win,new)
             if action['op']=='move' or dragging:
                 _,x,y=win.activity()
@@ -657,24 +671,36 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
             result.pop('editor_box',None)
             result.pop('editor_caret',None)
             return result,None
-        observed=None if scope else framehash(after)
-        changed=observed!=proof['image'] if not scope else False
         if dragging:
             # Toolbar and title changes outside the region do not count.
             # A brush preview inside it can still change the image.
-            crop=framehash(after.crop(drag.rectangle(proof['drag_area'],new)))
+            crop=rgb_digest(after,drag.rectangle(proof['drag_area'],new)).hex()
             area_changed=crop!=proof['drag_image']
             now=time.perf_counter()
-            if candidate!=crop:
-                candidate=crop
+            state=(crop,new,activity)
+            if candidate!=state:
+                candidate=state
                 since=now
             settled=area_changed and now-since>=.06
             if settled or now>=deadline:
-                result.update(changed=changed,drag_area_changed=area_changed,settled=settled,
+                observed=framehash(after)
+                result.update(changed=observed!=proof['image'],drag_area_changed=area_changed,settled=settled,
                               status='CHECK_DRAG_RESULT' if settled else 'DRAG_UNCONFIRMED')
+                if drag_offer and settled and result['pointer_at_target'] and new==b and activity==win.activity():
+                    remaining(win,proof)
+                    remaining(win,captured)
+                    check(win)
+                    next_proof={'v':1,'app':'paint','hwnd':t.hwnd,'title':t.title_digest,
+                                'window':proof['window'],'image':observed,'activity':list(activity),
+                                'drag_area':list(proof['drag_area']),'drag_document':proof['drag_document'],
+                                'drag_image':crop,**captured}
+                    drag_offer(next_proof)
+                    result.update(next_action='drag',drag_area=list(proof['drag_area']))
                 return result,after
             time.sleep(.02)
             continue
+        observed=None if scope else framehash(after)
+        changed=observed!=proof['image'] if not scope else False
         if navigation:
             # A thumbnail can update before the actual slide or page. Require
             # a matching pair over an interval. Never synthesize another input.
@@ -978,12 +1004,14 @@ def parse(plan,execute):
                     'NAMED_ACTION_REQUIRED')
             require(plan.get('preview') and not plan.get('crop'),'FULL_TARGET_REVIEW_REQUIRED')
     elif plan.get('op')=='act':
-        keys.update({'ticket','action'})
+        keys.update({'ticket','action','prepare_drag'})
         require(execute,'EXECUTE_REQUIRED')
         require(plan.get('preview') or 'expect' in plan or 'expect_digit' in plan,'RESULT_CHECK_REQUIRED')
         validate(plan.get('action'))
+        if 'prepare_drag' in plan:
+            require(type(plan['prepare_drag']) is bool and plan['action']['op']=='drag','PAINT_DRAG_ONLY')
         if plan['action']['op']=='drag':
-            require(plan.get('preview') is True and set(plan)<={'op','preview','action','ticket'},
+            require(plan.get('preview') is True and set(plan)<={'op','preview','action','ticket','prepare_drag'},
                     'DRAG_REQUIRES_FULL_PREVIEW')
     else:
         raise ValueError('INVALID_REQUEST')
@@ -1036,7 +1064,7 @@ def view_plan(win,plan,*,comparison=None,change_wait=None):
         area=list(plan['drag_area'])
         box=drag.rectangle(area,binding)
         proof.update(drag_area=area,drag_document=digest(plan['document']),
-                     drag_image=framehash(image.crop(box)))
+                     drag_image=rgb_digest(image,box).hex())
         require(tuple(proof['activity'])==win.activity(),'USER_ACTIVE')
         remaining(win,proof)
     if 'click_guard' in plan:
@@ -1132,8 +1160,11 @@ def act_plan(win,proof,plan,handoff=None):
         result=details(image,{**plan,'preview':False})
         return None if result.get('reason') in ('AMBIGUOUS_TEXT','INCONCLUSIVE_DIGIT') else result.get('verified')
     expect='expect' in plan or 'expect_digit' in plan
+    preparing_drag=plan.get('prepare_drag',False)
+    require(not preparing_drag or handoff is not None,'PAINT_DRAG_ONLY')
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
-                             verify=verify if expect else None,handoff=handoff,click_guard=plan.get('click_guard'),
+                             verify=verify if expect else None,handoff=None if preparing_drag else handoff,
+                             drag_offer=handoff if preparing_drag else None,click_guard=plan.get('click_guard'),
                              cell_guard=plan.get('cell_guard'),caret_request=plan.get('caret_guard'))
     phase('analyze')
     if 'editor' in proof and image is not None:
@@ -1188,9 +1219,10 @@ def run_cli(win,args,plan,out,start):
     if plan.get('ocr'):
         from local_ocr import engine
         engine(plan.get('lang'))
+    next_drag=[]
     if args.execute:
         proof=consume(plan['ticket'])
-        outcome=act_plan(win,proof,plan)
+        outcome=act_plan(win,proof,plan,next_drag.append if plan.get('prepare_drag') else None)
     else:
         proof,outcome=view_plan(win,plan)
     check(win)
@@ -1199,7 +1231,8 @@ def run_cli(win,args,plan,out,start):
             file.write(base64.b64decode(outcome.pop('png'),validate=True))
         outcome['image_written']=True
     check(win)
-    if not args.execute and plan.get('prepare'):
+    if next_drag:proof=next_drag[0]
+    if next_drag or (not args.execute and plan.get('prepare')):
         left=remaining(win,proof)
         outcome.update(ticket=save_proof(proof),ttl_ms=left)
     control=getattr(win,'control',None)
