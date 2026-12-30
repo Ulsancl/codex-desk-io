@@ -57,7 +57,8 @@ export async function doctor({quick=false}={}){
     publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','web/scripts/section.mjs','scripts/evidence.py']),
     fileModules:{
       engine:has(here,['engine.py','goal_graph.py','run_state.py','run_tasks.py','desktop_goal.py','search_worker.mjs','percent_labels.py','recovery.py']),
-      chromeBridge:has(here,['page_bridge.py'])&&has(home,['web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
+      safeEntry:has(here,['entry_once.py','confirm.py','recovery.py'])&&has(desktop,['entry_readback.py','word_body.py']),
+      chromeBridge:has(here,['page_bridge.py','chrome_link.py'])&&has(home,['web/extension/auto-worker.mjs','web/auto/handoff.js','web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),

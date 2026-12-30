@@ -6,13 +6,15 @@ import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
-  run:'engine.py',receive:'page_bridge.py',
+  run:'engine.py',receive:'page_bridge.py',chrome:'chrome_link.py',entry:'entry_once.py',
   confirm:'confirm.py',
   word:'word.py',cached:'read_cached.py',pdf:'pdf_reader.py',office:'office_read.py',edit:'office_edit.py',
   picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py',tables:'tables.py',
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',
+  chrome:'pair --extension ID --site ORIGIN | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
   run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume | --recover-once] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
   receive:'--extension ID --url URL --out NEW.json  선택한 Chrome 표를 한 번만 수신',
   confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
@@ -123,7 +125,7 @@ export async function main(argv){
     argument(!args.length);
     print(health(resolvePython().vision));
   }else if(Object.hasOwn(python,name)){
-    return runPython(name,args,ocr||name==='picture'||name==='grid');
+    return runPython(name,args,ocr||name==='picture'||name==='grid'||name==='entry');
   }else if(name==='diff'){
     const {difference}=await import('./difference.mjs');
     print(await difference(args));

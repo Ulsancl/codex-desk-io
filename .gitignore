@@ -20,3 +20,4 @@ Thumbs.db
 *.claim
 .venv/
 ~$*
+jarvis-pair.json
