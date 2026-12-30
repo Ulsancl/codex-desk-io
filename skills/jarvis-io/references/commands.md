@@ -18,6 +18,8 @@ node $jarvis selftest
 
 ## 확인 단계
 
+Excel·Word·텍스트에 같은 결론을 반영했다면 [`confirm` 사용법](research-workflow.md)에 따라 세 저장 위치를 한 명령으로 검사한다.
+
 1. `doctor --quick`은 필수 파일과 알려진 런타임 경로, 메모리 내 바이트 검사 방식을 확인한다. `runtimeFound`는 경로 존재 여부다.
 2. `doctor`는 현재 환경에서 워드, 엑셀, PDF 모듈 및 OCR 언어를 실제로 불러본다. `xlsx`, `docx`, `reports`, `grid` 등 필요한 기능의 결과를 확인한다. 이미지 첨부에는 `imagesInWord`도 필요하다. 검사만으로 설치나 접근 권한을 변경하지 않는다.
 3. `health`는 설치된 코드에서 `jarvis_io`를 잠시 시작해 실제 표준 입출력으로 초기화, 도구 목록, 상태 요청만 보낸다. `communicated:true`는 이 검사가 성공했다는 뜻이다. `windowAccess:false`와 `inputTested:false`가 정상이다. 현재 Codex 프로필의 등록·승인 여부나 브라우저 연결은 판정하지 않는다. [CLI 등록 및 실제 시험](../windows/references/mcp.md)을 별도로 구분한다.

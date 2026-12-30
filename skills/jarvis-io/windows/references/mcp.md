@@ -189,6 +189,8 @@ Windows 64비트의 실제 Excel 전경 그리드에서만 검사한다. [지정
 
 ## 문서 작업
 
+`prepare_finish:true`는 `cell_guard` 또는 `caret_guard`로 확인한 한 줄을 입력할 때만 사용한다. [검토 후 확정·저장](../../references/research-workflow.md)의 절차를 따른다. 활성화와 저장은 각기 별도 요청이다. 전경 창 전환 기능은 독립 실행판에서만 제공한다.
+
 우선 `health.applications`에서 해당 앱에 허용된 동작을 확인한다. 창 번호가 없으면 [`locate`](targets.md)에 앱과 확장자를 포함한 파일명을 전달한다. `folder_required`가 참이면 `locate`와 `observe`에 알고 있는 상위 폴더의 경로를 `folder`로 함께 전달한다. 선택한 파일이 정확히 하나일 때만 그 창 번호를 돌려준다. `locate`는 이전 입력용 확인 정보를 폐기하므로 `observe`와 `act` 사이에 호출하지 않는다.
 
 읽기만 하고 글자·색·그림을 함께 확인할 때는 `observe`에 [`regions`와 `masks`](../../references/visual.md)를 지정한다. 한 화면에서 최대 12곳을 확인하고 필요한 결과만 돌려받는다. 이 경우 최상위 `preview`를 생략하고 입력은 준비하지 않는다.

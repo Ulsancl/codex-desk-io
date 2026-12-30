@@ -13,6 +13,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 | 요청 | 우선 경로 | 확인할 결과 |
 |---|---|---|
+| 공개 웹 조사부터 Excel·Word·메모장으로 정리하고 저장 | [처음 조사한 자료를 문서에 반영](references/research-workflow.md) | 공개 표와 실제 그림 판독, 정확한 대상 창 전환, 입력과 저장 분리, 세 파일 재검증 |
 | 서로 다른 문서의 표를 직접 대조하고 보고서 작성 | [파일별 표 범위 지정](references/tables.md)으로 `tables read`, `compare`, `report`, `verify` | 정확한 원본과 영역, 머리글과 행 키, 사본과 원출처 구별, 수식 저장값 |
 | ODS·ODT·ODP를 읽고 엑셀·워드 등과 대조 | [OpenDocument 안내](references/open-document.md)의 시트·본문·슬라이드 선택 | 반복 행·열, 병합, 숨김, 저장된 계산 결과와 화면 차이 |
 | 코드·상태·안내 문구의 정확한 표기 비교 | [문구 대조](references/tables.md)에서 `value_kind`를 `text`로 지정 | 앞자리 0과 대소문자, 항목별 누락과 출처, 숫자 셀의 표시 형식 |

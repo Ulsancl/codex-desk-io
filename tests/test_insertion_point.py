@@ -47,6 +47,20 @@ def surface(app='word'):
 
 
 class Coordinates(unittest.TestCase):
+    def test_word_header_cannot_issue_a_typing_ticket(self):
+        w=surface()
+        reader=Reader()
+        reader.fields['StoryType']=7
+        s=Session(w)
+        self.addCleanup(s.close)
+        original=guard.verify
+        with patch('caret_guard.verify',side_effect=lambda win,b,o:original(win,b,o,provider=lambda ctrl:reader)):
+            with self.assertRaisesRegex(ValueError,'MAIN_TEXT_REQUIRED'):
+                s.call('observe',w.plan()|dict(hwnd=21,preview=True,prepare=True,
+                                               editor_only=True,caret_guard=WORD))
+        self.assertEqual(w.calls,0)
+        self.assertIsNone(s.pending)
+
     def test_no_unknown_parameters_or_nonliteral_locations(self):
         self.assertEqual(guard.validate(WORD),('word','C:\\sample\\probe.docx'))
         self.assertEqual(guard.validate(NOTE),('notepad','probe.txt'))
@@ -159,6 +173,47 @@ class Insertion(unittest.TestCase):
 
     def observe(self):return self.s.call('observe',self.view)
     def send(self,key,**kw):return self.s.call('act',self.request|dict(ticket=key,timing=True)|kw)
+
+    def test_reviewed_finish_has_scope_and_does_not_save_automatically(self):
+        first=self.send(self.observe()['ticket'],prepare_finish=True)
+        self.assertEqual(first['next_action'],'save')
+        self.assertTrue(first['settled'] and first['offset_reached'] and first['png'])
+        self.assertEqual(self.w.calls,1)
+        with self.assertRaisesRegex(ValueError,'FINISH_ONLY_TICKET'):
+            self.s.call('act',dict(ticket=first['ticket'],preview=True,
+                                   action=dict(op='save',document='other.docx')))
+        self.assertEqual(self.w.calls,1)
+
+    def test_finish_rejects_changed_offset_and_mixed_modes(self):
+        with self.assertRaises(ValueError):self.send(self.observe()['ticket'],prepare_finish=True,prepare_next=True)
+        self.reached=2
+        result=self.send(self.observe()['ticket'],prepare_finish=True)
+        self.assertFalse(result.get('settled',False))
+        self.assertNotIn('ticket',result)
+
+    def test_save_only_waits_for_exact_reviewed_frame_without_retyping(self):
+        reply=self.send(self.observe()['ticket'],prepare_finish=True)
+        good=self.w.frame.copy()
+        count=[0]
+        def later():
+            count[0]+=1
+            self.w.frame=good.copy()
+            if count[0]<=5:self.w.frame.putpixel((10,15),(5,6,7))
+        self.w.before=later
+        out=self.s.call('act',dict(ticket=reply['ticket'],action=dict(op='save',document=self.w.name),
+                                    preview=True))
+        self.assertEqual(out['status'],'SAVE_SENT_CHECK_FILE')
+        self.assertEqual(self.w.calls,2)
+        self.assertGreater(count[0],5)
+
+    def test_finish_cannot_save_after_edit_elsewhere(self):
+        reply=self.send(self.observe()['ticket'],prepare_finish=True)
+        self.w.before=None
+        self.w.frame.putpixel((16,41),(229,120,110))
+        with self.assertRaisesRegex(ValueError,'SCENE_CHANGED'):
+            self.s.call('act',dict(ticket=reply['ticket'],action=dict(op='save',document=self.w.name),
+                                    preview=True))
+        self.assertEqual(self.w.calls,1)
 
     def test_final_character_must_be_drawn_before_confirming_a_stable_result(self):
         start=self.observe()

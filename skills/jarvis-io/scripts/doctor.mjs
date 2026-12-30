@@ -59,6 +59,8 @@ export async function doctor({quick=false}={}){
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),
+      confirm:has(here,['confirm.py','local_files.py','package_io.py','read_cached.py','grid_check.py']),
+      publicEvidence:has(home,['web/scripts/evidence-pack.mjs']),
       chart:has(here,['chart_check.py','pptx_reader.py','read_cached.py']),
       fill:has(here,['fill.py','office_edit.py','table_source.py']),
       tables:has(here,['tables.py','table_source.py','pdf_table.py','evidence.py','grid_check.py','read_cached.py',
@@ -74,7 +76,7 @@ export async function doctor({quick=false}={}){
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
       'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py',
       'markers.py','ocr_batch.py','label_ink.py','frame_digest.py','freshness.py','request_metrics.py',
-      'preview_tiles.py','excel_cell.py','office_window.py','caret_guard.py']),input:'not tested'}
+      'preview_tiles.py','excel_cell.py','office_window.py','caret_guard.py','document_focus.py']),input:'not tested'}
   };
   if(quick)return base;
   const both=files===vision;
