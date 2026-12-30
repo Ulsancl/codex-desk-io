@@ -30,9 +30,12 @@ def read(path,plan,*,values=False):
 
 def collect(request,sources):
     """Only command-line arguments can name files. No indirect files or URI loads."""
-    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind'))
+    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind','interval_label'))
     require(request.get('value_kind','number') in ('number','text'),'BAD_VALUE_KIND')
     text_mode=request.get('value_kind')=='text'
+    if 'interval_label' in request:
+        require(not text_mode,'NUMERIC_INTERVAL_REQUIRED')
+        evidence.label(request['interval_label'],100)
     items=request['sources']
     require(type(items) is list and 2<=len(items)<=8,'BAD_SOURCE_COUNT')
     paths={}

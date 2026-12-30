@@ -108,8 +108,12 @@ function overview(sheet,m){
                  m.matrix?'원문 위치 또는 사유':'원문 행 또는 사유'];
   const widths=[...m.dimensions.map((_,i)=>i?145:190),...m.sources.map((_,j)=>
     Math.min(345,Math.max(135,...m.items.map(x=>visualSize(x.display[j])+24)))),132,168,190];
+  if(m.interval_label){
+    headers.push(m.interval_label+' ('+m.unit+', 작성 시점)');
+    widths.push(255);
+  }
   const mainWidths=[...widths];
-  while(mainWidths.length<6)mainWidths.push(112);
+  while(mainWidths.length<(m.interval_label?8:6))mainWidths.push(112);
   setup(sheet,m.title,mainWidths,end);
   marker(sheet,5);
   const criteria=[m.period+' 기준 '+m.measure+' ('+m.unit+')',m.basis,m.as_of?'판본 기준일 '+m.as_of:null];
@@ -120,9 +124,24 @@ function overview(sheet,m){
   }
   const summary=line(sheet,6,6);
   summary.format.fill='#F0F5F8';summary.format.font={...font,bold:true};
+  if(m.interval_label){
+    cell(sheet,'D6','수치 일치');cell(sheet,'F6','수치 확인');
+    cell(sheet,'H6','구간 보류');cell(sheet,'I6',m.summary.interval_review);
+    at(sheet,'H6:I6').format.fill=m.summary.interval_review?'#FFF0D8':'#E4F2ED';
+    at(sheet,'H6:I6').format.font={...font,bold:true};
+    at(sheet,'H6').format.horizontalAlignment='center';
+  }
   const data=m.items.map(r=>[...r.key,...r.values,r.status,text?comparisonDetail(m,r):'미계산',r.note||null]);
+  if(m.interval_label)data.forEach((r,i)=>r.push(m.items[i].interval));
   const bottom=8+m.items.length;
   records(sheet,8,headers,data,widths,'JarvisComparisons');
+  if(m.interval_label){
+    const col=L(headers.length+1);
+    at(sheet,col+'9:'+col+end).setNumberFormat('@');
+    for(const [i,item] of m.items.entries()){
+      if(item.interval_review)at(sheet,col+(i+9)).format.fill='#FFF0D8';
+    }
+  }
   const statuses=at(sheet,status+'9:'+status+end);
   const diffCol=L(start+n+1);
   const diffs=at(sheet,diffCol+'9:'+diffCol+end);
@@ -173,6 +192,12 @@ function originals(sheet,m){
   if(m.sources.some(s=>s.comparisonNote)){top[7]=text?'범위와 판본':'범위와 판본, 환산 근거';width[7]=268}
   const headers=[...m.dimensions,'자료 번호',m.matrix?'원문 위치':'원문 행','원문 표기','구분'];
   const raw=m.raw.map(r=>[...r.key,r.source,r.row,r.raw||null,r.status]);
+  if(m.interval_label){
+    headers.push('원문 구간');
+    width[headers.length-1]=Math.max(width[headers.length-1],249);
+    raw.forEach((r,i)=>r.push(m.raw[i].interval));
+    top[7]='구간 종류와 환산 근거';
+  }
   setup(sheet,m.title,width,start+raw.length);
   marker(sheet,5);
   cell(sheet,'B5','비교한 자료');
@@ -238,6 +263,7 @@ function verify(book,m,layout){
   check(values.length===m.items.length,'ROW_COUNT');
   for(const [i,item] of m.items.entries()){
     const want=[...item.key,...item.values,item.status,comparisonDetail(m,item),item.note||null];
+    if(m.interval_label)want.push(item.interval);
     check(want.every((v,j)=>v===(values[i][j]??null)),'COMPARISON_MISMATCH');
     const formula=verdict(item,i+9,start,m.sources.length);
     if(formula)check(verdicts[i][0]===formula,'STATUS_FORMULA');

@@ -219,9 +219,69 @@ def _position(local,order):
     return cell
 
 
+INTERVAL_STATES=('overlap','touching','separate','unavailable','invalid','incompatible','shared_origin')
+
+
+def _interval_columns(source,plan,columns,used):
+    if 'interval' not in source:return None
+    require('interval_label' in plan and not source.get('local',{}).get('matrix'),'INTERVAL_LABEL_REQUIRED')
+    spec=source['interval']
+    fields=('radius',) if type(spec) is dict and 'radius' in spec else ('lower','upper')
+    schema(spec,('label',*fields))
+    values={k:_selector(spec[k],columns) for k in fields}
+    require(len(set(used+list(values.values())))==len(used)+len(fields),'COLUMN_OVERLAP')
+    return dict(label=label(spec['label'],100),fields=values)
+
+
+def _fixed_decimal(number):
+    return format(number.normalize(),'f') if number else '0'
+
+
+def _interval_reading(cell,row,n,merged,missing,source,plan,rule):
+    if not rule:return dict(status='unavailable',raw={})
+    columns=rule['fields']
+    raw={k:row['values'][v] for k,v in columns.items()}
+    def state(status):return dict(status=status,raw=raw)
+    if rule['label']!=plan['interval_label'] or not source['compatible']:return state('incompatible')
+    if any((n,col) in merged for col in columns.values()):return state('invalid')
+    if cell['state']!='number' or any(not s.strip() or label(s,512) in missing for s in raw.values()):
+        return state('unavailable')
+    parsed={k:value_of(text,source['unit'],source['power']) if len(text)<=96 else None
+            for k,text in raw.items()}
+    if any(v is None for v in parsed.values()):return state('invalid')
+    center=Decimal(cell['value'])
+    with localcontext() as ctx:
+        ctx.prec=90
+        if 'radius' in parsed:
+            radius=Decimal(parsed['radius'])
+            if radius<0:return state('invalid')
+            lo,hi=center-radius,center+radius
+        else:lo,hi=Decimal(parsed['lower']),Decimal(parsed['upper'])
+        if not lo<=center<=hi:return state('invalid')
+        return dict(status='observed',raw=raw,lower=_fixed_decimal(lo),upper=_fixed_decimal(hi))
+
+
+def _intersection(entries,sources):
+    """Mechanical intersection of declared closed intervals. No probability model."""
+    if any(not src['compatible'] for src in sources):return dict(status='incompatible')
+    if any(len(group)>1 for group in entries):return dict(status='invalid')
+    readings=[group[0]['interval'] for group in entries if group]
+    for state in ('incompatible','invalid','unavailable'):
+        if any(v['status']==state for v in readings):return dict(status=state)
+    if len(readings)!=len(sources):return dict(status='unavailable')
+    if len({src['group'] for src in sources})!=len(sources):return dict(status='shared_origin')
+    lower=max(Decimal(v['lower']) for v in readings)
+    upper=min(Decimal(v['upper']) for v in readings)
+    with localcontext() as ctx:
+        ctx.prec=90
+        if lower>upper:return dict(status='separate',gap=_fixed_decimal(lower-upper))
+        return dict(status='touching' if lower==upper else 'overlap',
+                    lower=_fixed_decimal(lower),upper=_fixed_decimal(upper))
+
+
 def _source(source,plan):
     schema(source,('id','origin','title','accessed','period','unit','keys','value','table'),
-           ('missing','power','conversion','locator','url','local','basis','version_date','source_rows'))
+           ('missing','power','conversion','locator','url','local','basis','version_date','source_rows','interval'))
     for k in ('id','origin'):
         require(type(source[k]) is str and ID.fullmatch(source[k]),'BAD_SOURCE_ID')
     meta={k:label(source[k],160) for k in ('id','origin','title','period','unit','accessed')}
@@ -288,6 +348,10 @@ def _source(source,plan):
     ids=[_selector(item,columns) for item in source['keys']]
     selected=_selector(source['value'],columns)
     require(len(set(ids+[selected]))==len(ids)+1,'COLUMN_OVERLAP')
+    rule=_interval_columns(source,plan,columns,ids+[selected])
+    if rule:
+        meta['intervalColumns']={field:dict(index=i,path=list(columns[i])) for field,i in rule['fields'].items()}
+        meta['interval_label']=rule['label']
     meta.update(keyColumns=[dict(index=i,path=list(columns[i])) for i in ids],
                 valueColumn=dict(index=selected,path=list(columns[selected])),footerRows=0)
     records=defaultdict(list)
@@ -313,6 +377,8 @@ def _source(source,plan):
             val=value_of(raw,meta['unit'],power) if len(raw)<=96 else None
             if val is not None:cell.update(state='number',value=val)
             else:cell['state']='invalid'
+        if 'interval_label' in plan:
+            cell['interval']=_interval_reading(cell,row,n,merged,missing,meta,plan,rule)
         records[key].append(cell)
     require(records,'NO_BODY_ROWS')
     return meta,records,len(rows)
@@ -361,16 +427,21 @@ def _evaluate(samples,meta,groups):
 
 
 def reconcile(plan):
-    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind'))
+    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind','interval_label'))
     info={k:label(plan[k],140) for k in ('title','measure','period','unit')}
     require(plan.get('value_kind','number') in ('number','text'),'BAD_VALUE_KIND')
     if plan.get('value_kind')=='text':info['value_kind']='text'
+    if 'interval_label' in plan:
+        require('value_kind' not in info,'NUMERIC_INTERVAL_REQUIRED')
+        info['interval_label']=label(plan['interval_label'],100)
     if 'basis' in plan:info['basis']=label(plan['basis'],120)
     if 'as_of' in plan:info['as_of']=as_date(plan['as_of'])
     require(type(plan['dimensions']) is list and 1<=len(plan['dimensions'])<=3,'BAD_DIMENSIONS')
     info['dimensions']=[label(v,48) for v in plan['dimensions']]
     require(len(set(info['dimensions']))==len(info['dimensions']),'BAD_DIMENSIONS')
     require(type(plan['sources']) is list and 2<=len(plan['sources'])<=8,'BAD_SOURCE_COUNT')
+    if 'interval_label' in info:
+        require(any(type(s) is dict and 'interval' in s for s in plan['sources']),'INTERVAL_COLUMNS_REQUIRED')
     expected=plan.get('expected',[])
     require(type(expected) is list and len(expected)<=MAX_KEYS,'BAD_EXPECTATIONS')
     order={}
@@ -397,6 +468,7 @@ def reconcile(plan):
     for key,wanted in order.items():
         entries=[rec.get(key,[]) for rec in records]
         verdict=_evaluate(entries,sources,groups)
+        if 'interval_label' in info:verdict['interval']=_intersection(entries,sources)
         if expected and not wanted:
             verdict['issues'].append('unexpected')
             verdict['status']='unexpected'
@@ -404,8 +476,14 @@ def reconcile(plan):
         rows.append(dict(key=list(key),samples=entries,**verdict))
     tally=Counter(r['status'] for r in rows)
     counts={state:tally[state] for state in (*STATES,'unexpected')}
-    return dict(**info,read_only=True,sources=sources,rows=rows,
-                summary={'keys':len(rows),'review':len(rows)-counts['agree'],'counts':counts})
+    summary={'keys':len(rows),'review':len(rows)-counts['agree'],'counts':counts}
+    if 'interval_label' in info:
+        census=Counter(row['interval']['status'] for row in rows)
+        summary['interval_counts']={k:census[k] for k in INTERVAL_STATES}
+        summary['interval_review']=len(rows)-census['overlap']-census['touching']-census['separate']
+        summary['review_either']=sum(row['status']!='agree' or
+            row['interval']['status'] not in ('overlap','touching','separate') for row in rows)
+    return dict(**info,read_only=True,sources=sources,rows=rows,summary=summary)
 
 
 def load_request(raw):

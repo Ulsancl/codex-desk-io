@@ -102,7 +102,7 @@ def _table(doc,rows,*,text=False):
             if i==0:
                 run.bold=True
                 run.font.color.rgb=RGBColor.from_string('FFFFFF')
-            elif j==count-1 and value!='일치':
+            elif j==count-1 and value not in ('일치','일치\n구간 겹침','일치\n한 점 공유'):
                 run.bold=True
                 run.font.color.rgb=RGBColor.from_string('943B15')
 
@@ -116,6 +116,11 @@ def overview(model):
     if model.get('as_of'):line+=f"판본 기준일은 {model['as_of']}입니다. "
     exceptions=[s for s in model['sources'] if s.get('reasons')]
     noun='문구' if model.get('value_kind')=='text' else '수치'
+    if model.get('interval_label'):
+        attention=model['summary']['review_either']
+        return line+f'수치가 일치한 항목은 {matches:,}개입니다. '+(
+            f'수치와 구간 중 하나라도 확인이 필요한 항목은 총 {attention:,}개입니다.'
+            if attention else '모든 자료의 구간을 비교했습니다.')
     if exceptions and all(s['reasons']==['basis'] for s in exceptions):
         return line+f'{len(exceptions)}개 자료는 대상 범위가 달라 {noun}의 일치 여부를 판단하지 않았습니다.'
     if model.get('matrix'):
@@ -131,6 +136,14 @@ def overview(model):
     if not review:return line+f'모든 항목의 {noun}가 일치합니다.'
     if not matches:return line+'모든 항목에 추가 확인이 필요합니다.'
     return line+f'{matches:,}개 항목의 {noun}가 일치하며 {review:,}개 항목은 추가 확인이 필요합니다.'
+
+
+def interval_note(model):
+    c=model['summary']['interval_counts']
+    review=model['summary']['interval_review']
+    counts=[f"구간 겹침 {c['overlap']:,}건",f"한 점 공유 {c['touching']:,}건",
+            f"구간 분리 {c['separate']:,}건",f'판정 보류 {review:,}건']
+    return model['interval_label']+' 대조 결과는 '+', '.join(counts)+'입니다. 수치 자체의 일치 여부는 따로 판정했습니다.'
 
 
 def build_word(model):
@@ -154,13 +167,14 @@ def build_word(model):
         suffix=', '.join(v for v in (src['locator'],None if brief_source else src['period'],None if brief_source else src['unit'],
                           src.get('conversion'),src.get('comparisonNote'),src['accessed']+' 확인') if v)
         p.add_run('  '+suffix).font.size=Pt(10)
+    if model.get('interval_label'):doc.add_paragraph(interval_note(model))
     sample=excerpt(model)
     focused=model.get('matrix') and len(sample)<len(model['items']) and len(sample)==model['summary']['review']
     heading=f"{model['measure']} 비교 ({model['unit']})"
     if focused:heading=f"{model['measure']}에서 확인할 항목 {len(sample)}개"
     doc.add_heading(heading,level=1)
     if not focused and len(sample)<len(model['items']):
-        subset='확인이 필요한 항목' if model['summary']['review'] else '전체 항목'
+        subset='확인이 필요한 항목' if model['summary'].get('review_either',model['summary']['review']) else '전체 항목'
         doc.add_paragraph(f'{subset} 중 앞에서 {len(sample)}개를 표시했습니다. 전체 기록은 엑셀에서 볼 수 있습니다.')
     text=model.get('value_kind')=='text'
     _table(doc,word_table(model),text=text)
@@ -171,6 +185,8 @@ def build_word(model):
             note='전체 대조표와 원문 위치는 엑셀에 담았습니다.'
             if any(s.get('local',{}).get('format')=='image' for s in model['sources']):
                 note+=' 그림 속 기호는 범례를 기준으로 읽었습니다.'
+        if model.get('interval_label'):
+            note='엑셀의 대조 시트에는 작성 당시의 공통 구간 또는 간격을, 원문 시트에는 자료별 원래 표기를 담았습니다.'
         p=doc.add_paragraph(note,style='Caption')
         p.paragraph_format.space_before=Pt(6)
     compact=focused and len(sample)<=4 and len(model['figures'])==1
