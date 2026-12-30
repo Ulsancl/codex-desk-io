@@ -59,7 +59,7 @@ def _invoke(obj,op,check,*,argument=None,ret=None):
 
 
 class Book(Sheet):
-    properties=Sheet.properties|{'Application','Workbooks','Windows','Count','HasArray','Locked'}
+    properties=Sheet.properties|{'Application','Workbooks','Windows','Count','HasArray','Locked','Worksheets'}
 
 
 class Doc(Paragraph):
@@ -168,7 +168,7 @@ class Adapter:
     def check(self):self.ctx.binding()
 
     @contextmanager
-    def document(self):
+    def document(self,worksheet=None):
         client=self.client
         self.check()
         require(client.scalar(client.obj,'Hwnd')&0xffffffff==self.ctx.pin['hwnd'],'OFFICE_WINDOW_CHANGED')
@@ -183,13 +183,33 @@ class Adapter:
                         and client.scalar(sheet,'ProtectContents') is False,'EXCEL_SHEET_CHANGED')
                 with client.child(sheet,'Parent') as doc:
                     self.scope(doc)
-                    yield doc,sheet
+                    if worksheet is None or worksheet==self.ctx.plan.sheet:
+                        yield doc,sheet
+                    else:
+                        with self.worksheet(doc,worksheet) as selected:yield doc,selected
         else:
             with client.child(client.obj,'Document') as doc:
                 self.scope(doc)
                 require(client.scalar(doc,'ProtectionType')==-1 and client.scalar(doc,'TrackRevisions') is False,
                         'WORD_NOT_EDITABLE')
                 yield doc,None
+
+    @contextmanager
+    def worksheet(self,doc,name):
+        """A named sheet in the already pinned workbook. Never select or activate other tabs."""
+        require(self.excel and name in self.ctx.plan.sheets,'WORKSHEET_OUT_OF_SCOPE')
+        client=self.client
+        with client.child(doc,'Worksheets') as collection:
+            target=_Variant()
+            try:
+                with _arg(client,name) as index:_invoke(collection,'Item',self.check,argument=index,ret=target)
+                require(target.vt==9 and target.value.pointer,'EXCEL_SHEET_CHANGED')
+                sheet=V(target.value.pointer)
+                require(client.scalar(sheet,'Name')==name and client.scalar(sheet,'Visible')==-1
+                        and client.scalar(sheet,'ProtectContents') is False,'EXCEL_SHEET_CHANGED')
+                with client.child(sheet,'Parent') as book:self.scope(book)
+                yield sheet
+            finally:client.clear(c.byref(target))
 
     def scope(self,doc):
         client=self.client
@@ -202,6 +222,9 @@ class Adapter:
     def position(self,doc,sheet,item,run=None):
         if self.excel:
             client=self.client
+            if self.ctx.plan.sheets:
+                require(item.worksheet in self.ctx.plan.sheets and client.scalar(sheet,'Name')==item.worksheet,
+                        'WORKSHEET_OUT_OF_SCOPE')
             if run:
                 from excel_runs import checked
                 checked(run)
@@ -210,6 +233,9 @@ class Adapter:
             with obj as r:
                 from read_cached import coordinates
                 x,y=coordinates(item.position)
+                if self.ctx.plan.sheets:
+                    with client.child(r,'Parent') as owner:
+                        require(client.scalar(owner,'Name')==item.worksheet,'EXCEL_SHEET_CHANGED')
                 require(client.scalar(r,'Row')==y and client.scalar(r,'Column')==x and
                         client.scalar(r,'CountLarge')==(len(run.items) if run else 1) and client.scalar(r,'MergeCells') is False and
                         client.scalar(r,'HasFormula') is False and client.scalar(r,'HasArray') is False,
@@ -244,6 +270,17 @@ class Adapter:
 
     def verify(self,start,end,*,empty=False):
         if start==end:return
+        if self.excel:
+            from itertools import groupby
+            for worksheet,values in groupby(self.groups(start,end),key=lambda p:p[0].worksheet):
+                with self.document(worksheet) as (doc,sheet):
+                    for item,run in values:
+                        self.check()
+                        with self.position(doc,sheet,item,run) as r:
+                            if run:self.matrix.verify_range(r,run,empty)
+                            else:require(self.value(r,item)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
+            self.check()
+            return
         with self.document() as (doc,sheet):
             if self.whole:
                 # Compare the whole sequence, including the still-empty suffix,
@@ -257,39 +294,42 @@ class Adapter:
                     require(field(self.client,body,'Text',expected)=='match','LIVE_BATCH_MISMATCH')
                     self.check()
                 return
-            if not self.excel:
-                import word_runs
-                for entries in word_runs.spans(self.ctx.plan.items[start:end]):
-                    if len(entries)>=4:
-                        word_runs.verify(self.client,doc,entries,empty,self.check)
-                    else:
-                        for entry in entries:
-                            self.check()
-                            with self.position(doc,sheet,entry) as r:
-                                require(self.value(r,entry)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
-                self.check()
-                return
-            for item,run in self.groups(start,end):
-                self.check()
-                with self.position(doc,sheet,item,run) as r:
-                    if run:self.matrix.verify_range(r,run,empty)
-                    else:require(self.value(r,item)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
-        self.check()
+            import word_runs
+            for entries in word_runs.spans(self.ctx.plan.items[start:end]):
+                if len(entries)>=4:
+                    word_runs.verify(self.client,doc,entries,empty,self.check)
+                else:
+                    for entry in entries:
+                        self.check()
+                        with self.position(doc,sheet,entry) as r:
+                            require(self.value(r,entry)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
+            self.check()
 
     def write(self,item,run=None):
         client=self.client
-        with self.document() as (doc,sheet):
+        with self.document(item.worksheet) as (doc,sheet):
             with self.position(doc,sheet,item,run) as r:
-                def blank():
+                def bound():
+                    self.check()
+                    if self.excel and self.ctx.plan.sheets:
+                        with client.child(client.obj,'ActiveSheet') as pinned:
+                            require(client.scalar(pinned,'Name')==self.ctx.plan.sheet,'EXCEL_SHEET_CHANGED')
+                        with client.child(client.obj,'SelectedSheets') as group:
+                            require(client.scalar(group,'Count')==1,'EXCEL_GROUPED_SHEETS')
+                        require(client.scalar(sheet,'Name')==item.worksheet and client.scalar(sheet,'Visible')==-1
+                                and client.scalar(sheet,'ProtectContents') is False,'EXCEL_SHEET_CHANGED')
+                        self.scope(doc)
+                    if self.excel:
+                        require(client.scalar(r,'HasFormula') is False and client.scalar(r,'HasArray') is False,
+                                'EXCEL_CELL_CHANGED')
                     if run:self.matrix.verify_range(r,run,True)
                     else:require(self.value(r,item)=='blank','TARGET_NOT_EMPTY')
-                blank()
+                    self.check()
                 if self.excel and type(item.value) is str:
-                    with _arg(client,'@') as fmt:_invoke(r,'NumberFormat',self.check,argument=fmt)
-                    blank()
+                    with _arg(client,'@') as fmt:_invoke(r,'NumberFormat',bound,argument=fmt)
                 data=self.matrix.build(run) if run else _arg(client,item.value)
                 with data as arg:
-                    _invoke(r,'Value2' if self.excel else 'InsertBefore',self.check,argument=arg)
+                    _invoke(r,'Value2' if self.excel else 'InsertBefore',bound,argument=arg)
                 # Read the very same object while its COM reference is pinned.
                 # The block check independently obtains new ranges before Save.
                 self.check()

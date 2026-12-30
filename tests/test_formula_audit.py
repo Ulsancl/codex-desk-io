@@ -58,6 +58,22 @@ class ArithmeticAudit(unittest.TestCase):
         self.assertEqual(info,dict(checked=0,unsupported=2,no_cache=1))
         with self.assertRaisesRegex(Problem,'FORMULA_ERROR'):audit({'A2':('1/0','e','#DIV/0!')},{},Problem)
 
+    def test_recompute_nested_formulas_without_trusting_cache_or_order(self):
+        expressions={'C3':('B3-A3','n','1'),'A3':('SUM(A1:A2)','n','7'),
+                     'B3':('SUM(B1:B2)','n','8'),'D4':('SUM(A3:C3)','n','16')}
+        nums={'A1':Decimal(3),'A2':Decimal(4),'B1':Decimal(2),'B2':Decimal(6)}
+        self.assertEqual(audit(expressions,nums,Problem)['checked'],4)
+        expressions['A3']=('SUM(A1:A2)','n','17')
+        with self.assertRaisesRegex(Problem,'FORMULA_CACHE_MISMATCH') as exception:
+            audit(expressions,nums,Problem)
+        self.assertEqual(exception.exception.position,'A3')
+
+    def test_circular_and_deep_chains_are_bounded(self):
+        refs={'A1':('B1','n','1'),'B1':('A1','n','1'),'D1':('SUM(C1:D1)','n','1')}
+        self.assertEqual(audit(refs,{},Problem)['unsupported'],3)
+        deep={f'C{n}':(f'C{n+1}','n','0') for n in range(1,43)}
+        self.assertGreater(audit(deep,{},Problem)['unsupported'],0)
+
     def test_first_gap_is_reported_without_values(self):
         scope=Plan.parse(dict(schema=1,app='notepad',items=[dict(line=1,value='one'),
                           dict(line=2,value='two'),dict(line=3,value='three')]))

@@ -89,6 +89,11 @@ def edit(ctx,store,progress,args):
                 with group as write:
                     for item,run in editor.groups(start,end):
                         ctx.check()
+                        location={}
+                        if plan.sheets:
+                            ordinal=plan.sheets.index(item.worksheet)+1
+                            progress.stage=f'sheet_write_{ordinal}_{len(plan.sheets)}'
+                            location={'sheet_index':ordinal}
                         amount=len(run.items) if run else 1
                         offset+=amount
                         require(offset<=end,'SAVE_BOUNDARY_CHANGED')
@@ -97,7 +102,7 @@ def edit(ctx,store,progress,args):
                         if run:write(item,run)
                         else:write(item)
                         progress.done=offset
-                        event(args,store,'live_match',locations=amount)
+                        event(args,store,'live_match',locations=amount,**location)
                 require(offset==end,'MISSING_LOCATIONS')
                 editor.verify(start,end)
                 between(store,progress)
@@ -192,12 +197,13 @@ def _run(args,*,cancelled=None):
         formulas={}
         n=compare(plan,result,inputs.context,minimum=len(plan.items),formula_report=formulas)
         inputs.check()
-        return dict(status='verified',app=plan.app,read_only=True,positions=n,formulas=formulas,
+        return dict(status='verified',app=plan.app,read_only=True,positions=n,formulas=formulas,**plan.dimensions(),
+                    formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),
                     sha256=digest(result),ms=round(1000*(time.perf_counter()-args.started),2))
     require(not args.result,'VERIFY_ONLY')
     if args.mode=='plan':
         require(not args.out and not args.close_copy and not args.recover_app,'PLAN_ONLY')
-        return dict(status='planned',app=plan.app,positions=len(plan.items),
+        return dict(status='planned',app=plan.app,positions=len(plan.items),**plan.dimensions(),
                     save_every=plan.every,opens_app=False,template_unchanged=True,reviewed=inputs.signature)
     require(args.out and 0<=args.recover_app<=3 and 15<=args.timeout<=900,'CHECK_BATCH_OPTIONS')
     require(os.name=='nt','WINDOWS_REQUIRED')
@@ -217,7 +223,9 @@ def _run(args,*,cancelled=None):
                 return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
-    return result|dict(overlay=progress.overlay,marker_rechecks=store.marker_rechecks,record_waits=store.record.waits,
+    formulas=result['formulas']
+    return result|plan.dimensions()|dict(formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),
+                       overlay=progress.overlay,marker_rechecks=store.marker_rechecks,record_waits=store.record.waits,
                        ms=round(1000*(time.perf_counter()-args.started),2))
 
 

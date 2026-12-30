@@ -1,0 +1,33 @@
+{
+  "schema": 2,
+  "app": "excel",
+  "checkpoint_every": 3,
+  "sheets": [
+    {
+      "name": "전체 비교",
+      "items": [
+        {
+          "cell": "A2",
+          "value": "자료 A"
+        },
+        {
+          "cell": "B2",
+          "value": 27
+        }
+      ]
+    },
+    {
+      "name": "구역 기록",
+      "items": [
+        {
+          "cell": "A2",
+          "value": "시범 구역"
+        },
+        {
+          "cell": "B2",
+          "value": 14
+        }
+      ]
+    }
+  ]
+}

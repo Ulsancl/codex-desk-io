@@ -1,4 +1,4 @@
-"""Bounded numeric cross-check of simple same-sheet formulas. Never evaluates Excel code."""
+"""Bounded arithmetic over selected worksheets only. Never invokes Excel formulas."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -7,13 +7,16 @@ import re
 
 REF=r'\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}'
 TOKEN=re.compile(rf'SUM\({REF}:{REF}\)|{REF}|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|[()+*/-]')
+SHEET=r"(?:'(?:[^'!\\/\[\]:?*\x00-\x1f]|''){1,62}'|[^\W\d][\w.]{0,30})!"
+SCOPED=rf'(?:{SHEET})?{REF}'
+BOOK_TOKEN=re.compile(rf'SUM\({SCOPED}:{REF}\)|{SCOPED}|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|[()+*/-]')
 
 
 class Unsupported(ValueError):
     pass
 
 
-def translate(expression,dx,dy):
+def translate(expression,dx,dy,*,allow_sheets=False):
     """Resolve A1 offsets for the arithmetic language supported by this verifier."""
     from read_cached import coordinates,column,ReadError
     from local_files import require
@@ -36,7 +39,7 @@ def translate(expression,dx,dy):
             output.append(' ')
             i+=1
             continue
-        token=TOKEN.match(expression,i)
+        token=(BOOK_TOKEN if allow_sheets else TOKEN).match(expression,i)
         require(token and count<128,'UNSUPPORTED_SHARED_FORMULA')
         value=token[0]
         if value=='(':
@@ -52,14 +55,15 @@ def translate(expression,dx,dy):
             # Never reinterpret exponent text such as 2E3 as the cell E3.
             require(operand,'UNSUPPORTED_SHARED_FORMULA')
             operand=False
-        output.append(re.sub(r'(\$?)([A-Z]{1,3})(\$?)([1-9][0-9]{0,6})',move,token[0]))
+        prefix,sep,body=value.rpartition('!')
+        output.append(prefix+sep+re.sub(r'(\$?)([A-Z]{1,3})(\$?)([1-9][0-9]{0,6})',move,body))
         i=token.end()
         count+=1
     require(count>0 and not operand and depth==0,'UNSUPPORTED_SHARED_FORMULA')
     return ''.join(output)
 
 
-def expanded(sheet):
+def expanded(sheet,*,allow_sheets=False):
     """Return only validated shared groups, with an explicit expression for each member."""
     from read_cached import X,coordinates,ReadError
     from grid_check import _rect
@@ -99,16 +103,24 @@ def expanded(sheet):
         require((right-left+1)*(bottom-top+1)==len(members),'INCOMPLETE_SHARED_GROUP')
         for addr,(x,y) in members:
             require(left<=x<=right and top<=y<=bottom,'BAD_SHARED_REFERENCE')
-            expr=translate(master,x-x0,y-y0)
+            expr=translate(master,x-x0,y-y0,allow_sheets=allow_sheets)
             budget-=len(expr)
             require(budget>=0,'SHEET_TOO_LARGE')
             result[addr]=expr
     return result
 
 
+def reference(token):
+    label,sep,addr=token.rpartition('!')
+    if sep and label.startswith("'"):label=label[1:-1].replace("''","'")
+    if sep and not label:raise Unsupported
+    return label or None,addr.replace('$','')
+
+
 class Formula:
-    def __init__(self,expression,values,available):
+    def __init__(self,expression,values,available,resolve=None):
         if not expression or len(expression)>512:raise Unsupported
+        self.resolve=resolve
         self.values=values
         self.remaining=available
         self.tokens=[]
@@ -118,7 +130,7 @@ class Formula:
             if expr[i]==' ':
                 i+=1
                 continue
-            m=TOKEN.match(expr,i)
+            m=(BOOK_TOKEN if resolve else TOKEN).match(expr,i)
             if not m or len(self.tokens)>=128:raise Unsupported
             t=m.group()
             self.tokens.append(t)
@@ -131,9 +143,11 @@ class Formula:
             return True
         return False
 
-    def lookup(self,addr,*,summed=False):
+    def lookup(self,addr,*,summed=False,sheet=None):
         if self.remaining[0]<=0:raise Unsupported
         self.remaining[0]-=1
+        if self.resolve:return self.resolve(sheet,addr,summed)
+        if sheet is not None:raise Unsupported
         if addr not in self.values:return 0.0
         value=self.values[addr]
         if isinstance(value,Decimal):return float(value)
@@ -149,18 +163,20 @@ class Formula:
         if self.accept('-'):return -self.atom()
         if self.accept('+'):return self.atom()
         if self.index>=len(self.tokens):raise Unsupported
-        token=self.tokens[self.index].replace('$','')
+        token=self.tokens[self.index]
         self.index+=1
         if token.startswith('SUM('):
             start,end=token[4:-1].split(':')
+            sheet,start=reference(start)
             a,b=wb.coordinates(start)
-            x,y=wb.coordinates(end)
+            x,y=wb.coordinates(end.replace('$',''))
             if x<a or y<b or (x-a+1)*(y-b+1)>512:raise Unsupported
-            return math.fsum(self.lookup(wb.column(i)+str(j),summed=True)
+            return math.fsum(self.lookup(wb.column(i)+str(j),summed=True,sheet=sheet)
                              for i in range(a,x+1) for j in range(b,y+1))
+        sheet,token=reference(token)
         if token[0].isalpha():
             wb.coordinates(token)
-            return self.lookup(token)
+            return self.lookup(token,sheet=sheet)
         return float(token)
 
     def product(self):
@@ -184,23 +200,61 @@ class Formula:
 
 
 def audit(formulas,values,problem):
+    return audit_book([(None,formulas,values)],problem)
+
+
+def audit_book(sheets,problem):
     remaining=[65536]
     summary=dict(checked=0,unsupported=0,no_cache=0)
-    for addr,(expr,kind,cached) in formulas.items():
-        if kind=='e':raise problem('FORMULA_ERROR',addr)
-        if cached is None or cached=='':
-            summary['no_cache']+=1
-            continue
-        if kind!='n' or remaining[0]<=0:
-            summary['unsupported']+=1
-            continue
+    # The whitelist is created by Plan.parse. Do not open additional XML parts
+    # because an input formula references a name outside the requested set.
+    by_name={name.upper():i for i,(name,_,_) in enumerate(sheets) if name is not None}
+    if len(by_name)!=sum(name is not None for name,_,_ in sheets):raise Unsupported
+    active=set()
+    computed={}
+    def lookup(i,sheet,addr,summed):
+        j=i if sheet is None else by_name.get(sheet)
+        if j is None:raise Unsupported
+        _,formulas,values=sheets[j]
+        if addr in formulas:return resolve(j,addr)
+        if addr not in values:return 0.0
+        value=values[addr]
+        if isinstance(value,Decimal):return float(value)
+        if summed and type(value) is str:return 0.0
+        raise Unsupported
+
+    def resolve(i,addr):
+        key=(i,addr)
+        if key in computed:return computed[key]
+        if key in active or len(active)>=32:raise Unsupported
+        _,formulas,values=sheets[i]
+        expression,kind,stored=formulas[addr]
+        if kind!='n' or stored in (None,''):raise Unsupported
+        active.add(key)
         try:
-            expected=Formula(expr,values,remaining).compute()
-            actual=float(cached)
-        except (ValueError,ArithmeticError):
-            summary['unsupported']+=1
-            continue
-        if not math.isfinite(actual) or (actual!=expected and format(expected,'.15g')!=format(actual,'.15g')):
-            raise problem('FORMULA_CACHE_MISMATCH',addr)
-        summary['checked']+=1
+            value=Formula(expression,values,remaining,
+                          lambda name,ref,summed:lookup(i,name,ref,summed)).compute()
+            computed[key]=value
+            return value
+        finally:active.remove(key)
+
+    for i,(_,formulas,_) in enumerate(sheets):
+        for addr,(_,kind,cached) in formulas.items():
+            label=addr if len(sheets)==1 else f'{i+1}!{addr}'
+            if kind=='e':raise problem('FORMULA_ERROR',label)
+            if cached is None or cached=='':
+                summary['no_cache']+=1
+                continue
+            if kind!='n' or remaining[0]<=0:
+                summary['unsupported']+=1
+                continue
+            try:
+                expected=resolve(i,addr)
+                actual=float(cached)
+            except (ValueError,ArithmeticError,RecursionError):
+                summary['unsupported']+=1
+                continue
+            if not math.isfinite(actual) or (actual!=expected and format(expected,'.15g')!=format(actual,'.15g')):
+                raise problem('FORMULA_CACHE_MISMATCH',label)
+            summary['checked']+=1
     return summary

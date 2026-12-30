@@ -43,7 +43,8 @@ def runs(items,limit=32):
         textual=type(items[start].value) is str
         dx=dy=0
         i+=1
-        while i<len(items) and i-start<limit and (type(items[i].value) is str)==textual:
+        while (i<len(items) and i-start<limit and (type(items[i].value) is str)==textual
+               and items[i].worksheet==items[start].worksheet):
             u,v=coordinates(items[i].position)
             if i-start==1:
                 if (u-x,v-y) not in ((0,1),(1,0)):break
