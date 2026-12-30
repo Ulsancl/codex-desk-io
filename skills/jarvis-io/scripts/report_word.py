@@ -118,6 +118,16 @@ def overview(model):
     noun='문구' if model.get('value_kind')=='text' else '수치'
     if exceptions and all(s['reasons']==['basis'] for s in exceptions):
         return line+f'{len(exceptions)}개 자료는 대상 범위가 달라 {noun}의 일치 여부를 판단하지 않았습니다.'
+    if model.get('matrix'):
+        counts=model['summary']['counts']
+        different,partial=counts['different'],counts['partial']
+        if review and different+partial==review and len(model['sources'])==2:
+            if partial:
+                prefix=f'{matches:,}개는 일치했고 ' if matches else ''
+                if different:prefix+=f'{different:,}개는 값이 달랐으며 '
+                return line+prefix+f'{partial:,}개는 한쪽 자료에 값이 없었습니다.'
+            if matches:return line+f'{matches:,}개는 일치했고 {different:,}개는 값이 달랐습니다.'
+            return line+'모든 항목의 값이 달랐습니다.'
     if not review:return line+f'모든 항목의 {noun}가 일치합니다.'
     if not matches:return line+'모든 항목에 추가 확인이 필요합니다.'
     return line+f'{matches:,}개 항목의 {noun}가 일치하며 {review:,}개 항목은 추가 확인이 필요합니다.'
@@ -140,12 +150,16 @@ def build_word(model):
         p.add_run(f'자료 {src["number"]}  ').bold=True
         if src['url']:_link(p,src['title'],src['url'])
         else:p.add_run(src['title']).bold=True
-        suffix=', '.join(v for v in (src['locator'],src['period'],src['unit'],
+        brief_source=model.get('matrix') and src['period']==model['period'] and src['unit']==model['unit']
+        suffix=', '.join(v for v in (src['locator'],None if brief_source else src['period'],None if brief_source else src['unit'],
                           src.get('conversion'),src.get('comparisonNote'),src['accessed']+' 확인') if v)
         p.add_run('  '+suffix).font.size=Pt(10)
-    doc.add_heading(f"{model['measure']} 비교 ({model['unit']})",level=1)
     sample=excerpt(model)
-    if len(sample)<len(model['items']):
+    focused=model.get('matrix') and len(sample)<len(model['items']) and len(sample)==model['summary']['review']
+    heading=f"{model['measure']} 비교 ({model['unit']})"
+    if focused:heading=f"{model['measure']}에서 확인할 항목 {len(sample)}개"
+    doc.add_heading(heading,level=1)
+    if not focused and len(sample)<len(model['items']):
         subset='확인이 필요한 항목' if model['summary']['review'] else '전체 항목'
         doc.add_paragraph(f'{subset} 중 앞에서 {len(sample)}개를 표시했습니다. 전체 기록은 엑셀에서 볼 수 있습니다.')
     text=model.get('value_kind')=='text'
@@ -153,14 +167,19 @@ def build_word(model):
     if any(x['note'] for x in model['items']) or model['summary']['review']:
         note=('문구는 앞뒤 공백을 제외하고 대소문자와 내부 공백을 구분했습니다. 엑셀의 원문 시트에서 출처별 행과 표기를 확인할 수 있습니다.' if text else
               '원래 표의 행 번호와 수치 표기는 엑셀의 원문 시트에서 확인할 수 있습니다.')
+        if model.get('matrix'):
+            note='전체 대조표와 원문 위치는 엑셀에 담았습니다.'
+            if any(s.get('local',{}).get('format')=='image' for s in model['sources']):
+                note+=' 그림 속 기호는 범례를 기준으로 읽었습니다.'
         p=doc.add_paragraph(note,style='Caption')
         p.paragraph_format.space_before=Pt(6)
-    if model['figures']:doc.add_heading('그림 자료',level=1)
+    compact=focused and len(sample)<=4 and len(model['figures'])==1
+    if model['figures'] and not compact:doc.add_heading('그림 자료',level=1)
     for img in model['figures']:
         p=doc.add_paragraph()
         p.alignment=1
         p.paragraph_format.keep_with_next=True
-        width=min(6.35,4.35*img['width']/img['height'],img['width']/100)
+        width=min(6.35,(3.42 if compact else 4.35)*img['width']/img['height'],img['width']/100)
         shape=p.add_run().add_picture(BytesIO(b64decode(img['png'],validate=True)),width=Inches(width))
         shape._inline.docPr.set('descr',img['caption'])
         doc.add_paragraph(f'{img["caption"]} (자료 {img["index"]+1})',style='Caption')

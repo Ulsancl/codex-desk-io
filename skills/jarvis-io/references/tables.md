@@ -21,6 +21,8 @@ node jarvis.mjs tables verify examples/labels.json labels-out --source list exam
 
 ## 표 범위 지정
 
+가로축과 세로축에 각각 키가 있는 표, 화면의 기호와 엑셀 상태를 맞춰 보는 작업은 [교차표 안내](matrix.md)를 따른다.
+
 먼저 `node jarvis.mjs tables read INPUT SELECT.json`으로 열 이름과 행 수를 확인한다. 값까지 열람하려면 `--values`를 추가한다. 파일 경로를 계획 안에 넣지 않는다. 아래는 `SELECT.json` 예시다.
 
 | 원본 형식 | 지정할 범위 |

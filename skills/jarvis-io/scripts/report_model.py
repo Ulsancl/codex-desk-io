@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from base64 import b64encode
 from decimal import Decimal
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 
@@ -20,14 +21,24 @@ BOOK='comparison.xlsx'
 BRIEF='brief.docx'
 
 
-def figure(source,filename,caption,source_index):
+def figure(source,filename,caption,source_index,sources=()):
     """Only an explicit command-line path may select an image, never web content."""
     from PIL import Image
     from picture import FORMATS,image_from_bytes
     require(source in source_index,'FIGURE_SOURCE_REQUIRED')
     caption=label(caption,180)
     data=read_local(filename,FORMATS,12*MIB)
+    digest=sha256(data).hexdigest()
+    masks=[]
+    for src in sources:
+        local=src.get('local',{})
+        if local.get('format')!='image':continue
+        if src['id']==source:require(local['sha256']==digest,'FIGURE_SOURCE_CHANGED')
+        if local['sha256']==digest:masks.extend(local['matrix']['masks'])
     img=image_from_bytes(data,Path(filename).suffix.lower())
+    for x,y,w,h in masks:
+        require(x+w<=img.width and y+h<=img.height,'BAD_MASK')
+        img.paste((0,0,0),(x,y,x+w,y+h))
     require(min(img.size)>=32 and max(img.size)<=16*min(img.size),'BAD_FIGURE_SIZE')
     img.thumbnail((1600,1200),Image.Resampling.LANCZOS)
     stream=BytesIO()
@@ -99,10 +110,11 @@ def _row(row,unit,independent,sources,text=False):
         values=[Decimal(v) for v in amounts]
         spread=values[1]-values[0] if len(values)==2 else max(values)-min(values)
     if not notes:
-        addresses=['+'.join(str(e['row']) if e['row'] is not None else '본문' for e in entries)
+        addresses=['+'.join(e.get('location',str(e['row']) if e['row'] is not None else '본문') for e in entries)
                    if len(entries)<4 else f'{len(entries)}건'
                    for entries in row['samples']]
-        notes=['표 행 '+' / '.join(v or '없음' for v in addresses)]
+        heading='위치 ' if any('matrix' in src.get('local',{}) for src in sources) else '표 행 '
+        notes=[heading+' / '.join(v or '없음' for v in addresses)]
     return dict(key=row['key'],values=cells,display=display,status=STATUS[status],method=method,
                 precision=precision,note=', '.join(notes),
                 spread=float(spread) if spread is not None else None,
@@ -114,7 +126,7 @@ def build(plan,figures=()):
     require(len(figures)<=4,'TOO_MANY_FIGURES')
     sources=evidence['sources']
     source_index={src['id']:i for i,src in enumerate(sources)}
-    images=[figure(*args,source_index) for args in figures]
+    images=[figure(*args,source_index,sources) for args in figures]
     require(sum(len(x['png']) for x in images)<=12*MIB,'FIGURES_TOO_LARGE')
     groups={}
     for i,src in enumerate(sources,1):
@@ -134,11 +146,13 @@ def build(plan,figures=()):
                 # Use the original source row number, irrespective of cross-table order.
                 label_text=CELL[cell['state']]
                 if evidence.get('value_kind')=='text' and cell['state']=='missing':label_text='표기 없음'
-                originals.append(dict(key=row['key'],source=i,row=cell['row'] if cell['row'] is not None else '본문',
+                place=cell.get('location',cell['row'] if cell['row'] is not None else '본문')
+                originals.append(dict(key=row['key'],source=i,row=place,
                                       raw=cell['raw'] or '',status=label_text))
     require(len(items)<=2000 and len(originals)<=8000,'REPORT_TOO_LARGE')
     decimals=max((item['decimals'] for item in items if not item['precision']),default=0)
     context={k:evidence[k] for k in ('basis','as_of','value_kind') if k in evidence}
+    if any('matrix' in src.get('local',{}) for src in sources):context['matrix']=True
     return dict(title=evidence['title'],dimensions=evidence['dimensions'],unit=evidence['unit'],
                 measure=evidence['measure'],period=evidence['period'],summary=evidence['summary'],
                 sources=sources,items=items,raw=originals,figures=images,decimals=decimals,**context)

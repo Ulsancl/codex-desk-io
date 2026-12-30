@@ -145,7 +145,8 @@ def verify_book(data,model):
         n=len(model['sources'])
         delta=('자료 2 − 자료 1' if n==2 else '최댓값 − 최솟값')+(' (%p)' if model['unit']=='%' else '')
         if model.get('value_kind')=='text':delta='비교 방법'
-        _row([*model['dimensions'],*(f'자료 {i+1}' for i in range(n)),'판정',delta,'원문 행 또는 사유'],8,main)
+        place='원문 위치 또는 사유' if model.get('matrix') else '원문 행 또는 사유'
+        _row([*model['dimensions'],*(f'자료 {i+1}' for i in range(n)),'판정',delta,place],8,main)
         for i,row in enumerate(model['items'],9):
             change=row['spread'] if row['spread'] is not None else '미계산'
             if model.get('value_kind')=='text':
@@ -162,7 +163,7 @@ def verify_book(data,model):
                   f'계통 {src["originGroup"]}',' / '.join(src['valueColumn']['path']),
                   src['locator'],', '.join(t for t in (src.get('conversion'),src.get('comparisonNote')) if t)],i,raw)
         require(links==expected,'WORKBOOK_LINK_MISMATCH')
-        _row([*model['dimensions'],'자료 번호','원문 행','원문 표기','구분'],9+n,raw)
+        _row([*model['dimensions'],'자료 번호','원문 위치' if model.get('matrix') else '원문 행','원문 표기','구분'],9+n,raw)
         for i,entry in enumerate(model['raw'],10+n):
             _row([*entry['key'],entry['source'],entry['row'],entry['raw'],entry['status']],i,raw)
         if model['figures']:

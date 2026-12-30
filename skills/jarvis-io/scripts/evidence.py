@@ -180,6 +180,45 @@ def _key(row,indices,indexed,merged):
     return tuple(key)
 
 
+def _matrix_metadata(local,rows,spans,columns,plan):
+    spec=local['matrix']
+    is_image=local['format']=='image'
+    schema(spec,('rows','columns','first_column','x','y','header_check','masks') if is_image else
+           ('rows','columns','first_column'))
+    require(not spans and len(plan['dimensions'])==2 and len(columns)==3 and
+            all(type(spec[k]) is int and spec[k]>=1 for k in ('rows','columns','first_column')) and
+            spec['rows']*spec['columns']==len(rows)<=MAX_KEYS and
+            local['first_row']+spec['rows']-1<=1048576 and
+            spec['first_column']+spec['columns']-1<=(16384 if local['format']=='xlsx' else 1048576),
+            'BAD_MATRIX_METADATA')
+    if is_image:
+        require(plan.get('value_kind')=='text' and spec['header_check'] in ('ocr','reviewed') and
+                spec['columns']<=24 and spec['rows']<=48 and len(rows)<=144 and
+                local['first_row']==spec['first_column']==1,'BAD_MATRIX_METADATA')
+        require(type(spec['masks']) is list and len(spec['masks'])<=24 and all(
+                type(mask) is list and len(mask)==4 and all(type(n) is int and 0<=n<=65536 for n in mask)
+                and min(mask[2:])>0 for mask in spec['masks']),'BAD_MATRIX_METADATA')
+        for seq,count in ((spec['x'],spec['columns']),(spec['y'],spec['rows'])):
+            require(type(seq) is list and len(seq)==count+1 and
+                    all(type(v) is int and 0<=v<=65536 for v in seq) and
+                    all(u<v for u,v in zip(seq,seq[1:])),'BAD_MATRIX_METADATA')
+
+
+def _position(local,order):
+    spec=local['matrix']
+    dy,dx=divmod(order,spec['columns'])
+    row=local['first_row']+dy
+    column=spec['first_column']+dx
+    cell=dict(row=row,column=column,location=f'{row}행 {column}열')
+    if local['format']=='xlsx':
+        import read_cached
+        cell['location']=read_cached.column(column)+str(row)
+    if local['format']=='image':
+        x,y=spec['x'],spec['y']
+        cell['box']=[x[dx],y[dy],x[dx+1]-x[dx],y[dy+1]-y[dy]]
+    return cell
+
+
 def _source(source,plan):
     schema(source,('id','origin','title','accessed','period','unit','keys','value','table'),
            ('missing','power','conversion','locator','url','local','basis','version_date','source_rows'))
@@ -192,11 +231,12 @@ def _source(source,plan):
     offset=0
     if 'local' in source:
         selected=source['local']
-        schema(selected,('sha256','first_row','format','formula_count'))
+        schema(selected,('sha256','first_row','format','formula_count'),('matrix',))
         require(type(selected['sha256']) is str and re.fullmatch('[a-f0-9]{64}',selected['sha256']) and
                 type(selected['first_row']) is int and 1<=selected['first_row']<=1048576 and
                 type(selected['formula_count']) is int and 0<=selected['formula_count']<=20000 and
-                selected['format'] in ('xlsx','docx','pptx','hwpx','csv','tsv','pdf') and
+                (selected['format'] in ('xlsx','docx','pptx','hwpx','csv','tsv','pdf') or
+                 selected['format']=='image' and 'matrix' in selected) and
                 meta['locator'],'BAD_LOCAL_EVIDENCE')
         meta['local']=dict(selected)
         offset=selected['first_row']-1
@@ -235,6 +275,8 @@ def _source(source,plan):
     require(all(value_of(v,meta['unit'])!='0' for v in missing),'ZERO_IS_DATA')
     columns,rows,spans=_table(source['table'])
     indexed,merged=_validate_rows(rows,columns,spans)
+    matrix='matrix' in meta.get('local',{})
+    if matrix:_matrix_metadata(meta['local'],rows,spans,columns,plan)
     locations=source.get('source_rows')
     if 'source_rows' in source:
         require('local' not in source and type(locations) is list and len(locations)==len(rows) and
@@ -256,6 +298,7 @@ def _source(source,plan):
         key=_key(row,ids,indexed,merged)
         raw=row['values'][selected]
         cell={'row':locations[order] if locations else n+1+offset,'raw':raw}
+        if matrix:cell.update(_position(meta['local'],order))
         if (n,selected) in merged:
             cell['state']='merged'
         elif not raw.strip() or label(raw,512) in missing:
