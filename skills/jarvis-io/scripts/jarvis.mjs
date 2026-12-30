@@ -16,7 +16,7 @@ const commands={
   health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
   evidence:'PLAN.json [--details]  여러 자료를 항목별로 대조',
   find:'PLAN.json --source ID FILE [--source ID FILE ...] [--context N]  선택한 원문에서 문구 위치 대조',
-  tables:'read|compare|report|verify ...  지정한 문서의 표를 직접 대조',
+  tables:'read|map|compare|report|verify ...  표의 범위와 기호를 확인하고 문서를 대조',
   chart:'BOOK.xlsx PLAN.json [--image PICTURE] [--details]  차트 계열과 원본 범위 대조',
   fill:'check|create|verify TEMPLATE TABLE PLAN.json [FOLDER]  표의 행별로 서식 사본 작성',
   report:'create|verify|batch|verify-batch PLAN.json FOLDER  엑셀과 워드 보고서',

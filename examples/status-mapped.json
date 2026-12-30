@@ -1,0 +1,38 @@
+{
+  "title": "문서 검토 현황 대조",
+  "measure": "검토 결과",
+  "dimensions": [
+    "검토 단계",
+    "문서"
+  ],
+  "value_kind": "text",
+  "period": "검토 종료 시점",
+  "unit": "상태",
+  "sources": [
+    {
+      "id": "panel",
+      "origin": "board",
+      "title": "검토 화면 예제",
+      "accessed": "2026-12-01",
+      "period": "검토 종료 시점",
+      "unit": "상태",
+      "layout": "matrix",
+      "select": {
+        "mapping": "external"
+      }
+    },
+    {
+      "id": "log",
+      "origin": "list",
+      "title": "점검 기록 예제",
+      "accessed": "2026-12-01",
+      "period": "검토 종료 시점",
+      "unit": "상태",
+      "layout": "matrix",
+      "select": {
+        "rows": [1,7],
+        "columns": [1,7]
+      }
+    }
+  ]
+}

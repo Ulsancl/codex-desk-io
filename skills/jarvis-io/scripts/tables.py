@@ -48,7 +48,9 @@ def collect(request,sources):
         identifiers.add(key)
         if text_mode:require(not {'power','conversion'}.intersection(entry),'TEXT_NO_CONVERSION')
         require('local' not in entry and ('select' in entry)!=('table' in entry),'CHECK_SOURCE_FORMAT')
-        if 'layout' in entry:require('select' in entry,'BAD_MATRIX_LAYOUT')
+        if 'layout' in entry:
+            require('select' in entry,'BAD_MATRIX_LAYOUT')
+            require(entry['select']!={'mapping':'external'},'MAPPING_REQUIRED')
         if 'select' not in entry:continue
         require(key in paths and 'locator' not in entry,'FILE_SELECTION_REQUIRED')
         selected.add(key)
@@ -99,6 +101,11 @@ def main(argv=None):
     extract.add_argument('file')
     extract.add_argument('plan')
     extract.add_argument('--values',action='store_true')
+    mapper=actions.add_parser('map',allow_abbrev=False)
+    mapper.add_argument('file')
+    mapper.add_argument('plan')
+    mapper.add_argument('--values',action='store_true')
+    mapper.add_argument('--draft')
     for name in ('compare','report','verify'):
         action=actions.add_parser(name,allow_abbrev=False)
         action.add_argument('plan')
@@ -108,13 +115,20 @@ def main(argv=None):
             action.add_argument('--figure',metavar=('SOURCE','FILE','CAPTION'),nargs=3,action='append',default=[])
             if name=='report':action.add_argument('--previews',action='store_true')
         action.add_argument('--source',nargs=2,metavar=('ID','FILE'),action='append',required=True)
+        action.add_argument('--mapping',nargs=2,metavar=('ID','FILE'),action='append',default=[])
     args=cli.parse_args(argv)
     try:
         start=time.perf_counter()
         plan=evidence.load_request(args.plan)
         if args.action=='read':
             result=read(args.file,plan,values=args.values)
+        elif args.action=='map':
+            import marker_map
+            result=marker_map.run(args.file,plan,args.draft,values=args.values)
         else:
+            if args.mapping:
+                import marker_map
+                plan=marker_map.bind(plan,args.mapping)
             ready=collect(plan,args.source)
             if args.action=='compare':
                 data=evidence.reconcile(ready)
@@ -127,6 +141,7 @@ def main(argv=None):
         payload=encode(result)
         require(len(payload)<=8*MIB,'OUTPUT_TOO_LARGE')
         sys.stdout.buffer.write(payload+b'\n')
+        if args.action=='map' and args.draft and not result['saved']:return 2
         return 0
     except Exception as exc:
         code='CHECK_WORKBOOK' if isinstance(exc,read_cached.ReadError) else safe_error(exc)

@@ -50,6 +50,8 @@ node jarvis.mjs selftest
 
 그림과 [순서가 다른 기록표](examples/status-log.csv)를 연결하면 36칸 중 33칸이 일치합니다. 서로 다른 곳 2개와 기록이 빠진 곳 1개를 원본 위치와 함께 확인하세요. [엑셀 전체 대조표와 워드 요약을 만드는 방법](skills/jarvis-io/references/matrix.md)
 
+기호가 반복되는 새 표에는 `tables map`을 사용해 보세요. [머리글과 범례 영역](examples/status-geometry.json)을 정하면 칸 경계와 머리글 초안을 만들고 판독이 달랐던 위치를 알려 줍니다.
+
 ```powershell
 node jarvis.mjs tables compare examples/status-review.json --source panel examples/markers.png --source log examples/status-log.csv
 ```
