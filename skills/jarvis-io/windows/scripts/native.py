@@ -24,8 +24,8 @@ from interaction import active_request, check, indicate
 from local_ocr import read, unique, region
 from request_metrics import phase
 from frame_digest import rgb_digest
+from freshness import TTL_MS,during_dispatch,remaining,stamp
 
-TTL_MS=45000
 KEYS={app:EDITORS[app] for app in ('notepad','word','hwp')}
 KEYS['excel']={'excel7'}
 MOUSE={'click','move','scroll'}
@@ -243,10 +243,10 @@ def stable_frame(win,b,box=None):
     return image
 
 
-def ticket(win,b,image,activity,scope=None):
+def ticket(win,b,image,activity,scope=None,*,at=None):
     return {'v':1,'app':b.target.app,'hwnd':b.target.hwnd,'title':b.target.title_digest,
             'window':digest(b),'image':None if scope else framehash(image),'activity':list(activity),
-            'tick':win.tick64()}
+            **(stamp(win) if at is None else at)}
 
 
 def same_editor(b,first,second):
@@ -329,6 +329,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
             indicate(win,b,'observe')
             scope=win.editor(b) if editor else None
             box=selected_box(b,scope,read_plan) if not prepare and read_plan else None
+            at=stamp(win) if prepare else None
             image=stable_frame(win,b,box)
             check(win)
             if prepare:
@@ -356,7 +357,8 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
         if compare:
             proof.update(identity=digest((b,scope[0] if scope else None)),tick=win.tick64())
         return proof,image
-    proof=ticket(win,b,image,activity,scope)
+    proof=ticket(win,b,image,activity,scope,at=at)
+    remaining(win,proof)
     if editor:
         require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
         bind_editor(proof,image,scope)
@@ -373,7 +375,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None):
 def _preflight(win,proof,action,verify,baseline):
     def valid():
         check(win)
-        require(0<=win.tick64()-proof['tick']<=TTL_MS,'EXPIRED')
+        remaining(win,proof)
         require(win.active()==proof['hwnd'],'FOREGROUND_CHANGED')
         require(win.activity()==baseline,'USER_ACTIVE')
     valid()
@@ -466,8 +468,9 @@ def _act(win,proof,action,timeout,verify,handoff):
         else:
             check(win)
             try:
-                phase('dispatch','unknown')
-                count=win.dispatch(b,action,baseline)
+                with during_dispatch(win,proof):
+                    phase('dispatch','unknown')
+                    count=win.dispatch(b,action,baseline)
                 phase('verify','sent')
                 if control:control.delivery='sent'
                 break
@@ -498,6 +501,7 @@ def _act(win,proof,action,timeout,verify,handoff):
                 raise ValueError('TARGET_CHANGED')
             activity=win.activity() if handoff else None
             post_scope=win.editor(new) if scope else None
+            captured=stamp(win) if handoff else None
             after=stable_frame(win,new)
             if action['op']=='move':
                 _,x,y=win.activity()
@@ -550,7 +554,14 @@ def _act(win,proof,action,timeout,verify,handoff):
                 time.sleep(.028)
                 continue
         def offer():
-            new_proof=ticket(win,new,after,activity,post_scope)
+            # Never issue a fresh action from a result interrupted by a long pause.
+            try:
+                remaining(win,proof)
+                remaining(win,captured)
+            except ValueError as exc:
+                result['handoff_stopped']=str(exc)
+                return
+            new_proof=ticket(win,new,after,activity,post_scope,at=captured)
             if proof.get('hwpx_edit'):
                 try:anchored_hwpx(post_scope)
                 except ValueError:
@@ -886,8 +897,8 @@ def run_cli(win,args,plan,out,start):
         outcome['image_written']=True
     check(win)
     if not args.execute and plan.get('prepare'):
-        require(win.tick64()-proof['tick']<TTL_MS,'EXPIRED')
-        outcome.update(ticket=save_proof(proof),ttl_ms=TTL_MS)
+        left=remaining(win,proof)
+        outcome.update(ticket=save_proof(proof),ttl_ms=left)
     control=getattr(win,'control',None)
     if control:
         outcome['rechecks']=control.rechecks
