@@ -8,6 +8,7 @@ from typing import NamedTuple
 from window_frame import Win, api, informative, require, NAV_KEYS
 from interaction import Interaction, check
 from request_metrics import phase
+from freshness import last_check
 
 
 class InputRace(ValueError):
@@ -285,6 +286,7 @@ class Desktop(Win):
             raise InputRace('USER_ACTIVE') from exc
         if not unchanged:raise InputRace('USER_ACTIVE')
         check(self)
+        last_check()
         phase('dispatch','unknown')
         sent=self.send(len(events),buf,c.sizeof(Event))
         if sent!=len(events):

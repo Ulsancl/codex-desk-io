@@ -60,6 +60,8 @@ node jarvis.mjs selftest
 
 ## 독립 Windows 모드
 
+입력 직전에도 화면 정보의 유효 시간을 검사합니다. 절전이나 시계 변경 후 이전 화면이 만료됐으면 다시 확인합니다. 이미 전송된 동작은 자동으로 반복하지 않습니다.
+
 창 처리가 느리면 `locate`, `observe`, `act` 요청에 `"timing":true`를 붙여 [화면 판독, 입력 전 대기와 전달 상태](skills/jarvis-io/windows/references/mcp.md)를 확인하세요. 호출 사이의 시간에는 모델 판단과 사용자 검토가 포함됩니다.
 
 넓은 표에서 한 칸이 바뀌는 등 변화가 작으면 [변경된 부분 확대](skills/jarvis-io/windows/references/mcp.md) 옵션 `change_preview:true`를 사용할 수 있습니다. 처음 선택한 범위 안에서 변경된 부분과 주변만 보여 줍니다. 여러 곳이 넓게 바뀌면 원래 범위 전체를 다시 보여 줍니다.

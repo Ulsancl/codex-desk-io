@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
 from request_metrics import Metrics,phase
 
-VERSION='11.3.0'
+VERSION='11.4.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -230,8 +230,7 @@ class Session:
                 proof=fresh[0]
             left=0
             if fresh or (not execute and plan.get('prepare')):
-                left=native.TTL_MS-(win.tick64()-proof['tick'])
-                require(0<left<=native.TTL_MS,'EXPIRED')
+                left=native.remaining(win,proof)
                 token=secrets.token_hex(16)
                 self.pending=(token,proof)
                 result.update(ticket=token,ttl_ms=left)
