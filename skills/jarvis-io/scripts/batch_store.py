@@ -69,6 +69,7 @@ class Store:
         self.final=self.root/('result'+self.plan.ext)
         self.file=self.root/STATE
         self.produced=[]
+        self.marker_rechecks=0
         self.count=len(self.plan.items)
         if resume:
             s=decode(read_local(self.file,{'.json'},65536))

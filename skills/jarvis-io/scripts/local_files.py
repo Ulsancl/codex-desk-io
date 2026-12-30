@@ -82,6 +82,7 @@ def safe_error(exc):
     if isinstance(exc,FileExistsError):return 'DESTINATION_EXISTS'
     if isinstance(exc,FileNotFoundError):return 'FILE_NOT_FOUND'
     if isinstance(exc,PermissionError):return 'FILE_ACCESS_DENIED'
+    if type(exc) is ValueError and str(exc)=='Window title mismatch':return 'TITLE_CHANGED'
     if type(exc) is ValueError and re.fullmatch(r'[A-Z_]{2,64}',str(exc)):return str(exc)
     return 'PROCESSING_FAILED'
 

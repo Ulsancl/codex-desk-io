@@ -42,7 +42,8 @@ test('file inventory never claims a working permission or launches an app',()=>{
 test('direct health uses the real server transport, never an observation',()=>{
   const h=outcome(invoke(['health']));
   assert.equal(h.communicated,true);
-  assert.deepEqual(h.tools,['health','chrome_tables','plan_goals','document_batch','run_goals','locate','observe','act']);
+  assert.deepEqual(h.tools,['health','chrome_tables','plan_goals','document_batch','document_set','run_goals','locate','observe','act']);
+  assert.equal(h.documentSet.max_apps,3);
   assert.equal(h.windowAccess,false);assert.equal(h.inputTested,false);
   assert.equal(h.version,releaseVersion());
   assert.ok(h.applications.hwp.editor_only);
