@@ -63,6 +63,8 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 `node jarvis.mjs tables compare examples/labels.json --source list examples/labels-list.csv --source sign examples/labels-sign.csv`를 실행하세요. `001`과 `1`, `HALL-A`와 `Hall-A`를 구분합니다. [엑셀과 워드로 대조 결과를 저장](skills/jarvis-io/references/tables.md)할 수도 있습니다.
 
+두 그림의 차이는 `node jarvis.mjs diff before.png after.png examples/diff.json`으로 확인합니다. [원본 크기에 맞춘 범위와 가림 설정](skills/jarvis-io/references/diff.md)을 먼저 확인하세요. 미세한 색상 차이와 눈에 띄는 차이를 따로 집계합니다.
+
 한국어 글자가 화면 여러 곳에 있으면 [여러 영역 판독](skills/jarvis-io/references/visual.md)으로 묶어 보세요. 선택한 영역을 가린 뒤 최대 4개 인식기가 나눠 읽습니다. 원래 좌표와 입력 순서는 유지합니다. [한국어 표와 머리글 측정](bench/README.md)
 
 한글로만 된 짧은 표 머리글과 이름은 `hangul_columns`와 `hangul_headers`로 [글자 모양까지 확인](skills/jarvis-io/references/visual.md)할 수 있습니다. 선명한 맑은 고딕 원본에서만 권장합니다. 판단할 수 없는 칸은 검토 대상으로 남습니다.

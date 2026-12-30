@@ -1,0 +1,8 @@
+{
+  "regions": [
+    {"id":"summary","crop":[40,30,366,88],"expect":"same"},
+    {"id":"labels","crop":[256,125,622,40],"expect":"same","tolerance":3},
+    {"id":"panel","crop":[256,166,622,303]}
+  ],
+  "masks": [[301,190,12,10],[305,192,11,12]]
+}

@@ -69,4 +69,49 @@
       (br_if $lines (i32.lt_u (local.tee $y (i32.add (local.get $y) (i32.const 1))) (local.get $rows))))
     (if (local.get $vertical) (then (return
       (local.get $n) (local.get $top) (local.get $left) (local.get $bottom) (local.get $right))))
-    (local.get $n) (local.get $left) (local.get $top) (local.get $right) (local.get $bottom)))
+    (local.get $n) (local.get $left) (local.get $top) (local.get $right) (local.get $bottom))
+
+  ;; Count original mismatches and overwrite only staging block B with the
+  ;; channel-filtered comparison. Every difference > limit remains unequal.
+  ;; The caller can then reuse block() to get an exact box and population.
+  (func (export "applyThreshold") (param $pixels i32) (param $limit i32) (result i32)
+    (local $a v128) (local $b v128) (local $cut v128)
+    (local $p i32) (local $n i32) (local $delta v128)
+    (if (i32.or (i32.eqz (local.get $pixels))
+                (i32.gt_u (local.get $pixels) (i32.const 32768))) (then unreachable))
+    (if (i32.gt_u (local.get $limit) (i32.const 255)) (then unreachable))
+    (local.set $cut (i8x16.splat (local.get $limit)))
+    (block $tail
+      (loop $four
+        (br_if $tail (i32.lt_u (local.get $pixels) (i32.const 4)))
+        (local.set $a (v128.load (local.get $p)))
+        (local.set $b (v128.load offset=131072 (local.get $p)))
+        (if (v128.any_true (v128.xor (local.get $a) (local.get $b))) (then
+          (local.set $n (i32.add (local.get $n)
+            (i32.popcnt (i32x4.bitmask (i32x4.ne (local.get $a) (local.get $b))))))
+          (local.set $delta
+            (v128.or (i8x16.sub_sat_u (local.get $a) (local.get $b))
+                     (i8x16.sub_sat_u (local.get $b) (local.get $a))))
+          (v128.store offset=131072 (local.get $p)
+            (v128.bitselect (local.get $b) (local.get $a)
+                            (i8x16.gt_u (local.get $delta) (local.get $cut))))))
+        (local.set $p (i32.add (local.get $p) (i32.const 16)))
+        (local.set $pixels (i32.sub (local.get $pixels) (i32.const 4)))
+        (br $four)))
+    ;; Load just one pixel at a time for the final zero to three pixels.
+    (block $done
+      (loop $last
+        (br_if $done (i32.eqz (local.get $pixels)))
+        (local.set $a (v128.load32_zero (local.get $p)))
+        (local.set $b (v128.load32_zero offset=131072 (local.get $p)))
+        (local.set $delta
+          (v128.or (i8x16.sub_sat_u (local.get $a) (local.get $b))
+                   (i8x16.sub_sat_u (local.get $b) (local.get $a))))
+        (local.set $n (i32.add (local.get $n) (v128.any_true (local.get $delta))))
+        (v128.store32_lane offset=131072 0 (local.get $p)
+          (v128.bitselect (local.get $b) (local.get $a)
+                          (i8x16.gt_u (local.get $delta) (local.get $cut))))
+        (local.set $p (i32.add (local.get $p) (i32.const 4)))
+        (local.set $pixels (i32.sub (local.get $pixels) (i32.const 1)))
+        (br $last)))
+    (local.get $n)))

@@ -56,6 +56,7 @@ export async function doctor({quick=false}={}){
     officeCopy:has(here,['office_edit.py','xml_edits.py','docx_edit.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
     publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','web/scripts/section.mjs','scripts/evidence.py']),
     fileModules:{
+      diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),
       find:has(here,['find.mjs','search_scope.py'])&&has(home,['web/scripts/research.mjs']),
       chart:has(here,['chart_check.py','pptx_reader.py','read_cached.py']),
       fill:has(here,['fill.py','office_edit.py','table_source.py']),

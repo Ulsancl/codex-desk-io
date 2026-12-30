@@ -49,6 +49,7 @@ node $jarvis selftest
 | `chart` | [엑셀 차트의 참조 셀, 저장값과 그림 대조](chart.md) |
 | `word` | [워드 문서와 지정 문단 사본 수정](word.md) |
 | `pdf`, `office` | [PDF](pdf.md), [HWP 5·HWPX·PPTX](office.md), [OpenDocument](open-document.md) |
+| `diff` | [두 정지 이미지의 선택한 범위 비교](diff.md) |
 | `edit` | [DOCX·HWPX·PPTX의 지정 문구만 사본에서 바꾸기](office.md) |
 | `fill` | [한 양식과 표의 행을 연결해 사본을 일괄 작성하고 검증](fill.md) |
 | `picture`, `grid` | [이미지 판독, 표와 엑셀 셀 대조](visual.md) |
