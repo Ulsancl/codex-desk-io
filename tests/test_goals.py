@@ -188,9 +188,13 @@ class Work(unittest.TestCase):
                 try:
                     client.request('POST','/table',encode(dict(key=key,page=packet)),
                                    {'Origin':origin,'Content-Type':'text/plain;charset=UTF-8'})
-                    return client.getresponse().status
+                    response=client.getresponse()
+                    if response.status==403:
+                        self.assertIsNone(response.getheader('Access-Control-Allow-Origin'))
+                        self.assertEqual(response.read(),b'')
+                    return response.status
                 finally:client.close()
-            self.assertEqual(send('https://example.org',key,packet),403)
+            for _ in range(8):self.assertEqual(send('https://example.org',key,packet),403)
             self.assertEqual(send(origin,'wrong',packet),403)
             self.assertEqual(send(origin,key,packet|dict(url='https://other.example.org/')),403)
             self.assertEqual(send(origin,key,packet),204)

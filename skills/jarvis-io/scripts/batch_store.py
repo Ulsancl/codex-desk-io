@@ -10,6 +10,7 @@ from zipfile import is_zipfile
 
 from batch_records import Plan,compare,digest,snapshot
 from local_files import MIB,checked_path,decode,encode,read_local,require
+from state_write import Record
 
 STATE='batch-state.json'
 STAGES={'ready','opening','active','writing','saving','committed','restarting','stopped','complete'}
@@ -71,8 +72,9 @@ class Store:
         self.produced=[]
         self.marker_rechecks=0
         self.count=len(self.plan.items)
+        self.record=Record(self.file,resume)
         if resume:
-            s=decode(read_local(self.file,{'.json'},65536))
+            s=decode(self.record.previous)
             require(type(s) is dict and type(s.get('schema')) is int and s['schema']==1 and s.get('job')==inputs.signature
                     and type(s.get('stage')) is str and s['stage'] in STAGES and type(s.get('token')) is str
                     and re.fullmatch('[a-f0-9]{16}',s['token']),'BATCH_SCOPE_CHANGED')
@@ -102,16 +104,8 @@ class Store:
         self.root_ok()
         require(stage in STAGES,'BAD_BATCH_PHASE')
         next_state=dict(self.state,stage=stage,**data)
-        payload=encode(next_state)
-        with tempfile.NamedTemporaryFile(dir=self.root,delete=False) as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            self.root_ok()
-            os.replace(f.name,self.file)
-            self.state.update(next_state)
-        finally:Path(f.name).unlink(missing_ok=True)
+        self.record.put(encode(next_state),self.root_ok)
+        self.state.update(next_state)
 
     def checkpoint(self,count):
         require(type(count) is int and 0<count<=self.count,'INVALID_CHECKPOINT')

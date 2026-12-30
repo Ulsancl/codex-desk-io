@@ -48,6 +48,33 @@ def page_data(page,url):
     return page
 
 
+def reject_post(handler,*,unread):
+    """Reply with a denial and discard only a bounded unread body.
+
+    Closing with pending bytes can reset the loopback connection on Windows
+    before HTTP 403 arrives. Never parse, reflect or log rejected input.
+    """
+    handler.close_connection=True
+    handler.send_response(403)
+    handler.send_header('Cache-Control','no-store')
+    handler.send_header('Content-Length','0')
+    handler.send_header('Connection','close')
+    handler.end_headers()
+    handler.wfile.flush()
+    sizes=handler.headers.get_all('Content-Length',[])
+    if not unread or handler.headers.get_all('Transfer-Encoding') or len(sizes)!=1:return
+    if not re.fullmatch(r'[0-9]{1,8}',sizes[0]):return
+    left=min(65536,int(sizes[0]))
+    deadline=time.monotonic()+.04
+    try:
+        while left and time.monotonic()<deadline:
+            handler.request.settimeout(max(.001,deadline-time.monotonic()))
+            n=len(handler.rfile.read1(min(8192,left)))
+            if not n:break
+            left-=n
+    except OSError:pass
+
+
 def listen(extension,url,*,seconds=90):
     require(type(extension) is str and re.fullmatch('[a-p]{32}',extension),'CHECK_EXTENSION_ID')
     public_url(url)
@@ -62,7 +89,7 @@ def listen(extension,url,*,seconds=90):
             super().setup()
 
         def do_POST(self):
-            ok=False
+            unread=True
             try:
                 headers=self.headers
                 require(self.path=='/table' and headers.get_all('Host')==['127.0.0.1:'+str(self.server.server_port)]
@@ -72,6 +99,7 @@ def listen(extension,url,*,seconds=90):
                 count=int(headers['Content-Length'])
                 require(1<=count<=MIB+1024,'PAGE_TOO_LARGE')
                 data=self.rfile.read(count)
+                unread=False
                 require(len(data)==count,'INCOMPLETE_PACKET')
                 packet=decode(data)
                 require(type(packet) is dict and set(packet)=={'key','page'}
@@ -79,10 +107,11 @@ def listen(extension,url,*,seconds=90):
                 page=page_data(packet['page'],url)
                 require(time.monotonic()<until,'PAIR_EXPIRED')
                 self.server.page=page
-                ok=True
-            except Exception:pass
-            self.send_response(204 if ok else 403)
-            if ok:self.send_header('Access-Control-Allow-Origin',origin)
+            except Exception:
+                reject_post(self,unread=unread)
+                return
+            self.send_response(204)
+            self.send_header('Access-Control-Allow-Origin',origin)
             self.send_header('Cache-Control','no-store')
             self.end_headers()
 

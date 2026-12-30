@@ -110,6 +110,8 @@ class Snapshot:
     witnesses:dict=field(default_factory=dict)
     formulas:dict=field(default_factory=dict)
     formula_problem:Problem|None=None
+    paragraph_styles:tuple=()
+    plain_blanks:frozenset=field(default_factory=frozenset)
 
     def prefix(self,plan):
         require(len(self.values)==len(plan.items),'INVALID_FIELD_COUNT')
@@ -190,6 +192,40 @@ def _sheet(plan,raw,*,audit=False):
                         {k:digest(encode(v)) for k,v in before.items()},checks,problem)
 
 
+def word_structure(package,body,paragraphs,wanted):
+    """Use paragraph style names, because Word can renumber style IDs on save."""
+    if 'word/styles.xml' not in package.paths:return (),frozenset()
+    styles=package.xml('word/styles.xml')
+    names={}
+    default=None
+    normal=False
+    for style in styles.findall(W+'style'):
+        if style.get(W+'type')!='paragraph':continue
+        key=style.get(W+'styleId')
+        label=style.find(W+'name')
+        if not key or key in names or label is None or not label.get(W+'val'):return (),frozenset()
+        names[key]=label.get(W+'val')
+        if style.get(W+'default') in ('1','true','on'):
+            if default is not None:return (),frozenset()
+            default=key
+            normal=names[key]=='Normal' and style.find(W+'next') is None
+    if not default:return (),frozenset()
+    blocked={W+k for k in ('commentRangeStart','commentRangeEnd','bookmarkStart','bookmarkEnd',
+             'fldChar','fldSimple','instrText','permStart','permEnd','moveFrom','moveTo','sdt')}
+    normal=normal and not any(node.tag in blocked for node in body.iter())
+    ids=[]
+    blank=set()
+    for i,p in enumerate(paragraphs,1):
+        selected=p.find(W+'pPr/'+W+'pStyle')
+        key=selected.get(W+'val') if selected is not None else default
+        if key not in names:return (),frozenset()
+        ids.append(names[key])
+        if normal and i in wanted and (len(p)==0 or
+                len(p)==1 and p[0].tag==W+'pPr' and len(p[0])==0 and not p[0].attrib):
+            blank.add(i)
+    return tuple(ids),frozenset(blank)
+
+
 def _word(plan,raw):
     with closing(Package(raw)) as p:
         body=p.xml('word/document.xml').find(W+'body')
@@ -202,6 +238,7 @@ def _word(plan,raw):
         if len(paragraphs)<max(wanted):
             raise Problem('MISSING_PARAGRAPH',min(pos for pos in wanted if pos>len(paragraphs)))
         require(len(paragraphs)<=10000,'TOO_MANY_PARAGRAPHS')
+        styles,plain=word_structure(p,body,paragraphs,wanted)
         blocked={W+t for t in ('vanish','webHidden','del','ins','moveFrom','moveTo','fldSimple','instrText',
                                'txbxContent','sdt','altChunk','drawing','fldChar','object','br','cr','tab','sym','hyperlink','pPrChange')}
         values={}
@@ -214,7 +251,7 @@ def _word(plan,raw):
                 values[index]=value
             else:other.append((index,value))
         return Snapshot(tuple(values[item.position] for item in plan.items),digest(encode([len(paragraphs),other])),
-                        {k:digest(encode(v)) for k,v in other})
+                        {k:digest(encode(v)) for k,v in other},paragraph_styles=styles,plain_blanks=plain)
 
 
 def note_lines(raw):
@@ -242,6 +279,10 @@ def compare(plan,raw,context,*,minimum=0,maximum=None,formula_report=None):
     actual=snapshot(plan,raw,audit=formula_report is not None)
     if formula_report is not None:formula_report.update(actual.formulas)
     if isinstance(context,Snapshot):
+        if context.paragraph_styles and context.paragraph_styles!=actual.paragraph_styles:
+            for k,(before,after) in enumerate(zip(context.paragraph_styles,actual.paragraph_styles),1):
+                if before!=after:raise Problem('PARAGRAPH_STYLE_CHANGED',k)
+            require(False,'PARAGRAPH_STRUCTURE_CHANGED')
         if actual.context!=context.context:
             for k in sorted(context.witnesses.keys()|actual.witnesses.keys()):
                 if actual.witnesses.get(k)!=context.witnesses.get(k):

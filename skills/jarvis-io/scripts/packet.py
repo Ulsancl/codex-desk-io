@@ -255,6 +255,7 @@ def run_packet(packet,progress):
             check()
             progress.stage='complete'
             return dict(status='verified',documents=results,positions=packet.total,
+                        record_waits=sum(s.record.waits for s in stores.values()),
                         marker_rechecks=sum(s.marker_rechecks for s in stores.values()),
                         reused=reused,app_ms=timings,receipt=digest(body),read_only=args.mode=='verify')
         except Exception as e:
