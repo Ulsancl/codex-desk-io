@@ -376,6 +376,25 @@ class PacketCase(unittest.TestCase):
             data=packet.run_packet(resumed,Progress(job.total),prior_boundary=mark)
         self.assertEqual(data['reason'],'NO_SAFE_WORKER_BOUNDARY')
 
+    def test_live_editor_option_requires_separate_review(self):
+        opts=['--close-copy','--recover-worker-once','--recover-editor-once']
+        base=self.watch()
+        monitored=self.build('create',extra=opts)
+        self.assertNotEqual(base.reviewed,monitored.reviewed)
+        self.assertTrue(monitored.describe()['recover_editor_once'])
+        with self.assertRaisesRegex(ValueError,'CHECK_EDITOR_WATCH'):
+            self.build(extra=['--recover-editor-once','--close-copy'])
+        with self.assertRaisesRegex(ValueError,'PACKET_SCOPE_CHANGED'):
+            self.build('create',extra=opts,key=base.reviewed)
+        with self.assertRaisesRegex(ValueError,'CHECK_EDITOR_WATCH'):
+            packet.from_mcp(self.req|dict(close_copy=True,recover_editor_once=1,recover_worker_once=True))
+
+    def test_no_caller_supplied_window_can_attach_to_a_document_set(self):
+        for extra in (dict(live_point={'hwnd':10}),dict(prior_boundary={}),dict(recovered=True)):
+            with self.assertRaisesRegex(ValueError,'CHECK_PACKET_FIELDS'):
+                packet.from_mcp(self.req|extra)
+        self.assertFalse(self.dest.exists())
+
     def test_worker_cancelled_before_claim(self):
         self.stage('excel')
         job=self.watch()

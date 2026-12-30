@@ -154,7 +154,9 @@ class Adapter:
                 now=snapshot(self.ctx.plan,self.ctx.initial)
                 self.plain=original.plain_blanks & now.plain_blanks
             with self.document() as (doc,_):
-                require(self.client.scalar(doc,'Saved') is True,'UNSAVED_WORK_COPY')
+                live=getattr(self.ctx,'handoff',None)
+                pending=bool(live and live['attempted']>live['committed'])
+                require(self.client.scalar(doc,'Saved') is (not pending),'UNSAVED_WORK_COPY')
                 if not self.excel and body_expected(self.ctx.plan.items,0) is not None:
                     with self.client.child(doc,'Paragraphs') as group:
                         self.whole=self.client.scalar(group,'Count')==len(self.ctx.plan.items)

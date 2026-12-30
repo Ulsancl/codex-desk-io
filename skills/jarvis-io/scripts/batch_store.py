@@ -80,13 +80,23 @@ class Store:
                     and re.fullmatch('[a-f0-9]{16}',s['token']),'BATCH_SCOPE_CHANGED')
             require(all(type(s.get(key)) is int and s[key]>=0 for key in
                         ('generation','committed','attempted','restarts','saves','writes','lost'))
+                    and all(type(s.get(key,0)) is int and 0<=s.get(key,0)<=1000000 for key in
+                            ('exits','abandoned_saves','transfers','closed_generation','editor_handoffs','retained',
+                             'handoff_attempts','observed','confirmed_unsaved','unconfirmed'))
+                    and s.get('confirmed_unsaved',0)+s.get('unconfirmed',0)<=s['lost']
+                    and s['committed']<=s.get('observed',s['committed'])<=s['attempted']
+                    and s.get('closed_generation',0)<=s['generation'] and s.get('editor_handoffs',0)<=1
+                    and s.get('handoff_attempts',0)<=1
+                    and s.get('retained',0)<=self.plan.every*s.get('editor_handoffs',0)
                     and s['committed']<=s['attempted']<=self.count
                     and s['generation']<1000 and type(s.get('sha')) is str and HEX.fullmatch(s['sha'])
                     and (s['stage']!='complete' or s['committed']==s['attempted']==self.count),
                     'INVALID_CHECKPOINT')
             self.state=s
+            self.observed=s.get('observed',s['committed'])
             self.last()
         else:
+            self.observed=0
             self.state=dict(schema=1,job=inputs.signature,token=secrets.token_hex(8),stage='ready',
                             generation=0,committed=0,attempted=0,restarts=0,saves=0,writes=0,lost=0,
                             sha=digest(inputs.raw))
@@ -104,8 +114,22 @@ class Store:
         self.root_ok()
         require(stage in STAGES,'BAD_BATCH_PHASE')
         next_state=dict(self.state,stage=stage,**data)
+        next_state['observed']=max(next_state['committed'],min(next_state['attempted'],self.observed))
         self.record.put(encode(next_state),self.root_ok)
         self.state.update(next_state)
+        self.observed=next_state['observed']
+
+    def acknowledged(self,end):
+        require(self.state['stage']=='writing' and self.observed<end==self.state['attempted'],
+                'BAD_LIVE_ACKNOWLEDGEMENT')
+        # The next already-required atomic record persists this high-water
+        # mark. Never infer acknowledgement from an in-progress transfer.
+        self.observed=end
+
+    def interruption_counts(self):
+        s=self.state
+        known,unknown=s.get('confirmed_unsaved',0),s.get('unconfirmed',0)
+        return dict(confirmed_unsaved=known,unconfirmed=unknown,prior_unclassified=s['lost']-known-unknown)
 
     def checkpoint(self,count):
         require(type(count) is int and 0<count<=self.count,'INVALID_CHECKPOINT')
@@ -157,6 +181,7 @@ class Store:
         if not s['generation']:return
         before=s['committed']
         sent=s['attempted']
+        confirmed=self.observed
         if not os.path.lexists(self.work):
             if s['stage']=='opening':return
             require(crash and s['stage']=='saving','MISSING_WORKING_FILE')
@@ -174,7 +199,10 @@ class Store:
             require(n==sent and n>before,'PARTIAL_SAVE_REVIEW')
             self.advance(data,n)
         committed=s['committed']
+        known=max(0,confirmed-committed)
         self.write('restarting',restarts=s['restarts']+int(crash and committed<self.count),
+                   confirmed_unsaved=s.get('confirmed_unsaved',0)+known,
+                   unconfirmed=s.get('unconfirmed',0)+sent-committed-known,
                    exits=s.get('exits',0)+int(crash),attempted=committed,
                    lost=s['lost']+sent-committed)
 
@@ -193,6 +221,8 @@ class Store:
         reused=self.state['stage']=='complete'
         if not reused:self.write('complete')
         return dict(status='verified',app=self.plan.app,positions=self.count,committed=self.count,formulas=formulas,
+                    interrupted=self.interruption_counts(),
+                    editor_handoffs=self.state.get('editor_handoffs',0),live_retained=self.state.get('retained',0),
                     restarts=self.state['restarts'],verified_saves=self.state['saves'],
                     exits=self.state.get('exits',0),abandoned_saves=self.state.get('abandoned_saves',0),
                     transfers=self.state.get('transfers',self.state['writes']),

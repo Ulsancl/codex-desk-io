@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='27.0.0'
+VERSION='28.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -146,6 +146,7 @@ TOOLS=[
          obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'request':STR,'source':STR,'result':STR,
               'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
+              'recover_editor_once':{'type':'boolean','description':'With explicit authorization only, include in both plan and create with the same new out folder and options. Keep an already verified editor after one worker loss, without resending acknowledged input.'},
               'timing':TIMING},['mode','request','source']),False),
     tool('document_set','Review and run an ordered set of authorized private study copies. Use absolute source and out folders, list each approved app once, inspect the prepared data and plans, then pass reviewed from plan to create or resume with identical options. Rechecks finished apps. Only confirmed abnormal app exits may reopen within recover_app per app. verify never opens an app. No secrets.',
          obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'source':STR,'out':STR,
@@ -154,6 +155,7 @@ TOOLS=[
               'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'recover_worker_once':{'type':'boolean','description':'Only with a new set of at least two apps and close_copy. If authorized, attempt one new worker only after a verified app is closed and the next is untouched. Does not restart Codex or Chrome. Include in plan and create.'},
+              'recover_editor_once':{'type':'boolean','description':'If explicitly requested with recover_worker_once, also allow retaining a fully observed live editor after the worker exits. One recovery total. Never replay input.'},
               'timing':TIMING},['mode','source','out','apps']),False),
     tool('run_goals','Run approved local files (study, compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Study compares selected public table captures offline and records source positions. Resume only after checking the stop reason. No desktop input or web connection.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
@@ -184,9 +186,10 @@ def capabilities():
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
                             'catalog':True,'offline_questions':True}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
-                            'verified_boundary_recovery':True}
+                            'verified_boundary_recovery':True,'live_editor_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
-                              'new_copy_only':True,'plan_required':True,'max_excel_sheets':16}
+                              'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,
+                              'live_editor_handoff':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
                     'button':'left','requires_area':True,'cross_window':False}
