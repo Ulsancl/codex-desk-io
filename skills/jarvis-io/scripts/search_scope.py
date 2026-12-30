@@ -13,11 +13,7 @@ HERE=Path(__file__).resolve().parent
 if __package__ in ('',None):sys.path.insert(0,str(HERE))
 from evidence import ID,schema
 from local_files import MIB,decode,encode,read_local,require,safe_error
-from office_read import READERS,_locations,open_package
-from package_io import Package
-import table_source
-
-SUPPORTED=table_source.FORMATS|{'.txt','.md'}
+PLAIN={'.txt','.md'}
 MAX_TEXT=1<<20
 MAX_SEGMENTS=40000
 
@@ -71,18 +67,21 @@ def validate(plan,files):
         seen.add(key)
         path=paths[key]
         kind=Path(path).suffix.lower()
-        require(kind in SUPPORTED,'UNSUPPORTED_SOURCE')
+        if kind not in PLAIN:
+            import table_source
+            require(kind in table_source.FORMATS,'UNSUPPORTED_SOURCE')
         if 'select' in entry:
+            require(kind not in PLAIN,'UNSUPPORTED_TABLE_SOURCE')
             table_source.validate(kind,entry['select'])
             field='select'
-        elif kind in ('.txt','.md'):
+        elif kind in PLAIN:
             field='lines'
             _bounds(entry.get(field))
         elif kind=='.docx':
             field='paragraphs'
             _bounds(entry.get(field))
-        elif kind in READERS or kind=='.pdf':
-            field='parts' if kind in READERS else 'pages'
+        elif kind in table_source.READERS or kind=='.pdf':
+            field='parts' if kind in table_source.READERS else 'pages'
             _ids(entry.get(field))
         else:raise ValueError('TABLE_SELECTION_REQUIRED')
         schema(entry,('id',field),('origin','source_sha256'))
@@ -97,6 +96,7 @@ def validate(plan,files):
 
 def _segments(data,kind,field,selection):
     if field=='select':
+        import table_source
         result=table_source.inspect(data,kind,selection)
         base=result['local']['first_row']
         first_col=table_source.validate(kind,selection)[0][0]
@@ -121,6 +121,8 @@ def _segments(data,kind,field,selection):
                 yield text,dict(line=i)
             start=edge+1
     elif field=='paragraphs':
+        import table_source
+        from package_io import Package
         with closing(Package(data)) as pkg:
             W=table_source.W
             root=pkg.xml('word/document.xml')
@@ -136,6 +138,7 @@ def _segments(data,kind,field,selection):
                              else '\n' if e.tag in (W+'br',W+'cr') else '' for e in p.iter())
                 yield text,dict(paragraph=i)
     elif field=='parts':
+        from office_read import READERS,_locations,open_package
         with closing(open_package(data,kind)) as pkg:
             doc=READERS[kind](pkg)
             for index in selection:
@@ -152,17 +155,31 @@ def _segments(data,kind,field,selection):
             yield page['text'],dict(page=page['page'],source='pdf_layer')
 
 
-def extract(plan,files):
+def extract(plan,files,*,compact=False):
     mode,terms,checked=validate(plan,files)
     result=[]
     bytes_left,units_left,records=64*MIB,8*MAX_TEXT,MAX_SEGMENTS
     files_seen={}
+    selections={}
     for path,kind,field,entry in checked:
         data=read_local(path,{kind},min(32*MIB,bytes_left))
         bytes_left-=len(data)
         digest=sha256(data).hexdigest()
         require(digest==entry.get('source_sha256',digest),'SOURCE_CHANGED')
         key=entry['id']
+        item=dict(id=key,origin=entry.get('origin'),same_file_as=files_seen.get(digest),scope=field)
+        files_seen.setdefault(digest,key)
+        # Recheck each path and digest. Only the internal wire format may refer
+        # to an earlier exact selection. IDs and origins remain independent.
+        if compact:
+            token=(digest,kind,field,encode(entry[field]))
+            if token in selections:
+                first,size,count=selections[token]
+                units_left-=size
+                records-=count
+                require(units_left>=0 and records>=0,'REDUCE_SEARCH_SCOPE')
+                result.append(dict(item,selection_ref=first))
+                continue
         selected=[]
         size=0
         for block,location in _segments(data,kind,field,entry[field]):
@@ -178,9 +195,8 @@ def extract(plan,files):
                 point=location if len(parts)==1 else dict(location,subline=subline)
                 selected.append([point,text])
         require(selected,'NO_SEARCHABLE_TEXT')
-        result.append(dict(id=key,origin=entry.get('origin'),same_file_as=files_seen.get(digest),
-                           scope=field,segments=selected))
-        files_seen.setdefault(digest,key)
+        result.append(dict(item,segments=selected))
+        if compact:selections[token]=(key,size,len(selected))
     return dict(sources=result,terms=terms,mode=mode)
 
 
@@ -192,7 +208,7 @@ def main():
     try:
         raw=sys.stdin.buffer.read(131073) if args.plan=='-' else read_local(args.plan,{'.json'},131072)
         require(len(raw)<=131072,'PLAN_TOO_LARGE')
-        data=encode(extract(decode(raw),args.source))
+        data=encode(extract(decode(raw),args.source,compact=True))
         require(len(data)<=32*MIB,'REDUCE_SEARCH_SCOPE')
         sys.stdout.buffer.write(data+b'\n')
         return 0
