@@ -72,6 +72,9 @@ def bind(plan,goals,args):
         elif goal.kind=='find':
             import search_scope
             search_scope.validate(inputs.json(spec['plan'],131072),run_tasks.sources(spec,inputs))
+        elif goal.kind=='study':
+            import study
+            study.validate(inputs.json(spec['plan'],MIB),{k:goals[v].spec['url'] for k,v in spec['pages'].items()})
         else:
             request=inputs.json(spec['plan'])
             require(type(request) is dict and type(request.get('sources')) is list,'CHECK_REPORT')
@@ -109,7 +112,7 @@ def schedule(goals,ctx,jobs,executor=run_tasks.execute):
     # Limit memory-intensive jobs independently of the total worker count.
     def lane(goal):
         if goal.kind=='window':return 'desktop'
-        if goal.kind=='report':return 'writer'
+        if goal.kind in ('report','study'):return 'writer'
         if goal.kind in ('scene','percentages'):return 'vision'
         return None
 
@@ -124,7 +127,7 @@ def schedule(goals,ctx,jobs,executor=run_tasks.execute):
             if goal.kind=='web' or ctx.details:
                 ctx.reads[key]=details
             ms=round((time.perf_counter()-t0)*1000,3)
-            ctx.journal.record(key,'verified',ms,published=goal.kind=='report')
+            ctx.journal.record(key,'verified',ms,published=goal.kind in ('report','study'))
             progress.emit(key,'done')
             return dict(status='verified',ms=ms,**value)
         except Exception as exc:

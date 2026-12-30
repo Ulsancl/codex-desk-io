@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+여러 표에서 단위, 분모, 방향 또는 표시 정밀도를 맞춰야 하면 [공개 표 대조](references/study.md)의 `study` 목표를 쓴다. 원자료를 공유하면 같은 출처로 묶고, 출처 간 차이와 파일 저장 검증을 따로 보고한다. `prepare_documents`는 검토할 서식과 입력 계획까지 준비한다.
+
 Excel 여러 셀, Word 여러 본문 문단, 메모장 여러 줄을 실제 앱에서 작성할 때는 [여러 위치 입력과 앱 재실행](references/document-batch.md)을 따른다. `document_batch` 또는 `batch plan`으로 원본과 비어 있는 위치를 검사한다. 사용자가 허용한 범위에서만 새 사본을 열고, 앱 비정상 종료 후 복구까지 요청한 경우에만 재실행 횟수를 지정한다. 작업이 끝나면 전체 위치를 원본 및 계획과 대조한다. 개인 창이나 다른 작업의 앱을 시험용으로 종료하지 않는다.
 
 자체 Chrome 자동 연결이 요청되면 [자동 연결](references/automatic-chrome.md)의 `chrome_tables` 또는 `chrome read`를 사용한다. 이미 연결한 공개 사이트는 아이콘 클릭이나 수동 JSON 전송을 요구하지 않는다. 설치된 파일과 실제 연결을 구분한다. 사용자가 내장 도구를 제외하면 다른 UI 연결로 대신하지 않는다.

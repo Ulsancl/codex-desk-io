@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "goals": [
+    {
+      "id": "table_a",
+      "kind": "web",
+      "page": "west",
+      "url": "https://example.org/west"
+    },
+    {
+      "id": "table_b",
+      "kind": "web",
+      "page": "east",
+      "url": "https://example.com/east"
+    },
+    {
+      "id": "routes",
+      "kind": "study",
+      "plan": "mapping",
+      "pages": {
+        "a": "table_a",
+        "b": "table_b"
+      }
+    }
+  ]
+}
