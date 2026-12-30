@@ -1,0 +1,72 @@
+{
+  "pairs": 12,
+  "labels": 15,
+  "cells": 36,
+  "medians": {
+    "map_ms": 53.118,
+    "check_ms": 23.248
+  },
+  "matched_fixture": true,
+  "samples": [
+    {
+      "map_ms": 53.017,
+      "check_ms": 24.6,
+      "review": 3
+    },
+    {
+      "map_ms": 52.977,
+      "check_ms": 23.457,
+      "review": 3
+    },
+    {
+      "map_ms": 52.604,
+      "check_ms": 23.837,
+      "review": 3
+    },
+    {
+      "map_ms": 70.251,
+      "check_ms": 22.489,
+      "review": 3
+    },
+    {
+      "map_ms": 52.568,
+      "check_ms": 23.295,
+      "review": 3
+    },
+    {
+      "map_ms": 69.376,
+      "check_ms": 23.201,
+      "review": 3
+    },
+    {
+      "map_ms": 50.513,
+      "check_ms": 22.705,
+      "review": 3
+    },
+    {
+      "map_ms": 54.834,
+      "check_ms": 22.357,
+      "review": 3
+    },
+    {
+      "map_ms": 73.196,
+      "check_ms": 22.017,
+      "review": 3
+    },
+    {
+      "map_ms": 51.283,
+      "check_ms": 37.798,
+      "review": 3
+    },
+    {
+      "map_ms": 71.893,
+      "check_ms": 23.562,
+      "review": 3
+    },
+    {
+      "map_ms": 53.219,
+      "check_ms": 22.415,
+      "review": 3
+    }
+  ]
+}

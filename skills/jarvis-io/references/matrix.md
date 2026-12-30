@@ -33,6 +33,30 @@ node jarvis.mjs tables verify examples/status-review.json result-folder @inputs 
 3. 기본 모드는 수치다. 문자로 된 식별자·상태라면 최상위에 `"value_kind":"text"`를 지정한다. 엑셀의 행 이름은 문자여야 한다. 문자 모드의 본문 숫자 셀을 표시 형식만 보고 문자로 바꾸지 않는다.
 4. 한 자료는 최대 4,096칸, 보고서는 최대 2,000개 항목이다. 엑셀에서는 원래 셀 주소, 나머지는 표의 원래 행과 열을 남긴다. 그림은 본문 첫 칸을 1행 1열로 센다.
 
+## 기호 배치와 머리글 초안 만들기
+
+Windows 한국어 OCR이 있으면 모든 칸의 경계와 명칭을 입력하는 대신 본문 한 곳, 머리글 띠 두 곳, 표 크기와 범례 위치를 지정한다. `examples/status-geometry.json`에는 실제 문구와 칸별 경계가 들어 있지 않다.
+
+```powershell
+node jarvis.mjs --ocr tables map examples/markers.png examples/status-geometry.json --values --draft draft.json
+```
+
+1. `body`는 가로세로 머리글을 제외한 기호 표다. `shape`는 확인한 행·열 개수다. `row_band`의 위·높이와 `column_band`의 왼쪽·너비는 본문과 각각 같아야 한다. `legend`에는 기호의 `sample`과 글자의 `box`만 담는다. 모든 좌표는 원본 기준이다.
+2. 모든 기호를 먼저 세고 가로·세로 위치를 검산한다. 한 칸에 하나씩 있어야 하고 경계가 분명해야 한다. 빈칸, 겹친 기호 또는 불규칙한 줄바꿈을 없는 행으로 처리하지 않는다. 가림과 입력 범위가 겹치면 중단한다.
+3. 각 머리글과 범례를 지정한 영역 안에서 세 번 읽는다. `review`에는 일부만 읽힌 `partial`, 후보가 달랐던 `conflict`, 두 번 이상 같은 문구를 얻지 못한 `no_agreement`의 위치가 표시된다. `--values`가 있을 때만 문구를 응답에 담는다. `--draft`는 인식한 문구와 좌표, 원본 검증값을 **새 JSON 파일**에 저장한다.
+4. 두 번 이상 같은 문구를 얻지 못한 곳이 있으면 `unresolved`로 끝난다. 이때 `--draft`를 요청했다면 파일을 쓰지 않고 종료 코드 2를 반환한다. 기기 상태나 글꼴에 따라 결과가 달라진다. `draft`는 확인이 끝났다는 뜻이 아니다. 원본에서 글자와 위치를 비교하고, 특히 `review`의 항목을 살펴본다.
+
+원본과 초안을 확인했다면 다음과 같이 사용한다.
+
+```powershell
+$files = @('--source','panel','examples/markers.png','--source','log','examples/status-log.csv','--mapping','panel','draft.json')
+node jarvis.mjs --ocr tables compare examples/status-mapped.json @files
+node jarvis.mjs --ocr tables report examples/status-mapped.json result-mapped @files
+node jarvis.mjs --ocr tables verify examples/status-mapped.json result-mapped @files
+```
+
+`--mapping`은 비교 계획의 `"select":{"mapping":"external"}`인 교차표와 정확히 연결한다. 파일명은 명령 인수로만 받는다. 표를 대조할 때 원본 파일의 검증값과 머리글·범례를 다시 읽으며, 문구가 달라지면 대조를 보류한다. 검증값이 바뀐 새 그림에 예전 초안을 재사용하지 않는다.
+
 ## 기호가 있는 이미지
 
 색상과 크기가 일정한 무손실 상태표를 우선 사용한다. 일반 이미지 OCR이나 빈칸 추정으로 상태를 결정하지 않는다. 그림은 문자 모드에서만 대조한다. 다음은 `select`의 각 필드다.
