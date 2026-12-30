@@ -27,6 +27,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 엑셀 차트의 원자료와 화면 대조 | [차트 대조](references/chart.md)에서 직접 참조하는 범위 확인 | 워크시트 값, 차트 캐시, 눈금에서 읽은 추정 범위를 분리 |
 | 표 화면, 스캔된 표와 문서 속 표 그림 | [행과 열 판독](references/visual.md)에서 `grid`와 실제 모양 지정 | 칸 경계와 머리글, 가림, 숫자 열 모양, 판독을 보류한 값 |
 | 표 이미지와 엑셀 원본 비교 | [셀별 대조](references/visual.md)의 `grid_check.py` | 같은 행·열과 단위, 불일치 위치, 수식의 저장값과 실제 재계산 구분 |
+| 표 안의 반복 아이콘 집계 | [범례와 상태표 판독](references/visual.md)의 `markers`와 `marker_grid` | 표 안에서 보이는 수, 가림·중복·칸 경계와 실제 상태의 구분 |
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
 | 한글 HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표·그림·차트 조회 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | DOCX·HWPX·PPTX 사본의 문구 수정 | [지정 문단과 표 셀 수정](references/office.md)에서 `edit check` 후 `edit create` | 원본 유지, 사본 재판독, 문구 위치와 줄바꿈 |

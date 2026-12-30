@@ -1,0 +1,100 @@
+{
+  "synthetic": true,
+  "markers": {
+    "size": [
+      1120,
+      760
+    ],
+    "pairs": 24,
+    "masked": 12,
+    "counts": {
+      "0": [
+        90,
+        94,
+        80
+      ],
+      "5": [
+        112,
+        116,
+        102
+      ]
+    },
+    "all_boxes_matched": true,
+    "median_ms": {
+      "0": 30.987,
+      "5": 35.487
+    }
+  },
+  "notice": "All endurance runs had a long reporting gap. Only observed event counts are evidence.",
+  "runs": [
+    {
+      "version": "8.0.0",
+      "requested_seconds": 28800,
+      "exit_code": 0,
+      "completed": true,
+      "continuous_duration_verified": false,
+      "measurements": 227,
+      "elapsed_seconds": 32733.75,
+      "largest_report_gap_seconds": 19209.29,
+      "counts": {
+        "ESC_STOPPED": 6772,
+        "EXPIRED": 6772,
+        "EXPIRED_OR_USED": 6772,
+        "SCENE_CHANGED": 6772,
+        "delivered": 20317,
+        "observed": 54177,
+        "replaysBlocked": 47405,
+        "resume": 6772
+      },
+      "before_gap_seconds": 13524.46
+    },
+    {
+      "version": "9.4.0",
+      "requested_seconds": 21600,
+      "exit_code": 0,
+      "completed": true,
+      "continuous_duration_verified": false,
+      "measurements": 110,
+      "elapsed_seconds": 25752.94,
+      "largest_report_gap_seconds": 19206.99,
+      "counts": {
+        "unchanged": 4937,
+        "old_key_rejected": 8229,
+        "pairs": 13164,
+        "changed": 3292,
+        "COMPARISON_EXPIRED_OR_USED": 1645,
+        "COMPARISON_SCOPE_CHANGED": 1645,
+        "COMPARISON_TARGET_CHANGED": 1645
+      },
+      "before_gap_seconds": 6545.95
+    },
+    {
+      "version": "11.1.0",
+      "requested_seconds": 14400,
+      "exit_code": 0,
+      "completed": true,
+      "continuous_duration_verified": false,
+      "measurements": 17,
+      "elapsed_seconds": 20144.53,
+      "largest_report_gap_seconds": 19176.82,
+      "counts": {
+        "swap_rejected": 979,
+        "duplicate_rejected": 490,
+        "csv_docx": 109,
+        "copies": 1958,
+        "fields": 5874,
+        "iterations": 979,
+        "unknown_key_rejected": 489,
+        "tsv_docx": 109,
+        "xlsx_docx": 109,
+        "csv_hwpx": 109,
+        "tsv_hwpx": 109,
+        "xlsx_hwpx": 109,
+        "csv_pptx": 109,
+        "tsv_pptx": 108,
+        "xlsx_pptx": 108
+      },
+      "before_gap_seconds": 967.71
+    }
+  ]
+}
