@@ -1,0 +1,69 @@
+{
+  "public_url": "https://gml.noaa.gov/aggi/aggi.html",
+  "scenario": "development probe in an authorized temporary Chrome tab, no reload, same paragraph matches and visible layout fields",
+  "parameters": {
+    "heading": "Annual Greenhouse Gas Index (AGGI)",
+    "terms": [
+      "425.62",
+      "1936.03",
+      "2025"
+    ]
+  },
+  "result": {
+    "sameResponses": 16,
+    "paragraphs": 31,
+    "figures": 4,
+    "figureText": 4,
+    "topLevelTables": 2,
+    "nestedTablesExcludedFromRowCount": 1,
+    "simpleTableRows": 49,
+    "occurrences": [
+      "unique",
+      "unique",
+      "multiple"
+    ],
+    "observationsFigures": 2,
+    "observationsTables": 0,
+    "viewedMap": true,
+    "temporaryTabClosed": true
+  },
+  "pairs": [
+    {
+      "separate_ms": 86.56,
+      "combined_ms": 30.62
+    },
+    {
+      "separate_ms": 57.91,
+      "combined_ms": 30.03
+    },
+    {
+      "separate_ms": 59.79,
+      "combined_ms": 30.45
+    },
+    {
+      "separate_ms": 59.72,
+      "combined_ms": 30.25
+    },
+    {
+      "separate_ms": 56.98,
+      "combined_ms": 30.17
+    },
+    {
+      "separate_ms": 64.26,
+      "combined_ms": 30.68
+    },
+    {
+      "separate_ms": 61.13,
+      "combined_ms": 28.55
+    },
+    {
+      "separate_ms": 58.41,
+      "combined_ms": 30.06
+    }
+  ],
+  "median_ms": {
+    "separate": 59.755,
+    "combined": 30.21
+  },
+  "scope_note": "Development probe before the final skip checks on hidden table rows. Captures, opening tabs, browser approvals and model time not included."
+}
