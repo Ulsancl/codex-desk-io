@@ -61,12 +61,19 @@ def numeric(raw,source,target,*,scales=False,suffix='',absolute=False):
         return dict(value=string(value),half_step=string(half),sign='negative' if n<0 else 'nonnegative')
 
 
-def validate(plan,urls):
-    schema(plan,('schema','title','sources','metrics'),('overview',))
-    require(type(plan['schema']) is int and plan['schema']==1,'BAD_STUDY_SCHEMA')
-    label(plan['title'],140)
-    if 'overview' in plan:label(plan['overview'],300)
-    sources=plan['sources']
+def alias_path(value,axis):
+    if type(value) is not dict:
+        label(value,160)
+        return []
+    require(axis=='rows','ANCHOR_REQUIRES_ROWS')
+    schema(value,('name','after'))
+    label(value['name'],160)
+    labels=value['after'] if type(value['after']) is list else [value['after']]
+    require(1<=len(labels)<=6,'CHECK_ROW_ANCHORS')
+    return [clean(label(v,160)) for v in labels]
+
+
+def validate_sources(sources,urls):
     require(type(sources) is dict and 1<=len(sources)<=12 and sources.keys()==urls.keys(),'BIND_STUDY_PAGES')
     for key,src in sources.items():
         name(key)
@@ -78,6 +85,15 @@ def validate(plan,urls):
         if 'heading' in src:label(src['heading'],180)
         if 'sha256' in src:
             require(type(src['sha256']) is str and re.fullmatch('[a-f0-9]{64}',src['sha256']),'BAD_TABLE_DIGEST')
+
+
+def validate(plan,urls):
+    schema(plan,('schema','title','sources','metrics'),('overview',))
+    require(type(plan['schema']) is int and plan['schema']==1,'BAD_STUDY_SCHEMA')
+    label(plan['title'],140)
+    if 'overview' in plan:label(plan['overview'],300)
+    sources=plan['sources']
+    validate_sources(sources,urls)
     metrics=plan['metrics']
     require(type(metrics) is list and 1<=len(metrics)<=32,'CHECK_STUDY_METRICS')
     seen=set()
@@ -99,11 +115,14 @@ def validate(plan,urls):
         count+=len(subjects)*len(specs)
         require(count<=4096,'REDUCE_STUDY')
         for s in specs:
-            schema(s,('page','key','field','unit','basis'),('axis','aliases','scale_words','suffix','label'))
+            schema(s,('page','key','field','unit','basis'),('axis','aliases','scale_words','suffix','label','relative_to'))
             require(name(s['page']) in sources,'UNKNOWN_PAGE')
             used.add(s['page'])
-            require(type(s['unit']) is str and s['unit'] in UNITS
-                    and UNITS[s['unit']][0]==UNITS[m['unit']][0],'INCOMPATIBLE_UNITS')
+            require(type(s['unit']) is str and s['unit'] in UNITS,'INCOMPATIBLE_UNITS')
+            if 'relative_to' in s:
+                import study_ratio
+                study_ratio.validate(s,m,sources,used)
+            else:require(UNITS[s['unit']][0]==UNITS[m['unit']][0],'INCOMPATIBLE_UNITS')
             require(s.get('axis','rows') in ('rows','columns') and type(s.get('scale_words',False)) is bool,
                     'CHECK_SERIES_LAYOUT')
             for k in ('field','key','basis'):label(s[k],160)
@@ -113,13 +132,7 @@ def validate(plan,urls):
                 require(not re.search(r'[0-9,\-+.]',s['suffix']),'INVALID_SUFFIX')
             aliases=s.get('aliases',{})
             require(type(aliases) is dict and set(aliases)<=set(subjects),'UNKNOWN_ALIAS')
-            for value in aliases.values():
-                if type(value) is dict:
-                    require(s.get('axis','rows')=='rows','ANCHOR_REQUIRES_ROWS')
-                    schema(value,('name','after'))
-                    label(value['name'],160)
-                    label(value['after'],160)
-                else:label(value,160)
+            for value in aliases.values():alias_path(value,s.get('axis','rows'))
     require(used==set(sources),'UNUSED_STUDY_SOURCE')
 
 
@@ -155,7 +168,9 @@ def gather(m,s,table):
             ref=alias['name'] if type(alias) is dict else alias
             selected=[i for i,row in enumerate(rows) if clean(row[lookup])==clean(ref)]
             if type(alias) is dict:
-                selected=[i for i in selected if i and clean(rows[i-1][lookup])==clean(alias['after'])]
+                path=alias_path(alias,'rows')
+                selected=[i for i in selected if i>=len(path) and
+                          [clean(x[lookup]) for x in rows[i-len(path):i]]==path]
             coords=[(i,value_index) for i in selected]
         else:
             col=[i for i,h in enumerate(headers) if i!=lookup and clean(h)==clean(alias)]
@@ -168,8 +183,16 @@ def gather(m,s,table):
         used.add((r,c))
         literal=rows[r][c]
         info=dict(row=r+1,column=c+1,row_label=rows[r][lookup],header=headers[c],raw=literal)
+        if type(alias) is dict and type(alias['after']) is list:
+            info['preceding']=[x[lookup] for x in rows[r-len(path):r]]
         readings.append(observation(m,s,info))
     return readings
+
+
+def interval(value,reading):
+    if 'lower' in reading:return Decimal(reading['lower']),Decimal(reading['upper'])
+    half=Decimal(reading['half_step'])
+    return value-half,value+half
 
 
 def compare(readings,specs,independent,rounding):
@@ -181,8 +204,9 @@ def compare(readings,specs,independent,rounding):
         values=[Decimal(r['value']) for r in readings]
         gap=max(values)-min(values)
         if not gap:state='exact' if independent else 'one_origin'
-        elif rounding and max(x-Decimal(r['half_step']) for x,r in zip(values,readings))<=min(
-                x+Decimal(r['half_step']) for x,r in zip(values,readings)):state='rounding'
+        elif rounding:
+            limits=[interval(x,r) for x,r in zip(values,readings)]
+            state='rounding' if max(a for a,b in limits)<=min(b for a,b in limits) else 'different'
         else:state='different'
         return dict(status=state,spread=string(gap))
 
@@ -198,7 +222,9 @@ def analyze(plan,pages,check=lambda:None):
         require(v.get('sha256',mark)==mark,'TABLE_CHANGED')
         sources[k]=v|dict(sha256=mark,layout=page.get('layout',[]))
     def columns(m):
-        return [gather(m,s,pages[s['page']]['table']) for s in m['series']]
+        import study_ratio
+        return [study_ratio.collect(m,s,pages) if 'relative_to' in s else
+                gather(m,s,pages[s['page']]['table']) for s in m['series']]
     return assemble(plan,sources,columns,check)
 
 
@@ -209,7 +235,8 @@ def assemble(plan,sources,read_series,check):
     tally=Counter()
     for m in plan['metrics']:
         check()
-        independent=len({groups[s['page']] for s in m['series']})>1
+        contributing=[{groups[s['page']],groups[s.get('relative_to',s)['page']]} for s in m['series']]
+        independent=any(a.isdisjoint(b) for i,a in enumerate(contributing) for b in contributing[:i])
         columns=read_series(m)
         require(len(columns)==len(m['series']) and all(len(c)==len(m['subjects']) for c in columns),
                 'INCOMPLETE_MEASUREMENTS')

@@ -39,33 +39,55 @@ def replay(data):
         if metric['note'] is not None:params['note']=metric['note']
         spec['metrics'].append(params)
     study.validate(spec,{k:public_url(s['url']) for k,s in sources.items()})
+    witnesses={}
+    def reading(v,s,subject,metric,used):
+        if 'row' not in v:
+            require(v in ({'status':'missing'},{'status':'ambiguous'}),'INCOMPLETE_MEASUREMENTS')
+            return v
+        r,c=v['row'],v['column']
+        require(type(r) is int and type(c) is int and 1<=r<=250 and 1<=c<=32
+                and (r,c) not in used,'BAD_SOURCE_POSITION')
+        used.add((r,c))
+        label(v['raw'],240,True)
+        label(v['header'],120)
+        label(v['row_label'],240,True)
+        signature=(v['header'],v['raw'])
+        require(witnesses.setdefault((s['page'],r,c),signature)==signature,'EVIDENCE_CHANGED')
+        alias=subject['name'] if type(subject) is dict else subject
+        h,key=(s['field'],alias) if s.get('axis','rows')=='rows' else (alias,s['field'])
+        require(study.clean(v['header'])==study.clean(h)
+                and study.clean(v['row_label'])==study.clean(key),'BAD_SOURCE_POSITION')
+        source={k:v[k] for k in ('row','column','row_label','header','raw')}
+        if type(subject) is dict and type(subject['after']) is list:
+            path=study.alias_path(subject,'rows')
+            require(type(v.get('preceding')) is list and r>len(path)
+                    and [study.clean(label(x,240)) for x in v['preceding']]==path,'BAD_SOURCE_POSITION')
+            source['preceding']=v['preceding']
+        return study.observation(metric,s,source)
+
     def read_series(m):
         rows=observations[m['id']]
         columns=[]
         for j,s in enumerate(m['series']):
             group=[]
             used=set()
+            previous=None
             for item in rows:
                 values=item['readings']
                 require(type(values) is list and len(values)==len(m['series']),'INCOMPLETE_MEASUREMENTS')
                 v=values[j]
-                if 'row' not in v:
-                    require(v in ({'status':'missing'},{'status':'ambiguous'}),'INCOMPLETE_MEASUREMENTS')
-                    group.append(v)
-                    continue
-                r,c=v['row'],v['column']
-                require(type(r) is int and type(c) is int and 1<=r<=250 and 1<=c<=32
-                        and (r,c) not in used,'BAD_SOURCE_POSITION')
-                used.add((r,c))
-                label(v['raw'],240,True)
-                label(v['header'],120)
-                label(v['row_label'],240,True)
                 subject=s.get('aliases',{}).get(item['subject'],item['subject'])
-                alias=subject['name'] if type(subject) is dict else subject
-                h,key=(s['field'],alias) if s.get('axis','rows')=='rows' else (alias,s['field'])
-                require(study.clean(v['header'])==study.clean(h)
-                        and study.clean(v['row_label'])==study.clean(key),'BAD_SOURCE_POSITION')
-                group.append(study.observation(m,s,{k:v[k] for k in ('row','column','row_label','header','raw')}))
+                if 'relative_to' not in s:
+                    group.append(reading(v,s,subject,m,used))
+                    continue
+                from study_ratio import calculate
+                spec=s['relative_to']
+                context={'unit':s['unit']}
+                part=reading(v['part'],s,subject,context,used)
+                total=reading(v['total'],spec,spec['subject'],context,set())
+                require(previous is None or total==previous,'DENOMINATOR_CHANGED')
+                previous=total
+                group.append(calculate(part,total,s['unit'],m['unit']))
             columns.append(group)
         return columns
     expected=study.assemble(spec,sources,read_series,lambda:None)
@@ -95,7 +117,7 @@ def expected_cells(model):
         n=block['start']
         fixed['A'+str(n)]=literal(block['title'])
         blanks=['']*(model['maxSeries']-len(block['labels']))
-        fixed.update(entry(n+1,['항목',*block['labels'],*blanks,'첫 값 − 둘째 값','대조 결과']))
+        fixed.update(entry(n+1,['항목',*block['labels'],*blanks,block.get('diff_label','첫 값 − 둘째 값'),'대조 결과']))
         for j,item in enumerate(block['rows'],n+2):
             fixed['A'+str(j)]=literal(item['subject'])
             if item['diff']:formulas[chr(66+model['maxSeries'])+str(j)]=f'B{j}-C{j}'
@@ -121,14 +143,16 @@ def book(p,model,plan):
         actual={}
         addresses=set()
         sheet=p.xml(paths[name])
+        from batch_formula import expanded
+        resolved=expanded(sheet)
         for cell in sheet.iter(wb.X+'c'):
             addr=cell.get('r')
             require(addr and addr not in addresses,'AMBIGUOUS_CELL')
             addresses.add(addr)
             expr=cell.find(wb.X+'f')
             if expr is not None:
-                require(not expr.attrib,'STUDY_FORMULA_CHANGED')
-                actual[addr]=expr.text
+                require(not expr.attrib or addr in resolved,'STUDY_FORMULA_CHANGED')
+                actual[addr]=resolved.get(addr,expr.text)
             elif addr not in skip:
                 value,kind,_=_extract(cell,shared)
                 require(kind in ('text','empty'),'STUDY_LABELS_CHANGED')

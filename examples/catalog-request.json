@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "catalog": {
+    "title": "산책로 두 자료의 원표",
+    "sources": {
+      "a": {
+        "title": "서부 자료 예시",
+        "url": "https://example.org/west",
+        "origin": "west",
+        "accessed": "capture"
+      },
+      "b": {
+        "title": "동부 자료 예시",
+        "url": "https://example.com/east",
+        "origin": "east",
+        "accessed": "capture"
+      }
+    }
+  },
+  "tables": {
+    "a": 1,
+    "b": 1
+  }
+}

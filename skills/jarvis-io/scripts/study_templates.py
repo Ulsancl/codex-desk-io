@@ -13,7 +13,7 @@ import tempfile
 from batch_records import Plan,snapshot
 from local_files import MIB,encode,read_local,require
 from study import clean
-from study_report import TITLES,_number,describe,series_label
+from study_report import TITLES,_number,attribution,describe,series_label
 
 HERE=Path(__file__).resolve().parent
 TEMPLATES=('template.xlsx','template.docx','template.txt')
@@ -44,6 +44,21 @@ def _word(lines,sources):
     from report_word import _style,_link
     doc=Document()
     _style(doc)
+    detail=any(style=='Caption' for style,_ in lines)
+    if detail:
+        from docx.shared import Mm,Pt,RGBColor
+        page=doc.sections[0]
+        page.page_width,page.page_height=Mm(210),Mm(297)
+        page.top_margin=page.bottom_margin=Mm(22)
+        page.left_margin=page.right_margin=Mm(22)
+        for name,size,tone in [('Normal',11,'203644'),('Title',20,'183B4D'),
+                               ('Heading 1',14,'0C5D57'),('Caption',10,'36566A')]:
+            item=doc.styles[name]
+            item.font.size=Pt(size)
+            item.font.color.rgb=RGBColor.from_string(tone)
+            item.paragraph_format.keep_together=True
+            item.paragraph_format.line_spacing=1.16
+            if name=='Caption':item.paragraph_format.keep_with_next=True
     doc.core_properties.author='Jarvis IO'
     doc.core_properties.title='공개 자료 비교'
     for style,_ in lines:
@@ -51,6 +66,7 @@ def _word(lines,sources):
     doc.add_heading('원문과 열람일',level=1)
     for num,title,origin,date,url in sources:
         p=doc.add_paragraph()
+        if detail and len(sources)<=6 and num!=sources[-1][0]:p.paragraph_format.keep_with_next=True
         p.add_run(num+'  ')
         _link(p,title,url)
         p.add_run('  '+origin+', '+date)
@@ -68,6 +84,13 @@ def _sheet(model):
                          input=encode(model),capture_output=True,shell=False)
         require(p.returncode==0,'STUDY_TEMPLATE_FAILED')
         return read_local(Path(folder)/TEMPLATES[0],{'.xlsx'})
+
+
+def display_precision(value):
+    if type(value) not in (float,int,Decimal) or not value:return 0
+    n=Decimal(str(value)).normalize()
+    if n.adjusted()<-6:return -1
+    return min(9,max(0,-n.as_tuple().exponent),max(2,5-n.adjusted()))
 
 
 def prepare(data):
@@ -90,10 +113,16 @@ def prepare(data):
         if m['absolute']:title+=' / 절댓값 비교'
         title=title.strip()
         lines.append(('Heading 1',title))
-        head=[f'[{ids.index(s["page"])+1}] '+series_label(s,m,sources) for s in m['series']]
+        head=[attribution(s,ids)+' '+series_label(s,m,sources) for s in m['series']]
         group=dict(title=title,labels=head,start=r,rows=[],note=m.get('note'))
+        ratios=any('relative_to' in s for s in m['series'])
+        if ratios and m['unit']=='%':group['diff_label']='첫째 − 둘째 (%p)'
         model['groups'].append(group)
         if m.get('note'):lines.append(('Normal',m['note']))
+        if ratios:
+            legend='수치 순서    '+'    ·    '.join(head)
+            if len(legend.encode('utf-16-le'))<=1024:lines.append(('Caption',legend))
+            else:lines.extend(('Caption',f'{j+1}. '+v) for j,v in enumerate(head))
         r+=2
         for row in m['rows']:
             snippets=[]
@@ -109,8 +138,10 @@ def prepare(data):
                 inputs.append(value)
                 cells.append(dict(cell=chr(66+j)+str(r),value=value))
                 different=len({v['unit'] for v in m['series']})>1 or len({v['basis'] for v in m['series']})>1
-                tag=head[j] if different or 'label' in src or len({v['page'] for v in m['series']})<len(head) else f"[{ids.index(src['page'])+1}]"
-                snippets.append(tag+' '+display)
+                detail=different or 'label' in src or 'relative_to' in src or len({v['page'] for v in m['series']})<len(head)
+                tag=head[j] if detail else attribution(src,ids)
+                if ratios:snippets.append(display+('%' if m['unit']=='%' and reading['status']=='ok' else ''))
+                else:snippets.append(tag+' '+display)
             # A missing third observation must not conceal a denominator change
             # between the two displayed inputs to the subtraction formula.
             comparable=(len({clean(s['basis']) for s in m['series']})==1
@@ -119,11 +150,17 @@ def prepare(data):
             review=row['status']!='exact'
             group['rows'].append(dict(subject=row['subject'],diff=comparable,review=review,
                                       precision=decimals(inputs,m['unit'])))
+            if ratios:
+                delta=Decimal(str(inputs[0]))-Decimal(str(inputs[1])) if comparable else 0
+                group['rows'][-1]['digits']=[display_precision(v) for v in inputs+[None]*(width-len(inputs))+[delta]]
             cells.append(dict(cell=chr(67+width)+str(r),value=finding))
-            line=row['subject']+'    '+', '.join(snippets)+'    '+finding
+            separator='    ·    ' if ratios else ', '
+            line=row['subject']+'    '+separator.join(snippets)+'    '+finding
             lines.append(('Normal',line))
             r+=1
         r+=2 if m.get('note') else 1
+    if any('relative_to' in s for m in data['metrics'] for s in m['series']):
+        lines.append(('Normal','대괄호 속 숫자는 출처다. 나눗셈은 분자와 분모의 단위를 먼저 맞췄고, 백분율에는 100을 곱했다.'))
     if any(m['rounding'] for m in data['metrics']):lines.append(('Normal',meaning))
     model['last']=r
     memo=[text for _,text in lines]+['원문과 열람일']

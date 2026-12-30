@@ -20,12 +20,13 @@ import study
 import study_report
 from batch_records import digest
 from batch_store import publish
-from evidence import schema
+from evidence import label,schema
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from page_bridge import page_data,public_url
 from run_state import Progress,exclusive
 
 MODES=('plan','collect','resume','verify')
+ANALYSES=('analyze','verify-analysis')
 HEADER='scope.json'
 FINAL='complete.json'
 STUDY='study-research'
@@ -79,7 +80,9 @@ class Request:
         self.path=checked_path(args.request)
         self.raw=read_local(self.path,{'.json'},MIB)
         data=decode(self.raw)
-        schema(data,('schema','study','tables'),('max_tables','window_minutes','prepare_documents','require_agreement'))
+        schema(data,('schema','tables'),('study','catalog','max_tables','window_minutes','prepare_documents','require_agreement'))
+        self.catalog='catalog' in data
+        require(self.catalog!=('study' in data),'SELECT_CAPTURE_KIND')
         require(type(data['schema']) is int and data['schema']==1 and args.mode in MODES,'CHECK_RESEARCH')
         self.prepare=data.get('prepare_documents',False)
         self.strict=data.get('require_agreement',False)
@@ -89,7 +92,11 @@ class Request:
                 and type(maximum) is int and 1<=maximum<=3 and type(args.timeout) is int
                 and 15<=args.timeout<=300,'CHECK_RESEARCH_OPTIONS')
         self.window=minutes*60
-        self.plan=data['study']
+        self.plan=data['catalog' if self.catalog else 'study']
+        if self.catalog:
+            schema(self.plan,('title','sources'))
+            label(self.plan['title'],140)
+            require(not self.prepare and not self.strict,'CATALOG_ONLY')
         tables=data['tables']
         require(type(self.plan) is dict and type(self.plan.get('sources')) is dict and type(tables) is dict
                 and tables.keys()==self.plan['sources'].keys() and 1<=len(tables)<=12,'BIND_STUDY_PAGES')
@@ -97,7 +104,9 @@ class Request:
         require(all(type(x) is dict and x.get('accessed')=='capture' for x in sources.values()),
                 'USE_CAPTURE_DATE')
         urls={k:public_url(x.get('url')) for k,x in sources.items()}
-        study.validate(with_dates(self.plan,dict.fromkeys(sources,stamp()[:10])),urls)
+        bound=with_dates(self.plan,dict.fromkeys(sources,stamp()[:10]))
+        if self.catalog:study.validate_sources(bound['sources'],urls)
+        else:study.validate(bound,urls)
         self.items=[dict(key=k,url=u,index=tables[k]) for k,u in urls.items()]
         require(all(type(i['index']) is int and 1<=i['index']<=30 for i in self.items),'TABLE_NUMBER')
         require(len({(i['url'],i['index']) for i in self.items})==len(self.items),'DUPLICATE_SELECTION')
@@ -119,7 +128,7 @@ class Request:
         return dict(status='planned',opens_browser=False,opens_app=False,reviewed=self.job,
                     sources=len(self.items),sites=self.sites,groups=len(self.groups),
                     prepare_documents=self.prepare,require_agreement=self.strict,window_seconds=self.window,
-                    checks_live_permissions=len(self.sites)>1)
+                    checks_live_permissions=len(self.sites)>1,catalog=self.catalog)
 
 
 def parts(group):
@@ -224,7 +233,8 @@ class Session:
                 require(not missing,'CAPTURE_GAP')
                 self.absorb(i,reused=True)
         if missing:
-            require(not self.done and not self.verify and not os.path.lexists(self.root/STUDY),'INCOMPLETE_RESEARCH')
+            require(not self.done and not self.verify and not os.path.lexists(self.root/STUDY)
+                    and not os.path.lexists(self.root/'catalog'),'INCOMPLETE_RESEARCH')
             if self.origin:freshness(self.origin,stamp(),self.job.window)
         if self.verify:require(self.done,'INCOMPLETE_RESEARCH')
 
@@ -298,14 +308,24 @@ class Session:
         self.recheck_files()
         require(len(self.pages)==len(self.job.items),'INCOMPLETE_RESEARCH')
         self.step('compare')
-        data=study.analyze(with_dates(self.job.plan,self.times),self.pages,self.check)
-        self.summary=data['summary']
-        self.progress.done+=1
-        if self.job.strict:require(data['summary']['review']==0,'REVIEW_REQUIRED')
-        goal=SimpleNamespace(key='research',spec=dict(prepare_documents=self.job.prepare))
-        summary=study_report.write(data,goal,self,self.step)
+        if self.job.catalog:
+            import research_catalog
+            self.step('catalog')
+            data=research_catalog.write(self)
+            self.summary=dict(tables=len(data['tables']),sources=len(data['sources']))
+            self.progress.done+=1
+            report=research_catalog.FOLDER
+            prepared={}
+        else:
+            data=study.analyze(with_dates(self.job.plan,self.times),self.pages,self.check)
+            self.summary=data['summary']
+            self.progress.done+=1
+            if self.job.strict:require(data['summary']['review']==0,'REVIEW_REQUIRED')
+            goal=SimpleNamespace(key='research',spec=dict(prepare_documents=self.job.prepare))
+            prepared=study_report.write(data,goal,self,self.step)['prepared']
+            report=STUDY
         self.recheck_files()
-        proof=read_local(self.root/STUDY/'verified.json',{'.json'},8192)
+        proof=read_local(self.root/report/'verified.json',{'.json'},8192)
         seal=packed(dict(schema=1,job=self.job.job,chain=self.chain,study=digest(proof)))
         if not self.done:
             require(not self.verify,'INCOMPLETE_RESEARCH')
@@ -315,12 +335,12 @@ class Session:
         self.check()
         self.progress.done+=1
         self.step('complete')
-        return dict(status='verified',summary=data['summary'],report=STUDY,
+        return dict(status='verified',summary=self.summary,report=report,catalog=self.job.catalog,
                     study_sha256=digest(proof),evidence=digest(packed(data)),
                     receipt=digest(seal),tables=len(self.pages),urls=len({p['url'] for p in self.pages.values()}),
                     rows=sum(len(p['table']['rows']) for p in self.pages.values()),
                     sites=len(self.job.sites),capture_started=self.origin,capture_ended=self.records[-1]['captured'],
-                    prepared=summary['prepared'],verified=True,read_only=self.verify)
+                    prepared=prepared,verified=True,read_only=self.verify)
 
     def run(self):
         try:
@@ -340,6 +360,10 @@ class Session:
 def run(args,cancelled=None):
     start=time.perf_counter()
     require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    if args.mode in ANALYSES:
+        from research_catalog import analyze
+        return analyze(args,cancelled)
+    require(not args.capture and not args.questions,'CHECK_RESEARCH_FIELDS')
     job=Request(args)
     if args.mode=='plan':return job.describe()
     with exclusive(job.out,args.mode!='collect') as root:
@@ -350,21 +374,28 @@ def run(args,cancelled=None):
 
 
 def from_mcp(data,cancelled=None):
-    require(type(data) is dict and {'mode','request','out'}<=data.keys()<={'mode','request','out','reviewed'}
-            and data['mode'] in MODES,'CHECK_RESEARCH_FIELDS')
-    require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in ('request','out')),
+    require(type(data) is dict and data.get('mode') in MODES+ANALYSES,'CHECK_RESEARCH_FIELDS')
+    paths={'request','out'}
+    if data['mode'] in ANALYSES:
+        paths.update(('questions','capture'))
+        require(set(data)==paths|{'mode'},'CHECK_ANALYSIS_FIELDS')
+    else:require(paths|{'mode'}<=data.keys()<=paths|{'mode','reviewed'},'CHECK_RESEARCH_FIELDS')
+    require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in paths),
             'ABSOLUTE_BINDINGS_REQUIRED')
     require('reviewed' not in data or type(data['reviewed']) is str and HEX.fullmatch(data['reviewed']),
             'CHECK_RESEARCH_FIELDS')
-    return run(argparse.Namespace(**(dict(reviewed=None,timeout=270,headless=False,events=False)|data)),cancelled)
+    fields=dict(reviewed=None,capture=None,questions=None,timeout=270,headless=False,events=False)|data
+    return run(argparse.Namespace(**fields),cancelled)
 
 
 def parse(argv):
     cli=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    cli.add_argument('mode',choices=MODES)
+    cli.add_argument('mode',choices=MODES+ANALYSES)
     cli.add_argument('request')
     cli.add_argument('--out',required=True)
     cli.add_argument('--reviewed')
+    cli.add_argument('--capture')
+    cli.add_argument('--questions')
     cli.add_argument('--timeout',type=int,default=270)
     cli.add_argument('--headless',action='store_true')
     cli.add_argument('--events',action='store_true')
