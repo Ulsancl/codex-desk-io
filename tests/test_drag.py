@@ -151,6 +151,51 @@ class Drags(unittest.TestCase):
                 s.call('act',dict(ticket=key,action=action,preview=True,prepare_next=mode=='handoff'))
             self.assertEqual(w.batches,[])
 
+    def test_same_area_paint_offer_requires_individual_review_and_real_change(self):
+        w=Surface()
+        s=jarvis_mcp.Session(w)
+        first=s.call('observe',w.prepare())
+        reply=s.call('act',dict(ticket=first['ticket'],preview=True,action=w.action(),prepare_drag=True))
+        self.assertEqual(len(w.batches),1)
+        self.assertTrue(reply.get('png'))
+        self.assertEqual(reply['drag_area'],AREA)
+        self.assertEqual(reply['next_action'],'drag')
+        self.assertNotEqual(reply['ticket'],first['ticket'])
+        w.change=(45,60)
+        done=s.call('act',dict(ticket=reply['ticket'],preview=True,action=w.action()))
+        self.assertEqual(done['status'],'CHECK_DRAG_RESULT')
+        self.assertEqual(len(w.batches),2)
+        self.assertNotIn('ticket',done)
+
+    def test_handed_off_paint_ticket_cannot_click_leave_area_or_follow_a_changed_scene(self):
+        for cause in ('click','outside','scene'):
+            w=Surface()
+            s=jarvis_mcp.Session(w)
+            first=s.call('observe',w.prepare())
+            key=s.call('act',dict(ticket=first['ticket'],preview=True,action=w.action(),prepare_drag=True))['ticket']
+            a=w.action()
+            if cause=='click':a=dict(op='click',point=[14,27])
+            if cause=='outside':a['path'][-1]=[232,64]
+            if cause=='scene':w.frame.putpixel((1,2),(1,0,2))
+            with self.assertRaises(ValueError):s.call('act',dict(ticket=key,preview=True,action=a))
+            self.assertEqual(len(w.batches),1)
+            self.assertIsNone(s.pending)
+
+    def test_drag_offer_unavailable_elsewhere_or_on_unsettled_result(self):
+        for app in ('word','notepad','excel','powerpoint'):
+            w=Surface(app)
+            s=jarvis_mcp.Session(w)
+            key=s.call('observe',w.prepare())['ticket']
+            with self.assertRaisesRegex(ValueError,'PAINT_DRAG_ONLY'):
+                s.call('act',dict(ticket=key,preview=True,action=w.action(),prepare_drag=True))
+            self.assertFalse(w.batches)
+        w=Surface()
+        p,_=native.view_plan(w,w.prepare())
+        offers=[]
+        result,_=native.apply_once(w,p,w.action(),timeout=0,drag_offer=offers.append)
+        self.assertEqual(offers,[])
+        self.assertFalse(result['settled'])
+
     def test_untitled_paint_requires_verified_window(self):
         for caption in ('제목 없음','Untitled'):
             w=Surface()

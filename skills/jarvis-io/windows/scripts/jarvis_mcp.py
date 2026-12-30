@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='15.2.0'
+VERSION='15.3.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -114,6 +114,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
             'document':STR,'folder':STR},['op'])
 ACT=obj({**REVIEW,'timing':TIMING,'ticket':STR,'action':ACTION,'prepare_next':BOOL,
+         'prepare_drag':{'type':'boolean','description':'Paint drag only. After a stable result optionally offer one drag in the same area. Review the full returned image before deciding on the next stroke. No input is sent automatically.'},
          'prepare_save':{'type':'boolean','description':'Excel commit_cell only. Wait for matching grid frames and optionally issue a ticket limited to saving that exact workbook. No automatic save. Require an approved save and review the result first.'},
          'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,'caret_guard':CARET_GUARD},['ticket','action'])
 TOOLS=[
@@ -264,7 +265,7 @@ class Session:
                 from local_ocr import engine
                 engine(plan.get('lang'))
             if execute:
-                result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next or prepare_save else None)
+                result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next or prepare_save or plan.get('prepare_drag') else None)
             else:
                 proof,result=native.view_plan(win,plan,comparison=comparison,change_wait=wait)
             phase('finalize')

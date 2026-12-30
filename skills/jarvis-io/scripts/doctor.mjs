@@ -70,6 +70,7 @@ export async function doctor({quick=false}={}){
     runtimeFound:{documents:Boolean(files),vision:Boolean(vision)},
     windowsUI:'not tested',chrome:'not tested',server:'not tested',
     nativeWindows:{files:has(desktop,['native.py','window_frame.py','local_ocr.py','native_api.py','drag.py','numerals.py',
+      'paint_repeat.py','paint_reference.py',
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
       'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py',
       'markers.py','ocr_batch.py','label_ink.py','frame_digest.py','freshness.py','request_metrics.py',

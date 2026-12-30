@@ -44,6 +44,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 로그인 탭·웹 입력 | [웹 안내](web/GUIDE.md)와 연결된 브라우저 설명 | 프로필과 대상, 변경 전후 값 |
 | Windows 앱의 창·버튼·대화상자 | [Windows 안내](windows/GUIDE.md)와 현재 도구 설명 | 대상 기기, 창, 실제 포커스와 작업 후 상태 |
 | 그림판에 마우스로 그리기, 문서 안의 드래그 | [독립 드래그](windows/references/drag.md)로 실제 화면을 확인한 뒤 한 획씩 입력 | 빈 캔버스와 도구, 실제 궤적과 버튼 해제. 파일 생성·붙여넣기로 대체하지 않는다. |
+| 그림판의 연속 획과 같은 그림 다시 그리기 | [그림판 연속 작업](windows/references/paint-repeat.md)으로 결과 화면을 다음 획에 활용. 이미 검토한 그림은 각 단계의 화면을 대조하며 반복 | 새 그림은 한 획씩 판단. 반복은 원래 경로와 확인한 화면, 동일한 도구 배치와 승인 범위가 필요 |
 | Windows 앱별로 가능한 동작과 파일 형식 확인 | `node jarvis.mjs apps` 또는 [앱별 지원표](windows/references/targets.md) | 기능 등록과 실제 설치·승인 여부, 실험 범위의 구분 |
 | PowerPoint·그림판·한컴오피스·지원되는 외부 뷰어 | [지원 범위와 창 선택](windows/references/targets.md) | 유일한 대상, 입력 가능 동작, 전환이 끝난 뒤 본문의 실제 변화 |
 | 내장 도구 없이 전경 창 판독과 조작 | [독립 모드](windows/references/standalone.md), 지원되는 창의 `native.py` | 화면·대상·활성 입력 칸, 실제 변경 결과 |

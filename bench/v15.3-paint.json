@@ -1,0 +1,98 @@
+{
+  "old": {
+    "version": "15.2.0",
+    "method": "first drawing, individual commands",
+    "review_to_final_ms": 555703,
+    "screen_files": 164,
+    "request_start_to_capture_write_ms": 125722,
+    "other_ms": 429981,
+    "act_internal_ms": 20907.6
+  },
+  "repeat": {
+    "version": "15.3.0",
+    "method": "reviewed original input and expected screens, uninterrupted",
+    "review_to_final_ms": 25300,
+    "review_to_final_file_write_ms": 25233,
+    "from_initial_window_inspection_to_final_file_ms": 31129,
+    "execution_command_ms": 20607,
+    "worker_ms": 19950.665,
+    "stage_ms": {
+      "review": 3512.886,
+      "input": 2239.812,
+      "match": 14029.041
+    },
+    "post_input_samples": 245,
+    "results_written": 2,
+    "slider_steps_ms": [
+      1162.405,
+      1151.131,
+      1151.322
+    ]
+  },
+  "both": {
+    "input": {
+      "drag": 39,
+      "click": 40,
+      "move": 1,
+      "events": 3887
+    },
+    "matched_operations": 80,
+    "compared_RGB_pixels": 1743260,
+    "changed_pixels": 0,
+    "compared_capture": [
+      1726,
+      1010
+    ],
+    "same_png_sha256": true
+  },
+  "offline": [
+    {
+      "version": "15.2.0",
+      "mode": "old",
+      "seconds": 10.8948,
+      "calls": 160,
+      "previews": 160
+    },
+    {
+      "version": "15.3.0",
+      "mode": "offer",
+      "seconds": 8.755,
+      "calls": 124,
+      "previews": 124
+    },
+    {
+      "version": "15.3.0",
+      "mode": "ref",
+      "seconds": 1.6981,
+      "calls": 2,
+      "previews": 2
+    },
+    {
+      "version": "15.3.0",
+      "mode": "ref",
+      "seconds": 1.3545,
+      "calls": 2,
+      "previews": 2
+    },
+    {
+      "version": "15.3.0",
+      "mode": "offer",
+      "seconds": 8.5198,
+      "calls": 124,
+      "previews": 124
+    },
+    {
+      "version": "15.2.0",
+      "mode": "old",
+      "seconds": 11.1504,
+      "calls": 160,
+      "previews": 160
+    }
+  ],
+  "limits": [
+    "Single host, one original plus one uninterrupted redraw. Prior stops are described separately in README.",
+    "The original includes deciding and preparing individual paths. The repeat uses a known plan. No isolated user approval measurement.",
+    "The export contains the visible canvas crop. Other pixels, layers and save status are untested.",
+    "Offline numbers are synthetic input using existing frames. Disk decoding, app rendering and input time excluded."
+  ]
+}
