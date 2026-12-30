@@ -66,6 +66,10 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 두 그림의 차이는 `node jarvis.mjs diff before.png after.png examples/diff.json`으로 확인합니다. [원본 크기에 맞춘 범위와 가림 설정](skills/jarvis-io/references/diff.md)을 먼저 확인하세요. 미세한 색상 차이와 눈에 띄는 차이를 따로 집계합니다.
 
+### 서로 다른 숫자와 허용 범위 대조
+
+`node jarvis.mjs tables compare examples/intervals.json --source design examples/intervals-design.csv --source spec examples/intervals-spec.csv`를 실행해 보세요. [두 자료의 최소·최대와 허용차](skills/jarvis-io/references/intervals.md)를 같은 단위로 맞추고 대표값의 차이와 범위의 겹침을 따로 확인합니다.
+
 한국어 글자가 화면 여러 곳에 있으면 [여러 영역 판독](skills/jarvis-io/references/visual.md)으로 묶어 보세요. 선택한 영역을 가린 뒤 최대 4개 인식기가 나눠 읽습니다. 원래 좌표와 입력 순서는 유지합니다. [한국어 표와 머리글 측정](bench/README.md)
 
 한글로만 된 짧은 표 머리글과 이름은 `hangul_columns`와 `hangul_headers`로 [글자 모양까지 확인](skills/jarvis-io/references/visual.md)할 수 있습니다. 선명한 맑은 고딕 원본에서만 권장합니다. 판단할 수 없는 칸은 검토 대상으로 남습니다.

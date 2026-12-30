@@ -9,7 +9,7 @@ from hashlib import sha256
 from local_files import require
 from package_io import Package
 from report_model import word_table
-from report_word import overview
+from report_word import overview,interval_note
 import read_cached as book
 
 W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -51,6 +51,7 @@ def verify_word(data,model):
                         for e in body.iter()),'UNEXPECTED_CONTENT')
         paragraphs=[_text(p) for p in body.findall(W+'p')]
         require(paragraphs[:2]==[model['title'],overview(model)],'BRIEF_HEADER_MISMATCH')
+        if model.get('interval_label'):require(interval_note(model) in paragraphs,'BRIEF_INTERVAL_MISMATCH')
         rels={r.get('Id'):r.get('Target') for r in package.xml('word/_rels/document.xml.rels')
               if r.get('TargetMode')=='External'}
         links=[(_text(h),rels.get(h.get(R+'id'))) for h in body.iter(W+'hyperlink')]
@@ -146,12 +147,20 @@ def verify_book(data,model):
         delta=('자료 2 − 자료 1' if n==2 else '최댓값 − 최솟값')+(' (%p)' if model['unit']=='%' else '')
         if model.get('value_kind')=='text':delta='비교 방법'
         place='원문 위치 또는 사유' if model.get('matrix') else '원문 행 또는 사유'
-        _row([*model['dimensions'],*(f'자료 {i+1}' for i in range(n)),'판정',delta,place],8,main)
+        labels=[*model['dimensions'],*(f'자료 {i+1}' for i in range(n)),'판정',delta,place]
+        interval='interval_label' in model
+        if interval:
+            labels.append(f"{model['interval_label']} ({model['unit']}, 작성 시점)")
+            _expect('구간 보류',main.get('H6'))
+            _expect(summary['interval_review'],main.get('I6'))
+        _row(labels,8,main)
         for i,row in enumerate(model['items'],9):
             change=row['spread'] if row['spread'] is not None else '미계산'
             if model.get('value_kind')=='text':
                 change='문구 대조' if row['method']=='exact' else '자료 확인'
-            _row([*row['key'],*row['values'],row['status'],change,row['note']],i,main)
+            expected_row=[*row['key'],*row['values'],row['status'],change,row['note']]
+            if interval:expected_row.append(row['interval'])
+            _row(expected_row,i,main)
         raw,links=_read_cells(package,paths[names[1]],shared)
         require(raw.get('B2')==model['title'] and raw.get('B3')==names[1],'WORKBOOK_TITLE_MISMATCH')
         expected={}
@@ -163,9 +172,13 @@ def verify_book(data,model):
                   f'계통 {src["originGroup"]}',' / '.join(src['valueColumn']['path']),
                   src['locator'],', '.join(t for t in (src.get('conversion'),src.get('comparisonNote')) if t)],i,raw)
         require(links==expected,'WORKBOOK_LINK_MISMATCH')
-        _row([*model['dimensions'],'자료 번호','원문 위치' if model.get('matrix') else '원문 행','원문 표기','구분'],9+n,raw)
+        titles=[*model['dimensions'],'자료 번호','원문 위치' if model.get('matrix') else '원문 행','원문 표기','구분']
+        if interval:titles.append('원문 구간')
+        _row(titles,9+n,raw)
         for i,entry in enumerate(model['raw'],10+n):
-            _row([*entry['key'],entry['source'],entry['row'],entry['raw'],entry['status']],i,raw)
+            raw_row=[*entry['key'],entry['source'],entry['row'],entry['raw'],entry['status']]
+            if interval:raw_row.append(entry['interval'])
+            _row(raw_row,i,raw)
         if model['figures']:
             captions,f=_read_cells(package,paths[names[2]],shared)
             require(not f,'WORKBOOK_FORMULA_MISMATCH')

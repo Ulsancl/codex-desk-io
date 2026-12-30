@@ -17,6 +17,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | ODS·ODT·ODP를 읽고 엑셀·워드 등과 대조 | [OpenDocument 안내](references/open-document.md)의 시트·본문·슬라이드 선택 | 반복 행·열, 병합, 숨김, 저장된 계산 결과와 화면 차이 |
 | 코드·상태·안내 문구의 정확한 표기 비교 | [문구 대조](references/tables.md)에서 `value_kind`를 `text`로 지정 | 앞자리 0과 대소문자, 항목별 누락과 출처, 숫자 셀의 표시 형식 |
 | 여러 표를 비교해 엑셀과 워드로 함께 정리 | [대조표와 워드 요약](references/reports.md)의 `report.py` | 원문 행과 셀 값, 판정과 수식, 두 문서의 그림과 출처 링크 |
+| 수치와 최소·최대 또는 양쪽 허용차 비교 | [수치와 범위의 독립 판정](references/intervals.md) | 대표값의 차이, 공통 구간, 자료 종류와 단위, 누락과 순서 오류 |
 | Excel 표 생성, 특정 범위 읽기 | [sheet.mjs](references/sheet.md)와 현재 Spreadsheets 스킬 | 저장본의 제목·행 수·값·합계 수식 |
 | Excel 보고서의 여러 시트 검산 | [여러 시트 조회](references/sheet.md)에서 신뢰한 파일의 저장값은 `read_cached.py`, 일반 범위는 `sheet.mjs read-book`으로 묶어 조회 | 저장값의 최신 여부를 구분하고 요약과 원자료 행·열을 대조 |
 | Word 작성, 문단 수정, 표 추출 | [word.py](references/word.md)와 현재 Documents 스킬 | 수정 전후의 지정 문구, 표와 페이지 배치 |
