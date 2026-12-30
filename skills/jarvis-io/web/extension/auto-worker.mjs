@@ -1,0 +1,96 @@
+// Optional MV3 worker. No timer or external connection survives a request.
+import {readTable} from './selection.mjs';
+const encoder=new TextEncoder();
+const bytes=s=>Uint8Array.from(s.match(/../g),p=>parseInt(p,16));
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const require=(ok,code)=>{if(!ok)throw Error(code)};
+const stamp=(kind,endpoint,challenge,body)=>encoder.encode([kind,endpoint,challenge,body].join('\n'));
+const local=/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/jarvis-io\/[0-9a-f]{48}$/;
+export function checkRequest(item,allowed){
+  require(item&&typeof item.url==='string'&&item.url.length<=512&&
+    /^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,63}\/[^?#\\@\s]*$/.test(item.url),'BAD_URL');
+  const url=new URL(item.url);
+  require(url.href===item.url&&allowed.includes(url.origin)&&!url.username&&!url.password,'SITE_NOT_PAIRED');
+  require(Number.isInteger(item.index)&&item.index>=1&&item.index<=30,'TABLE_NUMBER');
+}
+async function config(){
+  const data=await (await fetch(chrome.runtime.getURL('jarvis-pair.json'),{cache:'no-store'})).json();
+  require(data.id===chrome.runtime.id&&/^[0-9a-f]{64}$/.test(data.key),'NOT_PAIRED');
+  const key=await crypto.subtle.importKey('raw',bytes(data.key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+  return {key,sites:data.sites};
+}
+
+async function collect(request,isCurrent){
+  const {url,index}=request;
+  require(await chrome.permissions.contains({origins:[new URL(url).origin+'/*']}),'SITE_PERMISSION_REQUIRED');
+  require(isCurrent(),'DISCONNECTED');
+  const tab=await chrome.tabs.create({active:false,url});
+  const until=Date.now()+22500;
+  let changed=false;
+  try{
+    while(Date.now()<until&&isCurrent()){
+      const current=await chrome.tabs.get(tab.id);
+      if(current.active||current.incognito||current.pendingUrl&&current.pendingUrl!==url||
+         current.url&&current.url!=='about:blank'&&current.url!==url){
+        changed=true;
+        throw Error('TAB_CHANGED');
+      }
+      if(current.status==='complete'&&current.url===url){
+        const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readTable,
+          args:[index,false,true,true]});
+        require(isCurrent()&&frame?.frameId===0&&frame.result,'READ_UNAVAILABLE');
+        const page=frame.result;
+        if(page.problem)throw Error('TABLE_'+page.problem.toUpperCase());
+        require(page.url===url&&encoder.encode(JSON.stringify(page)).length<=1048576,'CHECK_PAGE');
+        const end=await chrome.tabs.get(tab.id);
+        require(!end.active&&!end.pendingUrl&&end.url===url,'TAB_CHANGED');
+        return page;
+      }
+      await new Promise(ok=>setTimeout(ok,100));
+    }
+    throw Error('PAGE_TIMEOUT');
+  }finally{
+    // Never enumerate tabs or close a page the user selected or navigated.
+    if(!changed){
+      const current=await chrome.tabs.get(tab.id).catch(()=>null);
+      if(current&&!current.active&&!current.pendingUrl&&current.url===url)await chrome.tabs.remove(tab.id).catch(()=>{});
+    }
+  }
+}
+
+export function accept(port){
+  const sender=port.sender,endpoint=sender?.url;
+  if(port.name!=='jarvis-local-v1'||!local.test(endpoint)||sender?.frameId!==0||
+     sender?.origin!==new URL(endpoint).origin||sender?.tab?.incognito||!Number.isInteger(sender?.tab?.id)){
+    port.disconnect();return;
+  }
+  const challenge=hex(crypto.getRandomValues(new Uint8Array(24)));
+  let live=true,used=false;
+  const expires=Date.now()+35000;
+  const current=()=>live&&Date.now()<expires;
+  const timer=setTimeout(()=>{if(live)port.disconnect()},35000);
+  port.onDisconnect.addListener(()=>{live=false;clearTimeout(timer)});
+  port.onMessage.addListener(async message=>{
+    if(used||!current()){port.disconnect();return}
+    used=true;
+    try{
+      const {key,sites}=await config();
+      const {body,mac}=message;
+      require(typeof body==='string'&&body.length<3200&&/^[0-9a-f]{64}$/.test(mac),'INVALID_ENVELOPE');
+      require(await crypto.subtle.verify('HMAC',key,bytes(mac),stamp('request',endpoint,challenge,body)),'PAIR_REQUIRED');
+      const request=JSON.parse(body);
+      require(Array.isArray(request)&&request.length>0&&request.length<=3,'CHECK_COUNT');
+      for(const item of request)checkRequest(item,sites);
+      const outcomes=await Promise.allSettled(request.map(item=>collect(item,current)));
+      const failed=outcomes.find(o=>o.status==='rejected');
+      const code=String(failed?.reason?.message||'');
+      const result=JSON.stringify(failed?{error:/^[A-Z_]{2,50}$/.test(code)?code:'CHROME_UNAVAILABLE'}:
+        {pages:outcomes.map(o=>o.value)});
+      const tag=hex(await crypto.subtle.sign('HMAC',key,stamp('response',endpoint,challenge,result)));
+      if(current())port.postMessage({body:result,mac:tag});
+    }catch{if(live)port.disconnect()}
+  });
+  port.postMessage({challenge});
+}
+if(typeof chrome!=='undefined'&&chrome.runtime?.onConnectExternal)
+  chrome.runtime.onConnectExternal.addListener(accept);

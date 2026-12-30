@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v19에서는 한 번 승인한 Chrome 사이트의 공개 표를 자동으로 읽습니다.** [Chrome 연결 방법](skills/jarvis-io/references/automatic-chrome.md)에 따라 구성하면 요청할 때마다 아이콘을 누르거나 파일을 옮길 필요가 없습니다. [중복 입력 방지](skills/jarvis-io/references/entry-once.md)는 Excel 셀, Word 첫 문단, 메모장 첫 줄을 확인합니다. 입력 직후 처리 프로세스가 끊겨도 같은 내용이 확인되면 저장만 이어 갑니다. [실제 Chrome과 세 앱에서 측정한 결과](bench/field-v19.md)
+
 **v18에서는 공개 도표의 백분율을 묶어 판독하고 파일 작업이 비정상 종료되면 한 번만 복구할 수 있습니다.** [Codex 기본 연결과 실행 예제](skills/jarvis-io/references/field-guide.md)에서 설정 미리 보기와 복구 조건을 확인하세요. [실제 자료와 Windows 앱으로 진행한 시험](bench/field-v18.md)은 데이터 수집, 도표 판독, 앱 저장과 접근 제한을 구분합니다.
 
 **v17의 [통합 실행 엔진](skills/jarvis-io/references/engine.md)**은 [예제 목표](examples/goals.json) 하나로 그림 분석부터 스프레드시트, 보고서와 요약문 확인까지 진행합니다. `node jarvis.mjs run examples/goals.json --plan`으로 필요한 자료와 순서를 먼저 살펴보세요. Windows 진행 표시, 검증 후 재개, CLI MCP와 선택형 [Chrome 표 전달](skills/jarvis-io/references/chrome-bridge.md)을 지원합니다. 확장은 별도로 설치해야 하며 설치 도구는 Chrome 설정을 변경하지 않습니다.

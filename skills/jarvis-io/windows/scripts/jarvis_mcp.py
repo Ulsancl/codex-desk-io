@@ -1,4 +1,4 @@
-"""Local stdio MCP. One foreground action per reviewed observation. No sockets or shell."""
+"""Local stdio MCP. Chrome uses a separate opt-in one-shot loopback handoff."""
 import json
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='18.0.0'
+VERSION='19.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -32,7 +32,7 @@ def vec(n):
 def tool(name,description,schema,readonly):
     return {'name':name,'description':description,'inputSchema':schema,
             'annotations':{'readOnlyHint':readonly,'destructiveHint':not readonly,
-                           'idempotentHint':name=='health','openWorldHint':False}}
+                           'idempotentHint':name=='health','openWorldHint':name=='chrome_tables'}}
 
 
 STR={'type':'string'}
@@ -126,6 +126,10 @@ RUN=obj({'plan':GOAL_PLAN,'out':STR,'resume':BOOL,'timing':TIMING,'jobs':{'type'
                    'items':obj({'id':STR,'path':STR},['id','path'])}},['plan','inputs','out'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
+    tool('chrome_tables','Fetch 1 to 3 public tables with the locally paired Chrome extension. Only approved HTTPS origins, no account, private or query URLs. Opens a transient connection page and temporary tabs. Writes one verified JSON per table to a new absolute local folder. Does not install or grant permissions.',
+         obj({'tables':{'type':'array','minItems':1,'maxItems':3,
+                        'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
+              'out':STR,'timing':TIMING},['tables','out']),False),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
     tool('run_goals','Run approved local files (compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Resume only after checking the stop reason. No desktop input or web connection. Percentages returns scoped numeric readings and flags uncertain units.',RUN,False),
@@ -188,7 +192,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('plan_goals','run_goals','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','plan_goals','run_goals','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -214,14 +218,20 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('plan_goals','run_goals'):
+        if name in ('chrome_tables','plan_goals','run_goals'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
             if scripts not in sys.path:sys.path.insert(0,scripts)
             from engine import from_mcp
             from local_files import safe_error
-            try:return from_mcp(name,args,self.cancelled)
+            try:
+                if name=='chrome_tables':
+                    from chrome_link import collect,home,load_config
+                    require(set(args)=={'tables','out'} and type(args['out']) is str and
+                            Path(args['out']).is_absolute(),'ABSOLUTE_OUTPUT_REQUIRED')
+                    return collect(load_config(home()),args['tables'],args['out'],cancelled=self.cancelled)
+                return from_mcp(name,args,self.cancelled)
             except Exception as exc:raise ValueError(safe_error(exc)) from None
         require(name in ('locate','observe','act'),'UNKNOWN_TOOL')
         # Keep the foreground adapter out of discovery and health checks.
@@ -434,7 +444,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -460,7 +470,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name')=='run_goals')
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

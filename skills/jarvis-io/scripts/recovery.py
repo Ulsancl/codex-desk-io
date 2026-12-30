@@ -25,8 +25,9 @@ def stopped():
     return bool(windll.user32.GetAsyncKeyState(0x1b)&0x8000)
 
 
-def worker(argv):
-    program=Path(__file__).resolve().with_name('engine.py')
+def worker(argv,*,script='engine.py'):
+    require(script in ('engine.py','entry_once.py'),'UNKNOWN_WORKER')
+    program=Path(__file__).resolve().with_name(script)
     with subprocess.Popen([sys.executable,'-I','-B','-X','utf8',str(program),*argv],
                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,shell=False,
                           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as proc:

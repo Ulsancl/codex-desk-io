@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {checkRequest,accept} from '../skills/jarvis-io/web/extension/auto-worker.mjs';
+import {readFileSync} from 'node:fs';
+
+test('automatic reading accepts exact origins only',()=>{
+  const testURL=(url,index=1)=>checkRequest({url,index},['https://example.org']);
+  testURL('https://example.org/data');
+  for(const url of ['https://example.org/page#hash','https://example.org/?x','https://example.org:443/data',
+    'http://example.org/','https://user@example.org/','https://a.example.org/','chrome://settings/',
+    'https://example.org.attacker.net/','file:///inside'])assert.throws(()=>testURL(url));
+  for(const value of [0,31,true])assert.throws(()=>testURL('https://example.org/',value));
+});
+test('wrong origin, frame and private contexts cannot request a table',()=>{
+  const origin='http://127.0.0.1:51510';
+  const base={url:origin+'/jarvis-io/'+'f'.repeat(48),origin,frameId:0,tab:{id:2}};
+  for(const props of [{origin:'http://localhost:51510'},{url:origin+'/not-jarvis'},
+    {frameId:1},{tab:{id:2,incognito:true}},{tab:null},{url:origin+'/jarvis-io/short'}]){
+    let closed=false;
+    accept({name:'jarvis-local-v1',sender:{...base,...props},disconnect(){closed=true}});
+    assert.ok(closed);
+  }
+});
+test('no tab enumeration, arbitrary code, history, cookies or debugger support',()=>{
+  const src=readFileSync(new URL('../skills/jarvis-io/web/extension/auto-worker.mjs',import.meta.url),'utf8');
+  assert.doesNotMatch(src,/eval\(|tabs\.query|tabs\.update|chrome\.(?:cookies|history|debugger)|allFrames|active:true/);
+  assert.match(src,/tabs.create\(\{active:false,url\}\)/);
+});
