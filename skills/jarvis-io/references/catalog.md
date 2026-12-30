@@ -24,6 +24,8 @@ node jarvis.mjs research verify @inputs
 
 수집 요청과 원표는 검토 당시의 절대 경로를 유지한다. 이동하거나 복사한 작업 폴더는 `RESEARCH_SCOPE_CHANGED`로 멈춘다. 같은 경로에서 원문을 확인하고 후속 질문의 결과 폴더만 별도로 만든다. 과거 기록을 편집해 새 위치에서 재개하지 않는다.
 
+완성본을 다른 폴더로 옮겨 값과 원표만 대조하려면 [복사본 검산](check-results.md)을 사용한다. 원래 작업의 실행 권한은 전달되지 않는다.
+
 ## 후속 질문
 
 [질문 파일](https://github.com/Ulsancl/jarvis-io/blob/v25.0.0/examples/catalog-questions.json)의 `evidence`를 방금 확인한 값으로 바꾸고 [대조할 지표](study.md)를 작성한다. 출처는 수집 목록에서 가져온다. 질문 파일에서 URL, 원출처, 열람일을 새로 지정할 수 없다. `metrics`에서 선택한 표만 사용하고 `sources_used`와 `skipped`를 반환한다. 사용자에게 확인받아야 하는 차이가 있으면 계산 결과와 구분해 보고한다.

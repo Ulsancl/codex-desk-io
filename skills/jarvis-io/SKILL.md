@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+설치 버전과 실제 응답을 구분하거나 옮긴 조사 결과를 검산하려면 [연결과 완성본 확인](references/check-results.md)을 따른다. `review_files`는 지정한 역할의 파일만 읽는다. 원표를 실제로 대조했는지와 기록된 값만 확인했는지 구분한다.
+
 아직 표의 열 이름을 모르거나 수집한 표에 대한 후속 질문이 있으면 [원표와 후속 질문](references/catalog.md)에서 `catalog`와 `analyze` 사용법을 확인한다. 먼저 읽은 표를 재사용한 분석은 새 수집으로 표시하지 않는다. 비율은 분모와 분자의 원문 위치와 단위를 함께 확인한다.
 
 사용자가 자체 Chrome 연결로 여러 공개 표를 새로 조사하라고 하면 [수집 범위와 재개 절차](references/research-set.md)를 따른다. `research_set` 또는 `research`로 승인 대상 주소와 표 번호를 먼저 검토한다. 실제 인증 응답, 사이트 수, 새 수집 수와 재사용 수를 구별한다. 자료를 확인한 뒤 문서 저장을 요청받은 앱만 `document_set`으로 실행한다.

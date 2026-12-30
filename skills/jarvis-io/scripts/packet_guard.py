@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import closing
 
-from batch_records import W,note_lines
+from batch_records import A1,Problem,W,note_lines
 from evidence import label,schema
 from local_files import MIB,decode,encode,read_local,require
 from package_io import Package,tag
@@ -15,8 +15,8 @@ import study_templates
 REL='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
 
 
-def replay(data):
-    """Recompute from the recorded source cells. This is not a fresh web read."""
+def unpack(data):
+    """Recover only the typed source selectors and original measurement rows."""
     schema(data,('schema','title','overview','summary','sources','metrics'))
     sources=data['sources']
     require(type(sources) is dict and 1<=len(sources)<=12 and type(data['metrics']) is list
@@ -39,6 +39,13 @@ def replay(data):
         if metric['note'] is not None:params['note']=metric['note']
         spec['metrics'].append(params)
     study.validate(spec,{k:public_url(s['url']) for k,s in sources.items()})
+    return spec,observations
+
+
+def replay(data):
+    """Recompute from the recorded source cells. This is not a fresh web read."""
+    spec,observations=unpack(data)
+    sources=data['sources']
     witnesses={}
     def reading(v,s,subject,metric,used):
         if 'row' not in v:
@@ -147,18 +154,21 @@ def book(p,model,plan):
         resolved=expanded(sheet)
         for cell in sheet.iter(wb.X+'c'):
             addr=cell.get('r')
-            require(addr and addr not in addresses,'AMBIGUOUS_CELL')
+            require(addr and A1.fullmatch(addr) and addr not in addresses,'AMBIGUOUS_CELL')
             addresses.add(addr)
             expr=cell.find(wb.X+'f')
             if expr is not None:
-                require(not expr.attrib or addr in resolved,'STUDY_FORMULA_CHANGED')
+                if expr.attrib and addr not in resolved:raise Problem('STUDY_FORMULA_CHANGED',addr)
                 actual[addr]=resolved.get(addr,expr.text)
             elif addr not in skip:
                 value,kind,_=_extract(cell,shared)
                 require(kind in ('text','empty'),'STUDY_LABELS_CHANGED')
                 if kind=='text':found[addr]=value
-        require(actual==fx,'STUDY_FORMULA_CHANGED')
-        require(found==expected,'STUDY_LABELS_CHANGED')
+        for seen,wanted,reason in ((actual,fx,'STUDY_FORMULA_CHANGED'),(found,expected,'STUDY_LABELS_CHANGED')):
+            if seen==wanted:continue
+            for addr in sorted(seen.keys()|wanted.keys(),key=lambda a:wb.coordinates(a)[::-1]):
+                if addr not in seen or addr not in wanted or seen[addr]!=wanted[addr]:
+                    raise Problem(reason,addr if name=='비교' else '출처!'+addr)
 
 
 def citations(p,model,plan):
@@ -176,11 +186,11 @@ def citations(p,model,plan):
     require(len(rest)==len(sources)+1 and text(rest[0])=='원문과 열람일','STUDY_LABELS_CHANGED')
     require(len(list(body.iter(W+'hyperlink')))==len(sources)
             and set(rels.values())=={s[4] for s in sources},'STUDY_LINK_CHANGED')
-    for p,(num,title,origin,date,url) in zip(rest[1:],sources):
+    for pos,(p,(num,title,origin,date,url)) in enumerate(zip(rest[1:],sources),len(plan.items)+2):
         links=list(p.iter(W+'hyperlink'))
-        require(len(links)==1 and rels.get(links[0].get(REL))==url and text(links[0])==title,
-                'STUDY_LINK_CHANGED')
-        require(text(p)==num+'  '+title+'  '+origin+', '+date,'STUDY_LABELS_CHANGED')
+        if len(links)!=1 or rels.get(links[0].get(REL))!=url or text(links[0])!=title:
+            raise Problem('STUDY_LINK_CHANGED',pos)
+        if text(p)!=num+'  '+title+'  '+origin+', '+date:raise Problem('STUDY_LABELS_CHANGED',pos)
 
 
 def validate(model,plan,raw):

@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v26에서는 경로나 이름이 바뀐 문서를 앱 없이 검산합니다.** [실제 연결 상태와 저장본 대조](skills/jarvis-io/references/check-results.md)에서 사용법을 확인하세요. [실측 결과](bench/review-v26.md)에는 파일 내용과 바이트 단위의 차이를 각각 확인한 기록이 있습니다.
+
 **v25에서는 처음 보는 표부터 살펴보고, 같은 원문에 여러 질문을 할 수 있습니다.** 분모와 분자의 위치를 남기고 저장한 Excel의 공유 수식도 셀마다 검산합니다. [표를 읽은 뒤 질문하기](skills/jarvis-io/references/catalog.md) · [실제 앱에서 측정한 결과](bench/catalog-v25.md)
 
 | 하려는 일 | 첫 단계 |
@@ -17,6 +19,7 @@
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
+| 설치된 파일과 실제 응답 구분, 옮긴 결과물 검증 | [상태 점검과 읽기 전용 검산](skills/jarvis-io/references/check-results.md) |
 
 <details>
 <summary>이전 버전에 추가된 기능</summary>

@@ -114,6 +114,7 @@ class Exchange:
         self.challenge=None
         self.result=None
         self.error=None
+        self.authenticated=False
         self.finished=False
 
     def mac(self,kind,body):
@@ -147,6 +148,7 @@ class Exchange:
             require(set(response)=={'pages'} and type(response['pages']) is list and
                     len(response['pages'])==len(self.requests),'CHECK_RESPONSE')
             self.result=[page_data(p,q['url']) for p,q in zip(response['pages'],self.requests)]
+        self.authenticated=True
         self.finished=True
         return {'ok':self.result is not None}
 
@@ -289,6 +291,7 @@ def main():
     init.add_argument('--site',action='append',required=True)
     probe=sub.add_parser('status',allow_abbrev=False)
     probe.add_argument('--live',action='store_true')
+    probe.add_argument('--diagnose',action='store_true')
     probe.add_argument('--site',action='append')
     read=sub.add_parser('read',allow_abbrev=False)
     read.add_argument('--table',nargs=2,action='append',required=True)
@@ -296,12 +299,16 @@ def main():
     args=cli.parse_args()
     try:
         if args.op=='pair':answer=setup(home(),args.extension,args.site)
-        elif args.op=='status':answer=status(load_config(home()),args.site,live=args.live)
+        elif args.op=='status':
+            if args.diagnose:
+                from connection_check import diagnostic
+                answer=diagnostic(home(),args.site,live=args.live)
+            else:answer=status(load_config(home()),args.site,live=args.live)
         else:
             require(all(re.fullmatch('[1-9][0-9]?',n) for _,n in args.table),'TABLE_NUMBER')
             answer=collect(load_config(home()),[dict(url=u,index=int(n)) for u,n in args.table],args.out)
         print(encode(answer).decode())
-        return 0
+        return 1 if 'error' in answer else 0
     except Exception as e:
         print(encode(dict(verified=False,error=safe_error(e))).decode())
         return 1
