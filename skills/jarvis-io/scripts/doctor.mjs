@@ -58,6 +58,7 @@ export async function doctor({quick=false}={}){
     fileModules:{
       engine:has(here,['engine.py','goal_graph.py','run_state.py','run_tasks.py','desktop_goal.py','search_worker.mjs','percent_labels.py','recovery.py']),
       safeEntry:has(here,['entry_once.py','confirm.py','recovery.py'])&&has(desktop,['entry_readback.py','word_body.py']),
+      documentBatch:has(here,['batch.py','batch_store.py','batch_records.py'])&&has(desktop,['batch_window.py','batch_office.py','batch_note.py','word_instance.py']),
       chromeBridge:has(here,['page_bridge.py','chrome_link.py'])&&has(home,['web/extension/auto-worker.mjs','web/auto/handoff.js','web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),

@@ -19,6 +19,15 @@ URL=SITE+'/report'
 
 
 class AutoConnect(unittest.TestCase):
+    def test_layout_notes_are_bound_to_a_real_header(self):
+        page=dict(schema=1,url=URL,heading='Report',figures=[],layout=['blank_corner','reference_footer'],
+                  table=dict(headers=['[row]','value'],rows=[['item','42']]))
+        self.assertEqual(link.page_data(page,URL)['layout'],page['layout'])
+        for layout in (['styled_header','blank_corner'],['arbitrary'],['styled_header']*2):
+            with self.assertRaises(ValueError):link.page_data(page|dict(layout=layout),URL)
+        with self.assertRaises(ValueError):
+            link.page_data(page|dict(table=dict(headers=['item','value'],rows=[['a','1']])),URL)
+
     def setUp(self):
         directory=tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

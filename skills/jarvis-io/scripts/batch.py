@@ -1,0 +1,246 @@
+"""Multi-location editing on disposable copies. Observe and recover real app exits only."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import sys
+import time
+HERE=Path(__file__).resolve().parent
+sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
+
+from local_files import encode,read_local,require,safe_error
+from batch_records import Problem,compare,digest
+from batch_store import Input,Store
+from run_state import Progress,exclusive
+
+NO_RESTART={'CANCELLED','ESC_STOPPED','REQUEST_CANCELLED','TIMEOUT','USER_ACTIVE','OTHER_OPERATOR',
+            'ACCESS_DENIED','FILE_ACCESS_DENIED','APPROVAL_REQUIRED','UNEXPECTED_DISK_CHANGE',
+            'BATCH_INPUT_CHANGED','WORKING_FILE_CHANGED','VALUE_CONFLICT','LIVE_BATCH_MISMATCH',
+            'OTHER_CONTENT_CHANGED','TARGET_NOT_EMPTY','SHARED_OFFICE_PROCESS',
+            'SHARED_OFFICE_WINDOW','OFFICE_NOT_ISOLATED','WORD_NOT_EDITABLE','PROTECTED_FIELD'}
+
+
+def abnormal(code):
+    return type(code) is int and code not in (0,130,0xc000013a,0x40010004)
+
+
+def event(args,store,stage,**extra):
+    if not args.events:return
+    s=store.state
+    info=dict(stage=stage,app=store.plan.app,generation=s['generation'],committed=s['committed'],
+              attempted=s['attempted'],ms=round((time.perf_counter()-args.started)*1000,2))
+    sys.stderr.buffer.write(encode(info|extra)+b'\n')
+    sys.stderr.buffer.flush()
+
+
+def verify_written(ctx,store,n):
+    end=time.monotonic()+7
+    while True:
+        ctx.check()
+        # The app can die after accepting the Save shortcut and before
+        # flushing it. Return to the supervisor without resending the shortcut.
+        require(ctx.owner.exit_code() is None,'APP_EXITED')
+        try:
+            data=read_local(store.work,{store.plan.ext})
+            if digest(data)!=store.state['sha']:
+                compare(store.plan,data,store.inputs.context,minimum=n,maximum=n)
+                return data
+        except (PermissionError,FileNotFoundError):pass
+        except ValueError as e:
+            if str(e) not in ('FILE_CHANGED','INCOMPLETE_ARCHIVE'):raise
+        require(time.monotonic()<end,'SAVE_UNCONFIRMED')
+        time.sleep(.04)
+
+
+def between(store,progress):
+    store.inputs.check()
+    store.root_ok()
+    progress.check()
+    require(digest(read_local(store.work,{store.plan.ext}))==store.state['sha'],'WORKING_FILE_CHANGED')
+
+
+def edit(ctx,store,progress,args):
+    import native
+    s=store.state
+    win=ctx.win
+    plan=store.plan
+    with native.active_request(win),win.exclusive():
+        with ctx.adapter() as editor:
+            initial=s['committed']
+            editor.verify(0,initial)
+            editor.verify(initial,store.count,empty=True)
+            between(store,progress)
+            store.write('active')
+            progress.stage='batch_write'
+            event(args,store,'app_ready',**ctx.pin)
+            while s['committed']<store.count:
+                start=s['committed']
+                end=min(store.count,start+plan.every)
+                between(store,progress)
+                progress.stage='batch_write'
+                native.indicate(win,ctx.binding(),'act')
+                for offset in range(start,end):
+                    ctx.check()
+                    store.write('writing',attempted=offset+1,writes=s['writes']+1)
+                    editor.write(plan.items[offset])
+                    progress.done=offset+1
+                    event(args,store,'live_match')
+                editor.verify(start,end)
+                between(store,progress)
+                store.write('saving')
+                event(args,store,'before_save')
+                progress.stage='batch_save'
+                editor.save()
+                data=verify_written(ctx,store,end)
+                store.advance(data,end)
+                event(args,store,'checkpoint')
+            if args.close_copy:
+                between(store,progress)
+                editor.close_copy()
+            win.control.finish()
+    if args.close_copy:ctx.dismiss_empty_frame()
+
+
+def execute(args,store,progress):
+    from batch_window import Window
+    plan=store.plan
+    s=store.state
+    if s['committed']==store.count:return store.finish()
+    require(not os.path.lexists(store.final),'UNEXPECTED_OUTPUT')
+    if args.mode=='resume':
+        # Automatic app exit recovery happens in the supervising process. A
+        # manually resumed job must first be checked for any working window.
+        if s['generation']:
+            import native
+            win=native.Desktop()
+            try:
+                with native.active_request(win):
+                    try:native.locate(win,dict(app=plan.app,document=store.work.name,op='locate'))
+                    except ValueError as e:
+                        if str(e)!='TARGET_NOT_FOUND':raise
+                    else:raise ValueError('WORKING_WINDOW_STILL_OPEN')
+            finally:win.control.close()
+        store.reconcile(crash=False)
+    left=args.recover_app
+    while s['committed']<store.count:
+        progress.check()
+        progress.done=s['committed']
+        progress.stage='batch_open'
+        raw=store.begin()
+        event(args,store,'opening')
+        ctx=Window(store,progress,notepad_copy=args.notepad_copy)
+        try:
+            ctx.attach(raw)
+            edit(ctx,store,progress,args)
+        except Exception as error:
+            reason=safe_error(error)
+            progress.check()
+            if not left or not ctx.owner or reason in NO_RESTART:raise
+            code=ctx.owner.exit_code(650)
+            if not abnormal(code):raise
+            progress.check()
+            left-=1
+            progress.stage='batch_recover'
+            event(args,store,'app_exit',exit_code=code)
+            store.reconcile(crash=True)
+            event(args,store,'reconciled')
+        finally:ctx.close()
+    progress.check()
+    return store.finish()
+
+
+def run(args,*,cancelled=None):
+    try:return _run(args,cancelled=cancelled)
+    except Problem as e:
+        return dict(status='stopped',reason=str(e),position=e.position,automatic_retry=False)
+
+
+def _run(args,*,cancelled=None):
+    args.started=time.perf_counter()
+    require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
+    inputs=Input(args.request,args.source)
+    plan=inputs.plan
+    if args.notepad_copy:
+        require(plan.app=='notepad' and args.mode in ('create','resume') and
+                Path(args.notepad_copy).is_absolute(),'NOTEPAD_ONLY')
+    if args.reviewed is not None:require(args.reviewed==inputs.signature,'BATCH_INPUT_CHANGED')
+    if args.mode=='verify':
+        require(args.result and not (args.out or args.close_copy or args.recover_app),'CHECK_VERIFY_ARGUMENTS')
+        result=read_local(args.result,{plan.ext})
+        formulas={}
+        n=compare(plan,result,inputs.context,minimum=len(plan.items),formula_report=formulas)
+        inputs.check()
+        return dict(status='verified',app=plan.app,read_only=True,positions=n,formulas=formulas,
+                    sha256=digest(result),ms=round(1000*(time.perf_counter()-args.started),2))
+    require(not args.result,'VERIFY_ONLY')
+    if args.mode=='plan':
+        require(not args.out and not args.close_copy and not args.recover_app,'PLAN_ONLY')
+        return dict(status='planned',app=plan.app,positions=len(plan.items),
+                    save_every=plan.every,opens_app=False,template_unchanged=True,reviewed=inputs.signature)
+    require(args.out and 0<=args.recover_app<=3 and 15<=args.timeout<=900,'CHECK_BATCH_OPTIONS')
+    require(os.name=='nt','WINDOWS_REQUIRED')
+    store=None
+    with exclusive(args.out,args.mode=='resume') as folder:
+        store=Store(folder,inputs,resume=args.mode=='resume')
+        with Progress(len(plan.items),show=not args.headless,timeout=args.timeout,cancelled=cancelled) as progress:
+            try:
+                result=execute(args,store,progress)
+                progress.stage='complete'
+                event(args,store,'verified')
+            except Exception as e:
+                progress.stage='blocked'
+                reason=progress.reason or (str(e) if isinstance(e,Problem) else safe_error(e))
+                event(args,store,'stopped',reason=reason)
+                position={'position':e.position} if isinstance(e,Problem) else {}
+                return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
+                            verified_positions=store.state['committed'],restart_count=store.state['restarts'],
+                            automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
+    return result|dict(overlay=progress.overlay,ms=round(1000*(time.perf_counter()-args.started),2))
+
+
+def parse(argv):
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    p.add_argument('mode',choices=['plan','create','resume','verify'])
+    p.add_argument('request')
+    p.add_argument('source')
+    p.add_argument('--out')
+    p.add_argument('--result')
+    p.add_argument('--reviewed')
+    p.add_argument('--notepad-copy')
+    p.add_argument('--recover-app',type=int,default=0)
+    p.add_argument('--close-copy',action='store_true')
+    p.add_argument('--events',action='store_true')
+    p.add_argument('--headless',action='store_true')
+    p.add_argument('--timeout',type=int,default=240)
+    return p.parse_args(argv)
+
+
+def from_mcp(data,cancelled=None):
+    require(type(data) is dict and {'mode','request','source'}<=data.keys()<=
+            {'mode','request','source','out','recover_app','close_copy','reviewed','result'}
+            and data['mode'] in ('plan','create','resume','verify'),'CHECK_BATCH_FIELDS')
+    write=data['mode'] in ('create','resume')
+    require(not write or (type(data.get('reviewed')) is str and len(data['reviewed'])==64
+                          and 'out' in data),'BATCH_PLAN_REQUIRED')
+    require(write or set(data)==({'mode','request','source','result'} if data['mode']=='verify' else
+                                 {'mode','request','source'}),'PLAN_ONLY')
+    require(all(type(data[k]) is str and Path(data[k]).is_absolute()
+                for k in ('request','source','out','result') if k in data),'ABSOLUTE_BINDINGS_REQUIRED')
+    require(type(data.get('recover_app',0)) is int and type(data.get('close_copy',False)) is bool,
+            'CHECK_BATCH_OPTIONS')
+    args=argparse.Namespace(mode=data['mode'],request=data['request'],source=data['source'],
+                            out=data.get('out'),recover_app=data.get('recover_app',0),
+                            close_copy=data.get('close_copy',False),reviewed=data.get('reviewed'),
+                            result=data.get('result'),notepad_copy=None,headless=False,events=False,timeout=240)
+    return run(args,cancelled=cancelled)
+
+
+def main():
+    try:result=run(parse(sys.argv[1:]))
+    except Exception as e:result=dict(status='rejected',reason=safe_error(e))
+    sys.stdout.buffer.write(encode(result)+b'\n')
+    return 0 if result['status'] in ('verified','planned') else 2
+
+
+if __name__=='__main__':sys.exit(main())

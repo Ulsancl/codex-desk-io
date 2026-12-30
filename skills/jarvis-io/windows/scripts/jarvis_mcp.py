@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='19.0.0'
+VERSION='20.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -132,6 +132,11 @@ TOOLS=[
               'out':STR,'timing':TIMING},['tables','out']),False),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
+    tool('document_batch','Plan, write, resume or verify multiple authorized entries in a private Excel, Word or Notepad copy. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
+         obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'request':STR,'source':STR,'result':STR,
+              'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
+              'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
+              'timing':TIMING},['mode','request','source']),False),
     tool('run_goals','Run approved local files (compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Resume only after checking the stop reason. No desktop input or web connection. Percentages returns scoped numeric readings and flags uncertain units.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
@@ -144,6 +149,8 @@ def capabilities():
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
+    result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
+                              'new_copy_only':True,'plan_required':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
                     'button':'left','requires_area':True,'cross_window':False}
@@ -192,7 +199,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','plan_goals','run_goals','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','plan_goals','run_goals','document_batch','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -218,7 +225,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','plan_goals','run_goals'):
+        if name in ('chrome_tables','plan_goals','run_goals','document_batch'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -226,6 +233,12 @@ class Session:
             from engine import from_mcp
             from local_files import safe_error
             try:
+                if name=='document_batch':
+                    from batch import from_mcp as batch_request
+                    control=getattr(self.win,'control',None)
+                    if control and args.get('mode') in ('create','resume'):
+                        require(not control.stopped.is_set(),'ESC_STOPPED')
+                    return batch_request(args,self.cancelled)
                 if name=='chrome_tables':
                     from chrome_link import collect,home,load_config
                     require(set(args)=={'tables','out'} and type(args['out']) is str and
@@ -444,7 +457,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','document_batch')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -470,7 +483,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','document_batch'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

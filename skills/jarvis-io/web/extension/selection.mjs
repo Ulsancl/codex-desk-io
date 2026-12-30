@@ -27,19 +27,49 @@ export function readTable(index,includeFigures,wholePage=false,diagnose=false){
     if(location.hostname==='www.usgs.gov'&&tables.length)return fail('overview');
     return fail('missing');
   }
-  if(table.rows.length>251)return fail('size');
-  const [headers,...rows]=Array.from(table.rows,(r,i)=>{
+  if(table.rows.length>252)return fail('size');
+  const records=Array.from(table.rows);
+  const first=Array.from(records[0].cells);
+  const layout=[];
+  const last=records.at(-1);
+  // Exclude a single full-width row only if it consists solely of a visible
+  // reference link. Never expand merged cells into made-up observations.
+  if(first.length>1&&last.cells.length===1&&last.cells[0].colSpan===first.length){
+    const cell=last.cells[0];
+    const link=cell.querySelector('a[href]');
+    if(link&&cell.rowSpan===1&&cell.children.length===1&&visible(link,!wholePage)&&
+       text(cell,240,!wholePage)===link.innerText.trim().replace(/\s+/gu,' ')&&
+       !/\d/u.test(link.innerText)){
+      records.pop();
+      layout.push('reference_footer');
+    }
+  }
+  if(records.length<2||records.length>251)return fail('size');
+  const marked=first.every(c=>c.tagName==='TH');
+  if(!marked){
+    const styled=first.every(c=>c.tagName==='TD'&&(
+      c.querySelector('strong,b,h1,h2,h3,h4,h5,h6')||c.getAttribute?.('role')==='columnheader'));
+    if(!styled)return fail('shape');
+    layout.push('styled_header');
+  }
+  const [headers,...rows]=records.map((r,i)=>{
     if(!r.cells.length||r.cells.length>32)throw Error('size');
     return Array.from(r.cells,c=>{
-      if(c.colSpan!==1||c.rowSpan!==1||(i===0&&c.tagName!=='TH'))throw Error('shape');
+      if(c.colSpan!==1||c.rowSpan!==1)throw Error('shape');
       return text(c,i===0?120:240,!wholePage);
     });
   });
+  if(marked&&headers.length>1&&!headers[0]&&records.slice(1).every((r,i)=>
+      r.cells[0].tagName==='TH'&&rows[i][0])){
+    headers[0]='[row]';
+    layout.push('blank_corner');
+  }
   if(headers.includes('')||new Set(headers).size!==headers.length||rows.some(r=>r.length!==headers.length))return fail('shape');
   const heading=Array.from(document.querySelectorAll('h1')).find(e=>visible(e));
   const figures=includeFigures?Array.from(document.querySelectorAll('figcaption')).filter(e=>visible(e))
     .slice(0,8).map(e=>text(e,180)).filter(Boolean):[];
-  return {schema:1,url,heading:heading?text(heading,180):'',table:{headers,rows},figures};
+  return {schema:1,url,heading:heading?text(heading,180):'',table:{headers,rows},figures,
+    ...(layout.length?{layout}:{})};
   }catch(error){
     return fail(['shape','clipped','controls','size'].includes(error.message)?error.message:'unsupported');
   }
