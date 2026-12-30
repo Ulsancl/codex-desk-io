@@ -36,6 +36,7 @@ def validate(plan,size=(65536,65536)):
     previews=0
     fields=set()
     grid_cells=0
+    label_jobs=0
     grid_pixels=0
     plot_pixels=0
     marker_count=0
@@ -72,6 +73,8 @@ def validate(plan,size=(65536,65536)):
             require(not area.get('ocr') and not area.get('review'),'GRID_HAS_OWN_OCR')
             known=size!=(65536,65536) or 'crop' in area
             grid_cells+=table_vision.validate(area['grid'],(r-l,b-t) if known else None)
+            label_jobs+=table_vision.label_count(area['grid'])
+            require(label_jobs<=32,'HANGUL_CHECK_LIMIT')
             require(grid_cells<=table_vision.MAX_CELLS,'TOO_MANY_GRID_CELLS')
             if known:grid_pixels+=(r-l)*(b-t)
             require(grid_pixels<=2*MAX_PIXELS,'GRID_BUDGET_EXCEEDED')

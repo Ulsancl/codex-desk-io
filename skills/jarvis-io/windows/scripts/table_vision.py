@@ -17,9 +17,15 @@ MAX_AREA=4_194_304
 BATCH_PIXELS=8_388_608
 
 
+def label_count(spec):
+    rows,cols=spec['shape']
+    selected=len(spec.get('hangul_columns',[]))
+    return rows*selected+(cols-selected)*(spec['header_rows'] if spec.get('hangul_headers') else 0)
+
+
 def validate(spec,size=None):
     require(type(spec) is dict and set(spec)<={'shape','x','y','padding','lang','method','guide',
-            'integer_columns','header_rows'},
+            'integer_columns','header_rows','hangul_columns','hangul_headers'},
             'BAD_GRID_FIELDS')
     require(type(spec.get('lang','ko')) is str and re.fullmatch('[a-zA-Z0-9-]{2,35}',spec.get('lang','ko')),
             'BAD_GRID_LANGUAGE')
@@ -30,14 +36,26 @@ def validate(spec,size=None):
     shape=spec.get('shape')
     require(type(shape) is list and len(shape)==2 and all(type(v) is int for v in shape) and
             1<=shape[0]<=48 and 1<=shape[1]<=24 and shape[0]*shape[1]<=MAX_CELLS,'BAD_GRID_SHAPE')
+    require(type(spec.get('hangul_headers',False)) is bool,'BAD_HANGUL_COLUMNS')
     if 'integer_columns' in spec:
         cols=spec['integer_columns']
         require(type(cols) is list and 1<=len(cols)<=shape[1] and
                 all(type(i) is int and 0<=i<shape[1] for i in cols) and len(set(cols))==len(cols),
                 'BAD_GRID_COLUMNS')
+    if 'integer_columns' in spec or spec.get('hangul_headers'):
         header=spec.get('header_rows')
-        require(type(header) is int and 0<=header<shape[0],'BAD_HEADER_ROWS')
+        require(type(header) is int and int(bool(spec.get('hangul_headers')))<=header<shape[0],'BAD_HEADER_ROWS')
     else:require('header_rows' not in spec,'BAD_HEADER_ROWS')
+    if 'hangul_columns' in spec:
+        cols=spec['hangul_columns']
+        require(type(cols) is list and 1<=len(cols)<=shape[1] and
+                all(type(i) is int and 0<=i<shape[1] for i in cols) and len(set(cols))==len(cols)
+                and not set(cols).intersection(spec.get('integer_columns',[])),'BAD_HANGUL_COLUMNS')
+    if label_count(spec):
+        require(spec.get('lang','ko').lower().split('-')[0]=='ko' and
+                spec.get('method','auto')=='auto' and spec.get('guide','auto')=='auto',
+                'BAD_HANGUL_COLUMNS')
+        require(label_count(spec)<=32,'HANGUL_CHECK_LIMIT')
     require(('x' in spec)==('y' in spec),'BOTH_AXES_REQUIRED')
     if size:
         require(size[0]*size[1]<=MAX_AREA and max(size)<=8192 and
@@ -203,6 +221,32 @@ def _groups(packs,offset,limit):
     if group:yield group
 
 
+def _recheck(tile,strip,check):
+    """Two fresh, isolated layouts. Never accept output overlapping the guide."""
+    from PIL import Image
+    gaps=(12,24)
+    inputs=[]
+    for gap in gaps:
+        left=strip.width+gap
+        frame=Image.new('RGB',(left+tile.image.width,72),'white')
+        frame.paste(strip,(0,0))
+        frame.paste(tile.image,(left,0))
+        inputs.append((frame,None,1))
+    try:
+        repeated=ocr_batch.read(inputs,'ko',words_only=True,check=check)
+    except (ImportError,OSError,RuntimeError,ValueError) as exc:
+        check()
+        if str(exc) in ('ESC_STOPPED','REQUEST_CANCELLED'):raise
+        return None
+    answers=[]
+    for (frame,_,_),lines,gap in zip(inputs,repeated,gaps):
+        slot=[[dict(state='pending')]]
+        _assign([Tile(0,0,tile.image)],frame,lines,slot,strip.width+gap)
+        answers.append(slot[0][0].get('text'))
+    if len(answers)==2 and answers[0] and answers[0]==answers[1]:return answers[0]
+    return None
+
+
 def inspect(image,spec,left,top,masks,check,reader):
     from PIL import Image
     layout=geometry(image,spec)
@@ -242,8 +286,8 @@ def inspect(image,spec,left,top,masks,check,reader):
             target.append(job)
         packs=[*_packs(labels,'cells'),*_packs(numeric,'batch',cap)]
     else:packs=list(_packs(jobs,method,cap))
-    require(sum((offset+max(z.image.width for z in batch))*72*len(batch) for batch in packs)<=BATCH_PIXELS,
-            'GRID_BUDGET_EXCEEDED')
+    used=sum((offset+max(z.image.width for z in batch))*72*len(batch) for batch in packs)
+    require(used<=BATCH_PIXELS,'GRID_BUDGET_EXCEEDED')
     for group in _groups(packs,offset,1 if reader is not None else ocr_batch.LANES):
         inputs=[]
         for batch,width in group:
@@ -272,6 +316,33 @@ def inspect(image,spec,left,top,masks,check,reader):
             check()
             if tile.col in spec['integer_columns'] and tile.row>=spec['header_rows']:
                 crosscheck(cells[tile.row][tile.col],tile.image)
+    if label_count(spec):
+        from label_ink import Inspector
+        inspector=Inspector()
+        extra=0
+        for tile in jobs:
+            i,j=tile.row,tile.col
+            if j not in spec.get('hangul_columns',[]) and not (
+                    spec.get('hangul_headers') and i<spec.get('header_rows',0)):continue
+            check()
+            cell=cells[i][j]
+            original=image.crop((xs[j]+pad,ys[i]+pad,xs[j+1]-pad,ys[i+1]-pad))
+            if cell['state']=='text':
+                inspector.inspect(original,cell,check)
+            elif cell['state'] in ('overlap','unread') and strip is not None and extra<4:
+                cost=2*(offset+24+tile.image.width)*72
+                if cost+used>BATCH_PIXELS:continue
+                extra+=1
+                used+=cost
+                calls+=2
+                answer=_recheck(tile,strip,check)
+                if answer:
+                    candidate=dict(state='text',text=answer)
+                    inspector.inspect(original,candidate,check)
+                    if candidate['state']=='text':
+                        cell['initial_state']=cell['state']
+                        cell.update(candidate)
+                    else:cell['hangul_check']='unconfirmed'
     counts=Counter(cell['state'] for row in cells for cell in row)
     return dict(status='ok',geometry='manual' if 'x' in spec else 'lines',
                 guide='ko' if offset else 'none',method=method,

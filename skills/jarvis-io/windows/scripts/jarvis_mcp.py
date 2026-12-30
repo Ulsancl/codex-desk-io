@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES
 from request_metrics import Metrics,phase
 
-VERSION='12.1.0'
+VERSION='12.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -43,7 +43,11 @@ GRID=obj({'shape':vec(2),'x':{'type':'array','items':{'type':'integer','minimum'
           'guide':{'type':'string','enum':['auto','none']},
           'integer_columns':{'type':'array','items':{'type':'integer','minimum':0,'maximum':23},
                              'minItems':1,'maxItems':24,'uniqueItems':True},
+          'hangul_columns':{'type':'array','items':{'type':'integer','minimum':0,'maximum':23},
+                            'minItems':1,'maxItems':24,'uniqueItems':True,
+                            'description':'Opt-in. Only for columns of short Hangul-only labels including headers. Requires exact local font raster evidence. Other fonts or ambiguous shapes remain for review.'},
           'header_rows':{'type':'integer','minimum':0,'maximum':47},
+          'hangul_headers':{'type':'boolean','description':'Check all declared header rows as short Hangul-only labels, including headers of integer columns.'},
           'y':{'type':'array','items':{'type':'integer','minimum':0},'maxItems':49},
           'lang':STR,'padding':{'type':'integer','minimum':1,'maximum':20},
           'method':{'type':'string','enum':['auto','batch','cells']}},['shape'])

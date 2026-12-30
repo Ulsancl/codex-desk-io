@@ -60,6 +60,8 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 한국어 글자가 화면 여러 곳에 있으면 [여러 영역 판독](skills/jarvis-io/references/visual.md)으로 묶어 보세요. 선택한 영역을 가린 뒤 최대 4개 인식기가 나눠 읽습니다. 원래 좌표와 입력 순서는 유지합니다. [한국어 표와 머리글 측정](bench/README.md)
 
+한글로만 된 짧은 표 머리글과 이름은 `hangul_columns`와 `hangul_headers`로 [글자 모양까지 확인](skills/jarvis-io/references/visual.md)할 수 있습니다. 선명한 맑은 고딕 원본에서만 권장합니다. 판단할 수 없는 칸은 검토 대상으로 남습니다.
+
 ## 이전 버전에서 갱신
 
 통합 이름은 **Jarvis IO(자비스 아이오)**입니다. 예전 이름은 기존 설치의 호출 경로를 유지할 때만 사용합니다.
