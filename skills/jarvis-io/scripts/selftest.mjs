@@ -68,13 +68,14 @@ export async function selftest({quick=false}={}){
   if(!quick){
     const {files,vision}=resolvePython();
     const jobs=[
-      worker(files,'documents',['decimal','pdf','documents']),
+      worker(files,'documents',['decimal','hwp_records','opendocument','pdf','documents']),
       worker(vision,'images',['image','korean_ocr'])
     ];
     checks.server=vision?await verify(()=>{
       const data=health(vision);
       return data.communicated&&data.windowAccess===false&&data.inputTested===false&&
-        {communicated:true,tools:data.tools.length};
+        {communicated:true,tools:data.tools.length,applicationProfiles:Object.keys(data.applications).length,
+         guardedClickDeclared:data.controlProbe?.click_guard===true,windows:data.windows,pillow:data.pillow};
     }):{status:'skipped',unavailable:'PYTHON_REQUIRED'};
     for(const result of await Promise.all(jobs))Object.assign(checks,result);
   }

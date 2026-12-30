@@ -5,6 +5,7 @@
 ```powershell
 $jarvis = Join-Path $HOME '.codex/skills/jarvis-io/scripts/jarvis.mjs'
 node $jarvis --version
+node $jarvis check
 node $jarvis doctor --quick
 node $jarvis doctor
 node $jarvis health
@@ -21,7 +22,9 @@ node $jarvis selftest
 
 ## 새 컴퓨터에서 실제로 되는 기능 확인
 
-`selftest --quick`은 메모리 안에서 줄바꿈, 한글 문구 위치, 합성 이미지의 끝 픽셀 변화와 시계열 누락 검출 네 가지를 시험한다. 전체 `selftest`는 여기에 서버 응답, 십진수 비교, 임시 PDF 판독, 엑셀·워드 생성과 재검증, 가림을 포함한 이미지 측정, Windows 한국어 OCR을 더한다. 실행 자체는 응답 대기를 포함해 몇 초가 걸릴 수 있다.
+`node jarvis.mjs check`는 배포 구성과 아래 12개 로컬 검사를 한 번에 확인한다. `check --json`은 같은 결과를 기계가 읽을 수 있는 형태로 제공한다. `moduleFiles.missing`에는 파일이 누락된 기능이, `advice`에는 확인할 모듈이 표시된다. 프로필·실제 앱·브라우저·입력·승인 여부는 항상 별도 확인 사항이다. 설치된 항목과 배포 원본이 같은지 확인할 때는 배포 폴더에서 `node install.mjs --check`를 쓴다.
+
+`selftest --quick`은 메모리 안에서 줄바꿈, 한글 문구 위치, 합성 이미지의 끝 픽셀 변화와 시계열 누락 검출 네 가지를 시험한다. 전체 `selftest`는 여기에 서버 응답, 십진수 비교, HWP 본문 기록, ODS 반복 행, 임시 PDF 판독, 엑셀·워드 생성과 재검증, 가림을 포함한 이미지 측정, Windows 한국어 OCR과 동시 처리를 더한다. HWP 항목은 생성한 압축 본문 기록을 검사하며 실제 파일 저장소 판독은 배포 전 별도로 검사한다.
 
 검사에 실제 사용자 파일을 제공할 필요가 없다. 새 임시 폴더의 가상 자료만 쓰고, 검사 후 해당 임시 폴더를 정리한다. 사이트·브라우저와 사용 중인 창에 접근하거나 마우스·키보드를 보내지 않는다. 이 점검의 통과는 CLI 프로필 등록이나 실제 앱의 접근 승인을 보장하지 않는다.
 

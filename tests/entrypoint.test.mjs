@@ -57,7 +57,7 @@ test('synthetic checks distinguish local work and missing dependencies from UI a
   const r=invoke(['selftest'],{cwd,env});
   assert.equal(r.status,2);
   const data=JSON.parse(r.stdout);
-  assert.equal(data.status,'partial');assert.equal(data.totals.skipped,6);
+  assert.equal(data.status,'partial');assert.equal(data.totals.skipped,8);
   assert.equal(data.checks.server.status,'skipped');
   assert.equal(data.checks.documents.status,'skipped');
   assert.ok(!data.inputTested&&!data.browserTested&&!data.screenTested);
@@ -73,6 +73,9 @@ test('full local diagnostic checks a disposable pair without writing to the call
   assert.equal(data.checks.documents.status,'passed');
   assert.equal(data.checks.documents.cleaned,true);
   assert.equal(data.checks.documents.overwrite_refused,true);
+  assert.equal(data.checks.hwp_records.section_records,true);
+  assert.equal(data.checks.opendocument.repeated_rows,true);
+  assert.equal(data.checks.server.guardedClickDeclared,true);
   assert.equal(data.checks.server.communicated,true);
   assert.deepEqual(readdirSync(cwd),[]);
 });
