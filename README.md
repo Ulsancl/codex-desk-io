@@ -48,6 +48,10 @@ node jarvis.mjs selftest
 
 ![여섯 문서의 여섯 단계에 서로 다른 검토 표시가 있는 연습 표](examples/markers.png)
 
+### 안내문과 준비표에서 표기가 다른 곳 찾기
+
+`node jarvis.mjs tables compare examples/labels.json --source list examples/labels-list.csv --source sign examples/labels-sign.csv`를 실행하세요. `001`과 `1`, `HALL-A`와 `Hall-A`를 구분합니다. [엑셀과 워드로 대조 결과를 저장](skills/jarvis-io/references/tables.md)할 수도 있습니다.
+
 ## 이전 버전에서 갱신
 
 통합 이름은 **Jarvis IO(자비스 아이오)**입니다. 예전 이름은 기존 설치의 호출 경로를 유지할 때만 사용합니다.

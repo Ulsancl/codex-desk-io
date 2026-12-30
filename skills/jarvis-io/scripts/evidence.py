@@ -204,6 +204,8 @@ def _source(source,plan):
     except ValueError:valid=False
     require(valid,'BAD_ACCESS_DATE')
     power=source.get('power',0)
+    text_mode=plan.get('value_kind')=='text'
+    if text_mode:require('power' not in source and 'conversion' not in source,'TEXT_NO_CONVERSION')
     require(type(power) is int and -9<=power<=9,'BAD_POWER')
     if power:
         require(meta['unit']!=plan['unit'] and 'conversion' in source and
@@ -260,6 +262,10 @@ def _source(source,plan):
             cell['state']='missing'
         elif not compatible:
             cell['state']='incompatible'
+        elif text_mode:
+            value=label(raw,512)
+            if len(value)<=160:cell.update(state='text',value=value)
+            else:cell['state']='invalid'
         else:
             val=value_of(raw,meta['unit'],power) if len(raw)<=96 else None
             if val is not None:cell.update(state='number',value=val)
@@ -294,11 +300,11 @@ def _evaluate(samples,meta,groups):
         if len(entries)>1:problems.append('duplicate')
         if not source['compatible']:problems.append('incompatible')
         for cell in entries:
-            if cell['state']=='number':
+            if cell['state'] in ('number','text'):
                 values.add(cell['value'])
                 lineage.add(groups[source['id']])
             elif cell['state'] in ('merged','invalid'):problems.append('invalid')
-    present=sum(1 for records in samples if any(c['state']=='number' for c in records))
+    present=sum(1 for records in samples if any(c['state'] in ('number','text') for c in records))
     if len(values)>1:problems.append('different')
     missing=sum(not entries or all(v['state']=='missing' for v in entries) for entries in samples)
     if missing==len(samples):problems.append('missing')
@@ -312,8 +318,10 @@ def _evaluate(samples,meta,groups):
 
 
 def reconcile(plan):
-    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of'))
+    schema(plan,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind'))
     info={k:label(plan[k],140) for k in ('title','measure','period','unit')}
+    require(plan.get('value_kind','number') in ('number','text'),'BAD_VALUE_KIND')
+    if plan.get('value_kind')=='text':info['value_kind']='text'
     if 'basis' in plan:info['basis']=label(plan['basis'],120)
     if 'as_of' in plan:info['as_of']=as_date(plan['as_of'])
     require(type(plan['dimensions']) is list and 1<=len(plan['dimensions'])<=3,'BAD_DIMENSIONS')

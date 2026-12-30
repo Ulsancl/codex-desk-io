@@ -2,6 +2,23 @@
 
 엑셀, 워드, 한글 HWPX, PowerPoint, PDF, CSV, TSV의 표에서 사용자가 지정한 부분을 읽는다. 숫자를 손으로 옮기지 않고 항목과 머리글, 단위, 기준 기간을 대조한다. [웹에서 얻은 공개 표](../web/references/tables.md)와 파일의 표도 한 번에 비교할 수 있다. 확인한 파일은 변경하지 않는다. 결과 폴더는 새로 만든다.
 
+## 상태·코드·안내 문구 비교
+
+수량을 대조할 때는 기본 숫자 모드를 쓴다. 표시된 코드, 문자로 저장된 날짜와 짧은 안내 문구에는 계획 최상위에 `"value_kind":"text"`를 넣는다. 자료마다 같은 기준과 열 의미를 확인하고 `unit`에 공통 표기 종류를 넣는다.
+
+```powershell
+node jarvis.mjs tables compare examples/labels.json --source list examples/labels-list.csv --source sign examples/labels-sign.csv
+node jarvis.mjs tables report examples/labels.json labels-out --source list examples/labels-list.csv --source sign examples/labels-sign.csv --previews
+node jarvis.mjs tables verify examples/labels.json labels-out --source list examples/labels-list.csv --source sign examples/labels-sign.csv
+```
+
+예제는 행 순서가 다른 준비표와 인쇄 문구를 항목명으로 연결한다. 8개 가운데 5개 일치, 2개 차이, 1개 일부 누락이다.
+
+- 앞뒤 공백을 제외하고 유니코드 NFC로 맞춘다. `001`과 `1`, `A`와 `a`, 내부 공백의 개수가 다르면 구분한다. 파일의 셀 구분은 먼저 적용되며 탭이나 줄바꿈이 있는 칸은 한 줄로 읽는다. 어휘가 달라도 같은 뜻인지 자동으로 정하지 않는다.
+- 값은 160자까지 대조하며 더 긴 표기는 확인 대상으로 남긴다. 비어 있거나 별도로 지정한 누락 표시는 일치로 세지 않는다. 같은 자료의 복사본, 기준이 다른 자료, 중복 항목은 별도로 표시한다.
+- Excel 입력에서 선택한 키와 값은 문자로 저장된 칸만 사용한다. 숫자 셀에 표시 형식으로 붙인 0이나 날짜를 임의로 복원하지 않는다. `XLSX_TEXT_REQUIRED`이면 원래 형식과 대조할 기준부터 확인한다. 지수 환산과 퍼센트 변환은 함께 쓰지 않는다.
+- 엑셀 대조표의 `문구 대조` 행은 `EXACT`로 재계산한다. `자료 확인` 행의 판정은 원본 누락이나 출처 등 별도 근거를 반영해 작성 시점의 판단을 유지한다. 원본을 바꾼 뒤에는 다시 검사한다.
+
 ## 표 범위 지정
 
 먼저 `node jarvis.mjs tables read INPUT SELECT.json`으로 열 이름과 행 수를 확인한다. 값까지 열람하려면 `--values`를 추가한다. 파일 경로를 계획 안에 넣지 않는다. 아래는 `SELECT.json` 예시다.

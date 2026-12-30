@@ -62,7 +62,7 @@ def _style(doc):
     footer._p.append(_element('fldSimple',instr='PAGE'))
 
 
-def _table(doc,rows):
+def _table(doc,rows,*,text=False):
     from docx.enum.table import WD_TABLE_ALIGNMENT,WD_CELL_VERTICAL_ALIGNMENT
     from docx.shared import Inches,Pt,RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -95,7 +95,7 @@ def _table(doc,rows):
             p.paragraph_format.space_after=Pt(0)
             p.paragraph_format.keep_with_next=i==0
             p.paragraph_format.line_spacing=1.05
-            p.alignment=(WD_ALIGN_PARAGRAPH.LEFT if j==0 or count==3 and j==1 else
+            p.alignment=(WD_ALIGN_PARAGRAPH.LEFT if j==0 or count==3 and j==1 or text and j<count-1 else
                          WD_ALIGN_PARAGRAPH.CENTER if j==count-1 else WD_ALIGN_PARAGRAPH.RIGHT)
             run=p.add_run(value)
             run.font.size=Pt(10.5)
@@ -115,11 +115,12 @@ def overview(model):
     if model.get('basis'):line+=f"비교 대상은 {model['basis']}입니다. "
     if model.get('as_of'):line+=f"판본 기준일은 {model['as_of']}입니다. "
     exceptions=[s for s in model['sources'] if s.get('reasons')]
+    noun='문구' if model.get('value_kind')=='text' else '수치'
     if exceptions and all(s['reasons']==['basis'] for s in exceptions):
-        return line+f'{len(exceptions)}개 자료는 대상 범위가 달라 수치의 일치 여부를 판단하지 않았습니다.'
-    if not review:return line+'모든 항목의 수치가 일치합니다.'
+        return line+f'{len(exceptions)}개 자료는 대상 범위가 달라 {noun}의 일치 여부를 판단하지 않았습니다.'
+    if not review:return line+f'모든 항목의 {noun}가 일치합니다.'
     if not matches:return line+'모든 항목에 추가 확인이 필요합니다.'
-    return line+f'{matches:,}개 항목의 수치가 일치하며 {review:,}개 항목은 추가 확인이 필요합니다.'
+    return line+f'{matches:,}개 항목의 {noun}가 일치하며 {review:,}개 항목은 추가 확인이 필요합니다.'
 
 
 def build_word(model):
@@ -147,9 +148,12 @@ def build_word(model):
     if len(sample)<len(model['items']):
         subset='확인이 필요한 항목' if model['summary']['review'] else '전체 항목'
         doc.add_paragraph(f'{subset} 중 앞에서 {len(sample)}개를 표시했습니다. 전체 기록은 엑셀에서 볼 수 있습니다.')
-    _table(doc,word_table(model))
+    text=model.get('value_kind')=='text'
+    _table(doc,word_table(model),text=text)
     if any(x['note'] for x in model['items']) or model['summary']['review']:
-        p=doc.add_paragraph('원래 표의 행 번호와 수치 표기는 엑셀의 원문 시트에서 확인할 수 있습니다.',style='Caption')
+        note=('문구는 앞뒤 공백을 제외하고 대소문자와 내부 공백을 구분했습니다. 엑셀의 원문 시트에서 출처별 행과 표기를 확인할 수 있습니다.' if text else
+              '원래 표의 행 번호와 수치 표기는 엑셀의 원문 시트에서 확인할 수 있습니다.')
+        p=doc.add_paragraph(note,style='Caption')
         p.paragraph_format.space_before=Pt(6)
     if model['figures']:doc.add_heading('그림 자료',level=1)
     for img in model['figures']:

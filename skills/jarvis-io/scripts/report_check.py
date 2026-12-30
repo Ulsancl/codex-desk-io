@@ -144,9 +144,12 @@ def verify_book(data,model):
             _expect(value,main.get(ref))
         n=len(model['sources'])
         delta=('자료 2 − 자료 1' if n==2 else '최댓값 − 최솟값')+(' (%p)' if model['unit']=='%' else '')
+        if model.get('value_kind')=='text':delta='비교 방법'
         _row([*model['dimensions'],*(f'자료 {i+1}' for i in range(n)),'판정',delta,'원문 행 또는 사유'],8,main)
         for i,row in enumerate(model['items'],9):
             change=row['spread'] if row['spread'] is not None else '미계산'
+            if model.get('value_kind')=='text':
+                change='문구 대조' if row['method']=='exact' else '자료 확인'
             _row([*row['key'],*row['values'],row['status'],change,row['note']],i,main)
         raw,links=_read_cells(package,paths[names[1]],shared)
         require(raw.get('B2')==model['title'] and raw.get('B3')==names[1],'WORKBOOK_TITLE_MISMATCH')

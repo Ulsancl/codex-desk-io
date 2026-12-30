@@ -110,7 +110,7 @@ def _delimited(data,kind,rect):
     return matrix,[],0
 
 
-def _xlsx(archive,plan,rect,depth):
+def _xlsx(archive,plan,rect,depth,text_columns=()):
     l,t,r,b=rect
     name=plan['sheet']
     wb.validate_package(archive.zip)
@@ -136,6 +136,8 @@ def _xlsx(archive,plan,rect,depth):
                 shared=list(archive.xml('xl/sharedStrings.xml').findall(X+'si'))
             value,kind,cached=_extract(cell,shared)
             require(kind not in ('missing_cache','error'),'CHECK_FORMULA_CACHE')
+            if y>=depth and x in text_columns:
+                require(kind in ('text','empty'),'XLSX_TEXT_REQUIRED')
             formulas+=int(cached)
             if kind=='number':
                 percent=y>=depth and x in plan.get('percent_columns',[])
@@ -224,10 +226,10 @@ def _package(archive,plan,rect,kind):
     return values,_select_spans(grid.spans,rect,values),0
 
 
-def _matrix(data,kind,plan,rect,depth):
+def _matrix(data,kind,plan,rect,depth,text_columns=()):
     if kind in ('.csv','.tsv'):return _delimited(data,kind,rect)
     with closing(Package(data)) as archive:
-        if kind=='.xlsx':return _xlsx(archive,plan,rect,depth)
+        if kind=='.xlsx':return _xlsx(archive,plan,rect,depth,text_columns)
         if kind=='.docx':return _docx(archive,plan,rect)
         return _package(archive,plan,rect,kind)
 
@@ -254,7 +256,7 @@ def _fold(matrix,spans,depth,headers):
     return dict(columns=columns,data=data,spans=spans)
 
 
-def inspect(data,kind,plan):
+def inspect(data,kind,plan,*,text_columns=()):
     rect,depth=validate(kind,plan)
     digest=sha256(data).hexdigest()
     require(digest==plan.get('source_sha256',digest),'SOURCE_CHANGED')
@@ -263,7 +265,7 @@ def inspect(data,kind,plan):
         cells,xs,ys=extract(data,plan)
         matrix=[[_scalar(v) for v in row] for row in cells]
         spans,count=[],0
-    else:matrix,spans,count=_matrix(data,kind,plan,rect,depth)
+    else:matrix,spans,count=_matrix(data,kind,plan,rect,depth,text_columns)
     table=_fold(matrix,spans,depth,plan.get('row_headers',[]))
     require(len(encode(table))<=2*MIB,'RESULT_TOO_LARGE')
     l,t,r,b=rect
