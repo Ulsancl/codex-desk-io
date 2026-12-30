@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
+  review:'review_files.py',
   research:'research.py',
   packet:'packet.py',
   batch:'batch.py',
@@ -16,11 +17,12 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  review:'EVIDENCE [--tables JSON | --page ID JSON ...] [--report HTML] [--excel XLSX] [--word DOCX] [--notepad TXT] [--expected SHA256]  옮긴 자료와 저장본을 앱을 열지 않고 대조',
   research:'plan|collect|resume|verify|analyze|verify-analysis REQUEST --out FOLDER [--reviewed SHA256] [--capture DIR --questions FILE]  승인한 Chrome 표를 수집해 첫 조사나 후속 비교에 사용',
   packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
   batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--close-copy] [--events]  셀·문단·줄을 나누어 저장하고 앱 종료 시 검증한 사본에서 재개',
   entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',
-  chrome:'pair --extension ID --site ORIGIN | status [--live] [--site ORIGIN] | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
+  chrome:'pair --extension ID --site ORIGIN | status [--diagnose] [--live] [--site ORIGIN] | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
   run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume | --recover-once] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
   receive:'--extension ID --url URL --out NEW.json  선택한 Chrome 표를 한 번만 수신',
   confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
@@ -28,7 +30,7 @@ const commands={
   apps:'[APP] [--json]  앱별 지원 형식, 허용 동작과 조건 표시. 실제 창에 접근하지 않음',
   doctor:'[--quick]  설치 파일 또는 의존성 검사',
   selftest:'[--quick]  합성 예제로 실제 동작 확인. 앱과 브라우저는 열지 않음',
-  health:'  로컬 제어 서버와 통신 확인. 화면 접근과 입력은 하지 않음',
+  health:'[--observed-version VERSION]  새 서버와 대화에서 확인한 버전 비교. 화면 접근과 입력은 하지 않음',
   evidence:'PLAN.json [--details]  여러 자료를 항목별로 대조',
   find:'PLAN.json --source ID FILE [--source ID FILE ...] [--context N]  선택한 원문에서 문구 위치 대조',
   tables:'read|map|compare|report|verify ...  표의 범위와 기호를 확인하고 문서를 대조',
@@ -128,8 +130,8 @@ export async function main(argv){
     if(asJSON)print(result);
     else console.log(describeText(result));
   }else if(name==='health'){
-    argument(!args.length);
-    print(health(resolvePython().vision));
+    argument(!args.length||args.length===2&&args[0]==='--observed-version');
+    print(health(resolvePython().vision,args[1]));
   }else if(Object.hasOwn(python,name)){
     return runPython(name,args,ocr||['picture','grid','entry','batch','packet','research'].includes(name));
   }else if(name==='diff'){

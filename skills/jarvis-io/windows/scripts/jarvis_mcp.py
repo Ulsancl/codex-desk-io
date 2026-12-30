@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='25.0.0'
+VERSION='26.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -136,6 +136,10 @@ TOOLS=[
               'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),
+    tool('review_files','Offline read-only comparison of moved study evidence and selected outputs. Give absolute paths to the evidence and at least one matching raw table bundle, report or document. A previously retained expected receipt checks exact bytes regardless of path. No web, desktop or execution grants.',
+         obj({'evidence':STR,'tables':STR,'report':STR,'excel':STR,'word':STR,'notepad':STR,
+              'pages':{'type':'array','minItems':1,'maxItems':12,'items':obj({'id':STR,'path':STR},['id','path'])},
+              'expected':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},['evidence']),True),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
     tool('document_batch','Plan, write, resume or verify multiple authorized entries in a private Excel, Word or Notepad copy. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
@@ -158,9 +162,23 @@ TOOLS=[
 ]
 
 
+def runtime_versions():
+    """Compare our own source with the already imported module without reloading it."""
+    deployed=None
+    try:
+        path=Path(__file__)
+        if path.is_file() and not path.is_symlink():
+            with path.open('rb') as current:header=current.read(4096)
+            value=re.search(rb"^VERSION='([0-9]+\.[0-9]+\.[0-9]+)'\r?$",header,re.M)
+            if value:deployed=value[1].decode('ascii')
+    except OSError:pass
+    return dict(process=VERSION,disk=deployed,matches=None if deployed is None else deployed==VERSION)
+
+
 def capabilities():
     result={'server':SERVER_NAME,'version':VERSION,'transport':'stdio','window_access':False,
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
+    result['runtime_versions']=runtime_versions()
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
@@ -217,7 +235,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','research_set','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','research_set','review_files','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -243,7 +261,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','research_set','plan_goals','run_goals','document_batch','document_set'):
+        if name in ('chrome_tables','research_set','review_files','plan_goals','run_goals','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -258,6 +276,9 @@ class Session:
                     if control and args.get('mode') in ('create','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
                     return batch_request(args,self.cancelled)
+                if name=='review_files':
+                    from review_files import from_mcp as review_request
+                    return review_request(args,self.cancelled)
                 if name=='research_set':
                     from research import from_mcp as research_request
                     control=getattr(self.win,'control',None)
@@ -482,7 +503,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','review_files','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -508,7 +529,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','review_files','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 BASE=Path(__file__).resolve().parents[1]/'skills/jarvis-io'
 sys.path[:0]=[str(BASE/'scripts'),str(BASE/'windows/scripts')]
@@ -75,6 +76,70 @@ class AutoConnect(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'UPDATE_POPUP_FIRST'):
             link.setup(self.folder,self.identifier,[SITE])
         self.assertFalse((self.folder/link.PAIR).exists())
+
+    def test_local_files_never_claim_active_permissions(self):
+        import connection_check
+        link.setup(self.folder,self.identifier,[SITE])
+        config=link.load_config(self.folder)
+        initial={p:p.read_bytes() for p in self.folder.iterdir()}
+        with patch.object(link,'_exchange',side_effect=AssertionError('cannot connect')):
+            result=connection_check.diagnostic(self.folder)
+        self.assertTrue(result['local']['files_verified'])
+        for field in ('connected','running_version','granted','ready'):self.assertIsNone(result[field])
+        self.assertFalse(result['verified'])
+        self.assertEqual(initial,{p:p.read_bytes() for p in initial})
+        for secret in (config['id'],config['key'],SITE,str(self.folder)):
+            self.assertNotIn(secret,json.dumps(result))
+
+    def test_no_live_check_after_manifest_or_worker_drift(self):
+        import connection_check
+        link.setup(self.folder,self.identifier,[SITE])
+        f=self.folder/'manifest.json'
+        data=json.loads(f.read_bytes())
+        f.write_bytes(encode(data|dict(host_permissions=['https://*.example.org/*'])))
+        with patch.object(link,'_exchange',side_effect=AssertionError('must not connect')) as sender:
+            mismatch=connection_check.diagnostic(self.folder,live=True)
+            self.assertFalse(mismatch['local']['scope_matches'])
+            self.assertEqual(mismatch['error'],'EXTENSION_FILES_DIFFER')
+            f.write_bytes(encode(data))
+            (self.folder/link.AUTO).write_bytes(b'other')
+            self.assertFalse(connection_check.diagnostic(self.folder,live=True)['local']['code_matches'])
+            sender.assert_not_called()
+
+    def test_unverified_challenge_is_not_an_active_version(self):
+        import connection_check
+        link.setup(self.folder,self.identifier,[SITE])
+        def drop(exchange,*_):
+            with link.receiver(exchange,2):
+                exchange.start(dict(challenge='b'*48))
+                exchange.error='CHROME_WORKER_DISCONNECTED'
+                exchange.finished=True
+                raise ValueError(exchange.error)
+        with patch.object(link,'_exchange',side_effect=drop):
+            result=connection_check.diagnostic(self.folder,live=True)
+        self.assertEqual(result['stage'],'challenge_without_verified_reply')
+        self.assertIsNone(result['running_version'])
+        self.assertFalse(result['verified'])
+        self.assertIsNone(result['granted'])
+        self.assertEqual(result['source_pages_opened'],0)
+
+    def test_signed_response_can_report_an_older_running_version_and_denial(self):
+        import connection_check
+        link.setup(self.folder,self.identifier,[SITE])
+        def status(exchange,*_):
+            with link.receiver(exchange,2):
+                exchange.start(dict(challenge='d'*48))
+                raw=encode(dict(version='1.2.3',granted=[False])).decode()
+                exchange.finish(dict(body=raw,mac=exchange.mac('response',raw)))
+                return exchange.result
+        with patch.object(link,'_exchange',side_effect=status):
+            result=connection_check.diagnostic(self.folder,[SITE],live=True)
+        self.assertTrue(result['verified'])
+        self.assertTrue(result['connected'])
+        self.assertFalse(result['version_matches'])
+        self.assertEqual(result['running_version'],'1.2.3')
+        self.assertEqual(result['granted'],[False])
+        self.assertFalse(result['ready'])
 
     def test_selected_site_only(self):
         for url in [URL,SITE+'?query','http://127.0.0.1','https://localhost','https://*.example.org']:

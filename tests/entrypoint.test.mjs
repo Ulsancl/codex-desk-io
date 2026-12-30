@@ -42,13 +42,23 @@ test('file inventory never claims a working permission or launches an app',()=>{
 test('direct health uses the real server transport, never an observation',()=>{
   const h=outcome(invoke(['health']));
   assert.equal(h.communicated,true);
-  assert.deepEqual(h.tools,['health','chrome_tables','research_set','plan_goals','document_batch','document_set','run_goals','locate','observe','act']);
+  assert.deepEqual(h.tools,['health','chrome_tables','research_set','review_files','plan_goals','document_batch','document_set','run_goals','locate','observe','act']);
   assert.equal(h.researchSet.max_tables,12);
   assert.equal(h.documentSet.max_apps,3);
   assert.equal(h.windowAccess,false);assert.equal(h.inputTested,false);
   assert.equal(h.version,releaseVersion());
+  assert.equal(h.connection,'fresh_stdio');
+  assert.deepEqual(h.runtimeVersions,{process:h.version,disk:h.version,matches:true});
+  assert.equal(h.sessionComparison,null);
   assert.ok(h.applications.hwp.editor_only);
   assert.equal(h.applications.hpdf.folder_required,true);
+});
+test('an observed version is caller supplied and distinguishes a previously started process',()=>{
+  const seen=outcome(invoke(['health','--observed-version','1.2.3']));
+  assert.deepEqual(seen.sessionComparison,{reported:'1.2.3',fresh:releaseVersion(),matches:false});
+  const now=outcome(invoke(['health','--observed-version',releaseVersion()]));
+  assert.equal(now.sessionComparison.matches,true);
+  assert.notEqual(invoke(['health','--observed-version','unknown']).status,0);
 });
 test('synthetic checks distinguish local work and missing dependencies from UI access',t=>{
   const cwd=temp(t);
