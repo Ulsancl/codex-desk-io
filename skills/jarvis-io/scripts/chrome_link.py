@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
-from page_bridge import page_data,public_url
+from page_bridge import page_data,public_url,reject_post
 
 WEB=HERE.parent/'web'
 PAIR='jarvis-pair.json'
@@ -182,6 +182,7 @@ def receiver(exchange,timeout,cancelled=None):
                   '<p>이 컴퓨터의 Chrome 확장과 연결하고 있습니다.</p><script nonce="'+nonce+'">'+js+'</script></body></html>')
             self.respond(page.encode(),'text/html',nonce)
         def do_POST(self):
+            unread=True
             try:
                 require(self.valid() and self.headers.get_all('Origin')==['http://'+exchange.host]
                         and not self.headers.get_all('Transfer-Encoding')
@@ -190,6 +191,7 @@ def receiver(exchange,timeout,cancelled=None):
                 length=int(self.headers['Content-Length'])
                 require(0<length<=8*MIB,'CHECK_LENGTH')
                 raw=self.rfile.read(length)
+                unread=False
                 require(len(raw)==length and self.valid(),'EXPIRED')
                 if self.path==exchange.path+'/start':response=exchange.start(decode(raw))
                 elif self.path==exchange.path+'/finish':response=exchange.finish(decode(raw))
@@ -201,7 +203,7 @@ def receiver(exchange,timeout,cancelled=None):
                     response={'ok':False}
                 else:raise ValueError('UNKNOWN_ENDPOINT')
             except Exception:
-                self.send_error(403);return
+                reject_post(self,unread=unread);return
             self.respond(encode(response),'application/json')
 
     class Local(HTTPServer):

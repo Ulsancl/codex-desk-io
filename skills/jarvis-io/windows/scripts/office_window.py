@@ -61,20 +61,25 @@ class OfficeWindow:
         try:_release(self.obj)
         finally:api(self.ole,'CoUninitialize',None)()
 
-    @contextmanager
-    def _property(self,obj,name):
-        require(name in self.properties,'FIXED_OFFICE_READ_ONLY')
+    def _resolve_property(self,obj,name):
         null=Guid()
         member=c.c_long()
         label=t.LPWSTR(name)
         _call(obj,5,(c.POINTER(Guid),c.POINTER(t.LPWSTR),t.UINT,t.DWORD,c.POINTER(c.c_long)),
               c.byref(null),c.byref(label),1,0x0409,c.byref(member))
+        return member.value
+
+    @contextmanager
+    def _property(self,obj,name):
+        require(name in self.properties,'FIXED_OFFICE_READ_ONLY')
+        null=Guid()
+        member=self._resolve_property(obj,name)
         args=_Params()
         result=_Variant()
         try:
             # IDispatch::Invoke with DISPATCH_PROPERTYGET, zero arguments.
             _call(obj,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),c.POINTER(_Variant),V,V),
-                  member.value,c.byref(null),0x0409,2,c.byref(args),c.byref(result),None,None)
+                  member,c.byref(null),0x0409,2,c.byref(args),c.byref(result),None,None)
             yield result
         finally:self.clear(c.byref(result))
 

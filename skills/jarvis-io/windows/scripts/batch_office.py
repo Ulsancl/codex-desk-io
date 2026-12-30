@@ -65,6 +65,23 @@ class Book(Sheet):
 class Doc(Paragraph):
     properties=Paragraph.properties|{'Documents','Windows','StoryType','Revisions','ProtectionType','Content'}
 
+    @contextmanager
+    def resolved_names(self,*objects):
+        # A DISPID is valid only on its owning IDispatch object. Keep the
+        # exact live references for one save group and never cache values.
+        require(getattr(self,'_names',None) is None,'WORD_SCOPE_CHANGED')
+        self._names={id(obj):(obj,obj.value,{}) for obj in objects}
+        try:yield
+        finally:self._names=None
+
+    def _resolve_property(self,obj,name):
+        names=getattr(self,'_names',None)
+        if not names or id(obj) not in names:return super()._resolve_property(obj,name)
+        ref,pointer,known=names[id(obj)]
+        require(obj is ref and obj.value==pointer and pointer,'WORD_SCOPE_CHANGED')
+        if name not in known:known[name]=super()._resolve_property(obj,name)
+        return known[name]
+
 
 def body_expected(items,n):
     """Available only when every paragraph of this private copy is in scope."""
@@ -76,20 +93,26 @@ def body_expected(items,n):
 
 @contextmanager
 def _paragraph(client,doc,n,check):
-    require(type(n) is int and 1<=n<=10000,'BAD_POSITION')
     with client.child(doc,'Paragraphs') as items:
-        require(n<=client.scalar(items,'Count'),'MISSING_PARAGRAPH')
-        value=_Variant()
-        try:
-            with _arg(client,n) as index:_invoke(items,'Item',check,argument=index,ret=value)
-            require(value.vt==9 and value.value.pointer,'NO_PARAGRAPH')
-            with client.child(V(value.value.pointer),'Range') as r:
-                require(client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
+        with _at(client,items,n,check) as r:yield r
+
+
+@contextmanager
+def _at(client,items,n,check,*,boundary=False):
+    require(type(n) is int and 1<=n<=10000,'BAD_POSITION')
+    require(n<=client.scalar(items,'Count'),'MISSING_PARAGRAPH')
+    value=_Variant()
+    try:
+        with _arg(client,n) as index:_invoke(items,'Item',check,argument=index,ret=value)
+        require(value.vt==9 and value.value.pointer,'NO_PARAGRAPH')
+        with client.child(V(value.value.pointer),'Range') as r:
+            require(client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
+            if not boundary:
                 for section in ('Tables','Fields','ContentControls','Revisions'):
                     with client.child(r,section) as group:
                         require(client.scalar(group,'Count')==0,'COMPLEX_WORD_TARGET')
-                yield r
-        finally:client.clear(c.byref(value))
+            yield r
+    finally:client.clear(c.byref(value))
 
 
 def _excel_value(client,cell,item):
@@ -114,6 +137,7 @@ class Adapter:
         self.ctx=ctx
         self.excel=ctx.plan.app=='excel'
         self.whole=False
+        self.plain=frozenset()
 
     def __enter__(self):
         b=self.ctx.binding()
@@ -124,6 +148,11 @@ class Adapter:
             if self.excel:
                 from excel_runs import Cells
                 self.matrix=Cells(self.client)
+            elif hasattr(self.ctx.store,'inputs'):
+                from batch_records import snapshot
+                original=self.ctx.store.inputs.context
+                now=snapshot(self.ctx.plan,self.ctx.initial)
+                self.plain=original.plain_blanks & now.plain_blanks
             with self.document() as (doc,_):
                 require(self.client.scalar(doc,'Saved') is True,'UNSAVED_WORK_COPY')
                 if not self.excel and body_expected(self.ctx.plan.items,0) is not None:
@@ -202,7 +231,16 @@ class Adapter:
             for run in runs(items):
                 yield run.items[0],run if len(run.items)>1 else None
         else:
-            for item in items:yield item,None
+            from word_runs import runs
+            yield from runs(items,self.plain)
+
+    @contextmanager
+    def writing(self,start,end):
+        if self.excel or end-start<2:
+            yield self.write
+            return
+        from word_runs import writer
+        with writer(self) as write:yield write
 
     def verify(self,start,end,*,empty=False):
         if start==end:return
@@ -218,6 +256,18 @@ class Adapter:
                             'LIVE_BATCH_MISMATCH')
                     require(field(self.client,body,'Text',expected)=='match','LIVE_BATCH_MISMATCH')
                     self.check()
+                return
+            if not self.excel:
+                import word_runs
+                for entries in word_runs.spans(self.ctx.plan.items[start:end]):
+                    if len(entries)>=4:
+                        word_runs.verify(self.client,doc,entries,empty,self.check)
+                    else:
+                        for entry in entries:
+                            self.check()
+                            with self.position(doc,sheet,entry) as r:
+                                require(self.value(r,entry)==('blank' if empty else 'match'),'LIVE_BATCH_MISMATCH')
+                self.check()
                 return
             for item,run in self.groups(start,end):
                 self.check()

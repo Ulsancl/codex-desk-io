@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import sys
@@ -17,7 +18,9 @@ from run_state import Progress,exclusive
 NO_RESTART={'CANCELLED','ESC_STOPPED','REQUEST_CANCELLED','TIMEOUT','USER_ACTIVE','OTHER_OPERATOR',
             'ACCESS_DENIED','FILE_ACCESS_DENIED','APPROVAL_REQUIRED','UNEXPECTED_DISK_CHANGE',
             'BATCH_INPUT_CHANGED','WORKING_FILE_CHANGED','VALUE_CONFLICT','LIVE_BATCH_MISMATCH',
-            'TITLE_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE',
+            'TITLE_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE','PARAGRAPH_STYLE_CHANGED',
+            'PARAGRAPH_STRUCTURE_CHANGED','PARAGRAPH_COUNT_CHANGED','WORD_RANGE_CHANGED',
+            'PROGRESS_CHANGED','PENDING_RECORD_CHANGED','PROGRESS_BUSY',
             'OTHER_CONTENT_CHANGED','TARGET_NOT_EMPTY','SHARED_OFFICE_PROCESS',
             'SHARED_OFFICE_WINDOW','OFFICE_NOT_ISOLATED','WORD_NOT_EDITABLE','PROTECTED_FIELD'}
 
@@ -82,17 +85,19 @@ def edit(ctx,store,progress,args):
                 progress.stage='batch_write'
                 native.indicate(win,ctx.binding(),'act')
                 offset=start
-                for item,run in editor.groups(start,end):
-                    ctx.check()
-                    amount=len(run.items) if run else 1
-                    offset+=amount
-                    require(offset<=end,'SAVE_BOUNDARY_CHANGED')
-                    store.write('writing',attempted=offset,writes=s['writes']+amount,
-                                transfers=s.get('transfers',0)+1)
-                    if run:editor.write(item,run)
-                    else:editor.write(item)
-                    progress.done=offset
-                    event(args,store,'live_match',locations=amount)
+                group=editor.writing(start,end) if plan.app=='word' else nullcontext(editor.write)
+                with group as write:
+                    for item,run in editor.groups(start,end):
+                        ctx.check()
+                        amount=len(run.items) if run else 1
+                        offset+=amount
+                        require(offset<=end,'SAVE_BOUNDARY_CHANGED')
+                        store.write('writing',attempted=offset,writes=s['writes']+amount,
+                                    transfers=s.get('transfers',0)+1)
+                        if run:write(item,run)
+                        else:write(item)
+                        progress.done=offset
+                        event(args,store,'live_match',locations=amount)
                 require(offset==end,'MISSING_LOCATIONS')
                 editor.verify(start,end)
                 between(store,progress)
@@ -206,7 +211,7 @@ def _run(args,*,cancelled=None):
                 return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
-    return result|dict(overlay=progress.overlay,marker_rechecks=store.marker_rechecks,
+    return result|dict(overlay=progress.overlay,marker_rechecks=store.marker_rechecks,record_waits=store.record.waits,
                        ms=round(1000*(time.perf_counter()-args.started),2))
 
 

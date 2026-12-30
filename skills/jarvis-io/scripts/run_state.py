@@ -4,11 +4,11 @@ from __future__ import annotations
 import contextlib
 import os
 from pathlib import Path
-import tempfile
 import threading
 import time
 
-from local_files import MIB,checked_path,decode,encode,read_local,require
+from local_files import checked_path,decode,encode,require
+from state_write import Record
 
 STATE='progress.json'
 
@@ -41,8 +41,9 @@ class Journal:
         self.signature=signature
         self.attempt=1
         self.published=set()
+        self.file=Record(root/STATE,resume)
         if resume:
-            record=decode(read_local(root/STATE,{'.json'},MIB))
+            record=decode(self.file.previous)
             require(type(record) is dict and record.get('schema')==1 and record.get('signature')==signature
                     and type(record.get('attempt')) is int and 1<=record['attempt']<1000
                     and type(record.get('goals')) is dict,'RUN_OR_INPUT_CHANGED')
@@ -64,15 +65,7 @@ class Journal:
             self.check_root()
             raw=encode(dict(schema=1,signature=self.signature,attempt=self.attempt,status=status,
                             published=sorted(self.published),goals=self.goals))
-            with tempfile.NamedTemporaryFile(dir=self.root,delete=False) as f:
-                f.write(raw+b'\n')
-                f.flush()
-                os.fsync(f.fileno())
-            try:
-                self.check_root()
-                os.replace(f.name,self.root/STATE)
-            finally:
-                Path(f.name).unlink(missing_ok=True)
+            self.file.put(raw+b'\n',self.check_root)
 
     def record(self,key,status,ms=0,error=None,*,published=False):
         with self.lock:
