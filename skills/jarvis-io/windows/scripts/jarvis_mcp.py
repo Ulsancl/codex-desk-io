@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 
-VERSION='14.2.0'
+VERSION='14.3.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -85,8 +85,11 @@ CELL_GUARD=obj({'folder':STR,'document':STR,'sheet':{'type':'string','maxLength'
                 'cell':{'type':'string','pattern':'^[A-Z]{1,3}[1-9][0-9]{0,6}$'},'empty':{'const':True,'type':'boolean'}},
                ['folder','document','sheet','cell','empty'])
 CELL_GUARD['description']='Excel only. Verify the exact local workbook, sheet, one unmerged visible cell and its blank state. Use hwnd, document, editor_only and preview. Repeat on act for a single type action without handoff. Never return any previous value.'
+CARET_GUARD=obj({'folder':STR,'document':STR,'offset':{'type':'integer','minimum':0,'maximum':2147483646}},
+                ['document'])
+CARET_GUARD['description']='Check an insertion point with no selection in a Word main story or Notepad editor. Set hwnd, exact document, editor_only, preview. Word also requires the folder here. For type, repeat with the reported offset. No handoff.'
 VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
-          'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,
+          'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,'caret_guard':CARET_GUARD,
           'folder':STR,
           'controls':{'type':'array','minItems':1,'maxItems':8,'items':CONTROL,
             'description':'Read-only native roles at reviewed full-window points. Use hwnd and document, no preview/prepare/regions. Optional name_is requires a button, checkbox, radio, split_button or menu_item role. No raw labels or values returned.'},
@@ -106,7 +109,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
             'document':STR,'folder':STR},['op'])
 ACT=obj({**REVIEW,'timing':TIMING,'ticket':STR,'action':ACTION,'prepare_next':BOOL,
          'prepare_save':{'type':'boolean','description':'Excel commit_cell only. Wait for matching grid frames and optionally issue a ticket limited to saving that exact workbook. No automatic save. Require an approved save and review the result first.'},
-         'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD},['ticket','action'])
+         'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,'caret_guard':CARET_GUARD},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
@@ -121,6 +124,7 @@ def capabilities():
     result['control_probe']={'experimental':True,'max_points':8,'reads_values':False,'names_returned':False,
                              'click_guard':True}
     result['excel_cell_guard']={'experimental':True,'scope':'one_empty_cell','returns_value':False}
+    result['caret_guard']={'experimental':True,'apps':['word','notepad'],'reads_selected_text':False}
     try:
         from PIL import Image
         result['pillow']=bool(Image)
@@ -208,7 +212,7 @@ class Session:
         require(isinstance(prepare_next,bool) and (not prepare_next or (
             plan.get('preview') is True and not plan.get('crop'))),'FULL_TARGET_REVIEW_REQUIRED')
         native.parse(plan,execute)
-        require(not prepare_next or not set(plan).intersection(('click_guard','cell_guard')),
+        require(not prepare_next or not set(plan).intersection(('click_guard','cell_guard','caret_guard')),
                 'CHECK_GUARDED_RESULT_FIRST')
         comparison=None
         if compare:

@@ -89,6 +89,8 @@ Excel에서 `cell_guard`를 사용하면 [정확한 경로·시트·주소와 �
 
 셀 입력을 확정할 때 `prepare_save:true`를 요청하면 선택 테두리가 멈췄는지 비교한 뒤 같은 파일의 저장 한 번만 준비합니다. 결과를 확인하고 저장을 명시적으로 요청해야 하며, 저장 결과는 파일을 다시 읽어 확인합니다.
 
+Word·메모장의 `caret_guard`는 [선택한 글자가 없는지와 삽입 위치](skills/jarvis-io/windows/references/mcp.md)를 확인합니다. Word는 파일 전체 경로와 편집 보호 상태까지 확인합니다. 화면에 마지막 글자가 늦게 그려질 수 있어 예상 커서 위치와 연속된 장면을 함께 대조합니다.
+
 창 처리가 느리면 `locate`, `observe`, `act` 요청에 `"timing":true`를 붙여 [화면 판독, 입력 전 대기와 전달 상태](skills/jarvis-io/windows/references/mcp.md)를 확인하세요. 호출 사이의 시간에는 모델 판단과 사용자 검토가 포함됩니다.
 
 넓은 표에서 한 칸이 바뀌는 등 변화가 작으면 [변경된 부분 확대](skills/jarvis-io/windows/references/mcp.md) 옵션 `change_preview:true`를 사용할 수 있습니다. 처음 선택한 범위 안에서 변경된 부분과 주변만 보여 줍니다. 여러 곳이 넓게 바뀌면 원래 범위 전체를 다시 보여 줍니다.
