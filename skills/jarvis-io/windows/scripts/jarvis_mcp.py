@@ -13,7 +13,7 @@ from window_frame import APPS,HANCOM,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 
-VERSION='14.1.0'
+VERSION='14.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -105,6 +105,7 @@ ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll'
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
             'document':STR,'folder':STR},['op'])
 ACT=obj({**REVIEW,'timing':TIMING,'ticket':STR,'action':ACTION,'prepare_next':BOOL,
+         'prepare_save':{'type':'boolean','description':'Excel commit_cell only. Wait for matching grid frames and optionally issue a ticket limited to saving that exact workbook. No automatic save. Require an approved save and review the result first.'},
          'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD},['ticket','action'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
@@ -200,6 +201,10 @@ class Session:
         resume=plan.pop('resume_after_escape',False) if name=='observe' else False
         require(type(resume) is bool,'BAD_RESUME')
         prepare_next=plan.pop('prepare_next',False) if execute else False
+        prepare_save=plan.pop('prepare_save',False) if execute else False
+        require(type(prepare_save) is bool and (not prepare_save or (
+            prepare_next is False and plan.get('preview') is True and not plan.get('crop'))),
+            'SAVE_HANDOFF_SCOPE')
         require(isinstance(prepare_next,bool) and (not prepare_next or (
             plan.get('preview') is True and not plan.get('crop'))),'FULL_TARGET_REVIEW_REQUIRED')
         native.parse(plan,execute)
@@ -217,6 +222,9 @@ class Session:
             token=plan.get('ticket')
             require(pending and type(token) is str and token.isascii() and
                     secrets.compare_digest(token,pending[0]),'EXPIRED_OR_USED')
+            if prepare_save:
+                require(plan['action']['op']=='commit_cell' and pending[1].get('editor') and
+                        pending[1]['app']=='excel','SAVE_HANDOFF_SCOPE')
             self.metrics.reviewed(pending[2])
         if self.win is None:
             self.win=native.Desktop()
@@ -236,7 +244,7 @@ class Session:
                 from local_ocr import engine
                 engine(plan.get('lang'))
             if execute:
-                result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next else None)
+                result=native.act_plan(win,pending[1],plan,fresh.append if prepare_next or prepare_save else None)
             else:
                 proof,result=native.view_plan(win,plan,comparison=comparison)
             phase('finalize')
@@ -245,6 +253,10 @@ class Session:
             native.check(win)
             if fresh:
                 proof=fresh[0]
+                if prepare_save:
+                    require(result.get('settled') is True,'GRID_NOT_SETTLED')
+                    proof['only_save']=native.digest(plan['action']['document'])
+                    result['next_action']='save'
             left=0
             if fresh or (not execute and plan.get('prepare')):
                 left=native.remaining(win,proof)

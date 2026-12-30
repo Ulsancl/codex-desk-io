@@ -380,6 +380,11 @@ def _cell_digest(options):
 def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
+    if 'only_save' in proof:
+        require(not handoff and proof.get('app')=='excel' and proof.get('editor') and
+                type(action) is dict and action.get('op')=='save' and
+                secrets.compare_digest(proof['only_save'],digest(action.get('document'))),
+                'SAVE_ONLY_TICKET')
     if 'guard' in proof or click_guard is not None:
         require(click_guard is not None and 'guard' in proof and not handoff and
                 secrets.compare_digest(_guard_digest(click_guard),proof['guard']) and
@@ -526,6 +531,8 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
     t=b.target
     navigation=(not scope and t.app in ('powerpoint','sumatra','acrobat','hshow','hpdf') and
                 action['op'] in ('click','scroll') and verify is None)
+    cell_transition=bool(scope and t.app=='excel' and action['op']=='commit_cell' and handoff)
+    first_activity=None
     candidate=None
     since=0.
     transition_limit=None
@@ -548,6 +555,7 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
         except (ValueError,OSError) as err:
             if (str(err) in ('GUI_BUSY','FOCUS_UNKNOWN','FOCUS_CHANGED') and win.active()==t.hwnd
                     and time.perf_counter()<deadline):
+                if cell_transition:candidate=None
                 time.sleep(.012)
                 continue
             result['status']='CHECK_TARGET_AGAIN'
@@ -580,6 +588,33 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                      editor_hash(after,scope,new.target.app)!=proof['content'])
             result['editor_box']=post_scope[0]
             result['editor_caret']=caret_box(post_scope)
+            if cell_transition:
+                # A moving selection outline can look like a completed edit.
+                # Inspect a second, identical grid with no intervening activity.
+                # There is never another key press in this loop.
+                if first_activity is None:first_activity=activity
+                result['grid_frames']=result.get('grid_frames',0)+1
+                result['settled']=False
+                if activity!=first_activity or win.activity()!=activity:
+                    result.update(status='CHECK_TRANSITION',changed=changed,handoff_stopped='USER_ACTIVE')
+                    return result,after
+                now=time.perf_counter()
+                eligible=changed and new.focus_class=='excel7' and scope[0]==post_scope[0]
+                if eligible:
+                    state=(new,post_scope,rgb_digest(after,tuple(post_scope[0])))
+                    if candidate!=state:
+                        candidate=state
+                        since=now
+                    elif now-since>=.075:
+                        result['settled']=True
+                else:candidate=None
+                if now>=deadline or result['grid_frames']>=20:
+                    result.update(status='CHECK_TRANSITION',settled=False,changed=changed,
+                                  handoff_stopped='GRID_NOT_SETTLED')
+                    return result,after
+                if not result['settled']:
+                    time.sleep(min(.025,deadline-now))
+                    continue
             if action['op']=='navigate':
                 # A moving caret can be observed, but a key delivery alone
                 # cannot prove that it arrived at the requested semantic place.
