@@ -19,9 +19,9 @@ from typing import NamedTuple
 from window_frame import api
 
 
-_LABELS = {'observe': '화면 확인', 'ready': '준비됨', 'act': '실행 중',
+_LABELS = {'observe': '화면 확인', 'ready': '준비됨', 'act': '실행 중', 'drag': '드래그 중',
            'wait': '대기 중', 'done': '완료', 'stop': '중지됨'}
-_TTL = {'observe': 10, 'ready': 45, 'act': 10, 'wait': 10, 'done': .8, 'stop': .8}
+_TTL = {'observe': 10, 'ready': 45, 'act': 10, 'drag': 10, 'wait': 10, 'done': .8, 'stop': .8}
 _CYAN, _BLUE, _VIOLET = (75, 229, 255), (88, 153, 255), (177, 122, 255)
 
 

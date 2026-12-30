@@ -12,8 +12,9 @@ if __package__ in ('',None):
 from window_frame import APPS,HANCOM,LIBREOFFICE,NAV_KEYS,PROFILES,no_duplicates,require
 from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
+import drag
 
-VERSION='15.1.0'
+VERSION='15.2.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -89,6 +90,7 @@ CARET_GUARD=obj({'folder':STR,'document':STR,'offset':{'type':'integer','minimum
                 ['document'])
 CARET_GUARD['description']='Check an insertion point with no selection in a Word main story or Notepad editor. Set hwnd, exact document, editor_only, preview. Word also requires the folder here. For type, repeat with the reported offset. No handoff.'
 VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'document':STR,'editor_only':BOOL,'resume_after_escape':BOOL,
+          'drag_area':{**vec(4),'description':'For one approved left drag only. Use the reviewed visible rectangle [x,y,width,height] in full-window pixels. Requires exact document, hwnd, preview:true and prepare:true. No editor, crop or guard.'},
           'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,'caret_guard':CARET_GUARD,
           'folder':STR,
           'controls':{'type':'array','minItems':1,'maxItems':8,'items':CONTROL,
@@ -104,7 +106,9 @@ VIEW=obj({**REVIEW,'timing':TIMING,'app':{'type':'string','enum':sorted(APPS)},'
           'masks':{'type':'array','items':vec(4),'maxItems':24},
           'title_sha256':STR,'hwnd':{'type':'integer','minimum':1},'prepare':BOOL,
           'wait_for_target_ms':{'type':'integer','minimum':1,'maximum':4000}},['app'])
-ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','commit_cell','save','navigate']},
+ACTION=obj({'op':{'type':'string','enum':['type','digit','move','click','scroll','drag','commit_cell','save','navigate']},
+            'path':{'type':'array','minItems':2,'maxItems':drag.MAX_VERTICES,'items':vec(2),
+                    'description':'drag only. One continuous left-button path in the last drag_area. Use the same document and preview:true. No handoff or cross-window transfer. Inspect before another input.'},
             'to':{'type':'string','enum':sorted(NAV_KEYS),
                   'description':'navigate only. One approved named editor and visible caret required. Repeat document and HWPX folder, use preview:true. Inspect position, never prepare_next.'},
             'point':vec(2),'text':{'type':'string','maxLength':160},'digit':STR,'steps':{'type':'integer'},
@@ -123,6 +127,9 @@ TOOLS=[
 def capabilities():
     result={'server':SERVER_NAME,'version':VERSION,'transport':'stdio','window_access':False,
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
+    result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
+                    'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
+                    'button':'left','requires_area':True,'cross_window':False}
     result['control_probe']={'experimental':True,'max_points':8,'reads_values':False,'names_returned':False,
                              'click_guard':True}
     result['excel_cell_guard']={'experimental':True,'scope':'one_empty_cell','returns_value':False}
@@ -228,6 +235,7 @@ class Session:
             comparison=Comparison(mode,plan,previous,resume,change_preview=focus)
         require(not prepare_next or plan['action']['op']!='save','CHECK_SAVED_FILE_FIRST')
         require(not prepare_next or plan['action']['op']!='navigate','CHECK_POSITION_FIRST')
+        require(not prepare_next or plan['action']['op']!='drag','CHECK_DRAG_FIRST')
         start=time.perf_counter()
         fresh=[]
         if execute:
@@ -333,6 +341,10 @@ class Session:
                     message.update(status='stopped',instruction='Stop. Wait for the user to explicitly resume. Do not repeat prior input.')
                 elif reason=='REQUEST_CANCELLED':
                     message.update(status='cancelled',instruction='Client cancelled. Do not replay the action.')
+                elif reason=='DRAG_RELEASE_UNCONFIRMED':
+                    message.update(status='stopped',instruction='Stop. Mouse release could not be confirmed. Ask the user to check the button state. Never repeat this gesture.')
+                elif reason=='DRAG_PARTIAL_RELEASE_SENT':
+                    message.update(status='check_result',instruction='Partial drag. Release was sent. Inspect the original surface and do not replay.')
                 elif reason in ('REVIEW_REQUIRED','TARGET_NOT_FOREGROUND','CARET_CHANGED','SCENE_CHANGED','USER_ACTIVE','FOREGROUND_CHANGED','FOCUS_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE'):
                     message.update(status='needs_review',instruction='Keep task progress. Observe the authorized target again before deciding. Never replay an unconfirmed action.')
                 if self.metrics is not None:

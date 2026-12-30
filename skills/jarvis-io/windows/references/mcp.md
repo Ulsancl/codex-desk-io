@@ -4,6 +4,8 @@
 
 ## 설치와 확인
 
+[독립 드래그](drag.md)는 `observe`에서 창 번호·문서명과 `drag_area`를 지정하고 `act`에서 한 번만 사용한다. `prepare_next` 없이 매번 같은 창의 결과를 확인한다.
+
 1. 배포본의 `install.mjs`로 사용자 스킬을 설치하고 `node install.mjs --check`로 버전을 맞춘다. 기존 설치를 갱신할 때는 변경 사항을 확인하고 `node install.mjs --upgrade`를 쓴다. Windows x64, Python 3.12와 Pillow가 필요하다. OCR 의존성과 인식 언어는 별도로 준비한다.
 2. 배포 폴더에서 `node cli-profile.mjs`로 내용을 먼저 본다. 기본 실행 파일은 `%LOCALAPPDATA%\JarvisIO\python-ocr\Scripts\python.exe`다. 새 환경이 없는 기존 설치에서는 `DeskIO\python-ocr-v5`의 실행 파일도 인식한다. 다른 신뢰할 수 있는 실행 파일은 미리보기·설치·검사에 모두 동일한 `--python "절대 경로"`를 지정한다.
 3. 사용자가 프로필 등록을 요청했을 때만 `node cli-profile.mjs --install`을 실행한다. `CODEX_HOME` 아래에 `jarvis-io.config.toml`이 생긴다. 기본 위치는 `$HOME/.codex`다. 기본 설정과 기존 프로필은 덮어쓰지 않는다. 이전 버전으로 복구할 때는 이 프로필을 사용하지 않는다.
