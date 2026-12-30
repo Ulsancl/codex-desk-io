@@ -60,6 +60,7 @@ export async function doctor({quick=false}={}){
       safeEntry:has(here,['entry_once.py','confirm.py','recovery.py'])&&has(desktop,['entry_readback.py','word_body.py']),
       documentBatch:has(here,['batch.py','batch_store.py','batch_records.py','batch_formula.py'])&&has(desktop,['batch_window.py','batch_office.py','batch_note.py','word_instance.py','excel_runs.py']),
       study:has(here,['study.py','study_report.py','study_templates.py','study_book.mjs','page_bridge.py','goal_graph.py']),
+      documentSet:has(here,['packet.py','packet_guard.py','batch.py','batch_store.py','run_state.py']),
       chromeBridge:has(here,['page_bridge.py','chrome_link.py'])&&has(home,['web/extension/auto-worker.mjs','web/auto/handoff.js','web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),

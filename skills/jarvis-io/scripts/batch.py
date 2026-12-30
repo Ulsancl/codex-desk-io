@@ -17,6 +17,7 @@ from run_state import Progress,exclusive
 NO_RESTART={'CANCELLED','ESC_STOPPED','REQUEST_CANCELLED','TIMEOUT','USER_ACTIVE','OTHER_OPERATOR',
             'ACCESS_DENIED','FILE_ACCESS_DENIED','APPROVAL_REQUIRED','UNEXPECTED_DISK_CHANGE',
             'BATCH_INPUT_CHANGED','WORKING_FILE_CHANGED','VALUE_CONFLICT','LIVE_BATCH_MISMATCH',
+            'TITLE_CHANGED','TARGET_CHANGED','CHECK_DOCUMENT_TITLE',
             'OTHER_CONTENT_CHANGED','TARGET_NOT_EMPTY','SHARED_OFFICE_PROCESS',
             'SHARED_OFFICE_WINDOW','OFFICE_NOT_ISOLATED','WORD_NOT_EDITABLE','PROTECTED_FIELD'}
 
@@ -152,7 +153,9 @@ def execute(args,store,progress):
             event(args,store,'app_exit',exit_code=code)
             store.reconcile(crash=True)
             event(args,store,'reconciled')
-        finally:ctx.close()
+        finally:
+            store.marker_rechecks+=getattr(ctx,'marker_rechecks',0)
+            ctx.close()
     progress.check()
     return store.finish()
 
@@ -203,7 +206,8 @@ def _run(args,*,cancelled=None):
                 return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
-    return result|dict(overlay=progress.overlay,ms=round(1000*(time.perf_counter()-args.started),2))
+    return result|dict(overlay=progress.overlay,marker_rechecks=store.marker_rechecks,
+                       ms=round(1000*(time.perf_counter()-args.started),2))
 
 
 def parse(argv):

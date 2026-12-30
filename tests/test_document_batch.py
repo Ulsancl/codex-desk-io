@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from docx import Document
 
@@ -21,7 +22,7 @@ from batch_records import Item,Plan,Snapshot,compare,digest,note_lines,snapshot
 from batch_store import Input,Store,STATE
 import batch
 from jarvis_mcp import Session
-from batch_window import checked_notepad_copy
+from batch_window import Window,checked_notepad_copy,marker_change
 
 
 def note_plan():
@@ -43,6 +44,37 @@ def word_bytes(paras):
     for p in paras:d.add_paragraph(p)
     stream=BytesIO();d.save(stream)
     return stream.getvalue()
+
+
+class NotepadMarkers(unittest.TestCase):
+    clean='Jio1234-1.txt - 메모장'
+
+    def test_only_the_asterisk_is_allowed(self):
+        clean=self.clean
+        self.assertTrue(marker_change('Jio1234-1.txt',digest(clean.encode()),'*'+clean))
+        self.assertTrue(marker_change('Jio1234-1.txt',digest(('*'+clean).encode()),clean))
+        for changed in (clean,'**'+clean,'*Other.txt - 메모장','*Jio1234-1.txt - Notepad',
+                        '*Jio1234-1.txt.old - 메모장','*'+clean+' extra'):
+            self.assertFalse(marker_change('Jio1234-1.txt',digest(clean.encode()),changed))
+
+    def test_second_read_keeps_process_creation_time_and_focus_pinned(self):
+        stub=SimpleNamespace(check=lambda:None,owner=SimpleNamespace(exit_code=lambda:None),
+            pin=dict(hwnd=5,pid=12,started=90,focus=7),win=SimpleNamespace(caption=lambda hwnd:'*'+self.clean),
+            path=Path('Jio1234-1.txt'),plan=SimpleNamespace(app='notepad'),marker_rechecks=0)
+        bound=SimpleNamespace(target=SimpleNamespace(pid=12),process_start=90,focus=7)
+        failure=ValueError('Window title mismatch')
+        with patch('batch_window.native.named_target',return_value=(5,digest(self.clean.encode()))):
+            with patch('batch_window.native.exact_binding',side_effect=[failure,bound]) as read:
+                self.assertIs(Window.binding(stub),bound)
+                self.assertEqual(read.call_count,2)
+            for field,v in [('focus',8),('process_start',91),('target',SimpleNamespace(pid=24))]:
+                altered=SimpleNamespace(**(vars(bound)|{field:v}))
+                with patch('batch_window.native.exact_binding',side_effect=[failure,altered]):
+                    with self.assertRaisesRegex(ValueError,'TARGET_CHANGED'):Window.binding(stub)
+            for why in ('ESC_STOPPED','FOREGROUND_CHANGED','PROTECTED_FIELD'):
+                with patch('batch_window.native.exact_binding',side_effect=ValueError(why)) as read:
+                    with self.assertRaisesRegex(ValueError,why):Window.binding(stub)
+                    self.assertEqual(read.call_count,1)
 
 
 class PlanSafety(unittest.TestCase):

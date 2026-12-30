@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='21.0.0'
+VERSION='22.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -137,6 +137,13 @@ TOOLS=[
               'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'timing':TIMING},['mode','request','source']),False),
+    tool('document_set','Review and run an ordered set of authorized private study copies. Use absolute source and out folders, list each approved app once, inspect the prepared data and plans, then pass reviewed from plan to create or resume with identical options. Rechecks finished apps. Only confirmed abnormal app exits may reopen within recover_app per app. verify never opens an app. No secrets.',
+         obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'source':STR,'out':STR,
+              'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
+                      'items':{'type':'string','enum':['excel','word','notepad']}},
+              'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
+              'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
+              'timing':TIMING},['mode','source','out','apps']),False),
     tool('run_goals','Run approved local files (study, compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Study compares selected public table captures offline and records source positions. Resume only after checking the stop reason. No desktop input or web connection.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
@@ -149,6 +156,7 @@ def capabilities():
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
+    result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
@@ -199,7 +207,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','plan_goals','run_goals','document_batch','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -225,7 +233,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','plan_goals','run_goals','document_batch'):
+        if name in ('chrome_tables','plan_goals','run_goals','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -233,8 +241,9 @@ class Session:
             from engine import from_mcp
             from local_files import safe_error
             try:
-                if name=='document_batch':
-                    from batch import from_mcp as batch_request
+                if name in ('document_batch','document_set'):
+                    if name=='document_set':from packet import from_mcp as batch_request
+                    else:from batch import from_mcp as batch_request
                     control=getattr(self.win,'control',None)
                     if control and args.get('mode') in ('create','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
@@ -457,7 +466,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','document_batch')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -483,7 +492,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','document_batch'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

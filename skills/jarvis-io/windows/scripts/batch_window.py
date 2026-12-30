@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes as c
 from ctypes import wintypes as t
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -80,6 +81,15 @@ class Owner:
             self.handle=None
 
 
+def marker_change(document,old,current):
+    """Only the literal dirty asterisk can differ on the same Notepad caption."""
+    clean=current[1:] if current.startswith('*') else current
+    if not clean.startswith(document+' - ') or not native.document_title('notepad',document,clean):
+        return False
+    other=clean if current.startswith('*') else '*'+clean
+    return sha256(other.encode('utf-8')).hexdigest()==old
+
+
 class Window:
     def __init__(self,store,progress,*,notepad_copy=None):
         self.store=store
@@ -94,6 +104,7 @@ class Window:
         self.pin=None
         self.initial=None
         self.notepad_copy=notepad_copy
+        self.marker_rechecks=0
 
     def check(self):
         self.progress.check()
@@ -104,7 +115,16 @@ class Window:
         require(self.owner is not None and self.owner.exit_code() is None,'APP_EXITED')
         hwnd=self.pin['hwnd']
         _,title=native.named_target(self.win,self.plan.app,self.path.name,hwnd)
-        b=native.exact_binding(self.win,hwnd,self.plan.app,title)
+        try:b=native.exact_binding(self.win,hwnd,self.plan.app,title)
+        except ValueError as exc:
+            # RichEdit can change the caption between named_target and inspect.
+            # Re-observe identity once. Never retry a message or shortcut.
+            if self.plan.app!='notepad' or str(exc)!='Window title mismatch':raise
+            self.check()
+            current=self.win.caption(hwnd)
+            require(marker_change(self.path.name,title,current),'TARGET_CHANGED')
+            b=native.exact_binding(self.win,hwnd,'notepad',sha256(current.encode('utf-8')).hexdigest())
+            self.marker_rechecks+=1
         require(b.target.pid==self.pin['pid'] and b.process_start==self.pin['started']
                 and b.focus==self.pin['focus'],'TARGET_CHANGED')
         return b

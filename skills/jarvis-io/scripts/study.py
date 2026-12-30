@@ -129,6 +129,15 @@ def _header(heads,label_text):
     return indices[0]
 
 
+def observation(m,s,info):
+    literal=info['raw']
+    if clean(literal) in ('','--','…','—','N/A'):
+        return info|dict(status='missing')
+    value=numeric(literal,s['unit'],m['unit'],scales=s.get('scale_words',False),
+                  suffix=s.get('suffix',''),absolute=m.get('absolute',False))
+    return info|dict(status='invalid') if value is None else info|value|dict(status='ok')
+
+
 def gather(m,s,table):
     headers=table['headers']
     rows=table['rows']
@@ -159,12 +168,7 @@ def gather(m,s,table):
         used.add((r,c))
         literal=rows[r][c]
         info=dict(row=r+1,column=c+1,row_label=rows[r][lookup],header=headers[c],raw=literal)
-        if not clean(literal) or clean(literal) in ('--','…','—','N/A'):
-            readings.append(info|dict(status='missing'))
-            continue
-        value=numeric(literal,s['unit'],m['unit'],scales=s.get('scale_words',False),
-                      suffix=s.get('suffix',''),absolute=m.get('absolute',False))
-        readings.append(info|dict(status='invalid') if value is None else info|value|dict(status='ok'))
+        readings.append(observation(m,s,info))
     return readings
 
 
@@ -193,6 +197,12 @@ def analyze(plan,pages,check=lambda:None):
         mark=sha256(encode([page['table']['headers'],page['table']['rows']])).hexdigest()
         require(v.get('sha256',mark)==mark,'TABLE_CHANGED')
         sources[k]=v|dict(sha256=mark,layout=page.get('layout',[]))
+    def columns(m):
+        return [gather(m,s,pages[s['page']]['table']) for s in m['series']]
+    return assemble(plan,sources,columns,check)
+
+
+def assemble(plan,sources,read_series,check):
     groups=_groups([dict(id=k,origin=clean(v['origin']).casefold(),url=v['url'],
                          local=dict(sha256=v['sha256'])) for k,v in sources.items()])
     result=[]
@@ -200,7 +210,9 @@ def analyze(plan,pages,check=lambda:None):
     for m in plan['metrics']:
         check()
         independent=len({groups[s['page']] for s in m['series']})>1
-        columns=[gather(m,s,pages[s['page']]['table']) for s in m['series']]
+        columns=read_series(m)
+        require(len(columns)==len(m['series']) and all(len(c)==len(m['subjects']) for c in columns),
+                'INCOMPLETE_MEASUREMENTS')
         rows=[]
         for name,items in zip(m['subjects'],zip(*columns)):
             check()
