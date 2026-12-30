@@ -3,8 +3,7 @@ from functools import lru_cache
 import unicodedata
 
 
-@lru_cache(maxsize=2)
-def engine(lang):
+def create_engine(lang):
     try:
         from winrt.windows.media.ocr import OcrEngine
         from winrt.windows.globalization import Language
@@ -15,6 +14,11 @@ def engine(lang):
     if ocr is None:
         raise ValueError('OCR_LANGUAGE_UNAVAILABLE')
     return ocr
+
+
+@lru_cache(maxsize=2)
+def engine(lang):
+    return create_engine(lang)
 
 
 def region(size, crop):

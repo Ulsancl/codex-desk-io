@@ -9,6 +9,7 @@ import re
 from collections import Counter
 
 import local_ocr
+import ocr_batch
 import field_review
 import table_vision
 import plot_read
@@ -186,8 +187,8 @@ def _scale(image,extra):
     return min(cap,3 if height<11 else 2 if height<=17 else 1.5 if height<=27 else 1)
 
 
-def _read_auto(image,lang,scale):
-    """Skip exact solid horizontal margins and return boxes in original pixels."""
+def _auto_image(image,scale):
+    """Skip exact solid margins and retain the inverse coordinate transform."""
     from PIL import Image,ImageChops
     offset=0
     if scale>1 and image.width>=180 and image.width*image.height<=4_194_304:
@@ -203,7 +204,11 @@ def _read_auto(image,lang,scale):
     if scale!=1:
         # Floor to keep the actual allocation within the preflight limit.
         image=image.resize((int(width*scale),int(height*scale)),Image.Resampling.BILINEAR)
-    lines=local_ocr.read(image,None,lang,1)
+    return image,(offset,width,height)
+
+
+def _restore_auto(lines,image,mapping):
+    offset,width,height=mapping
     def original(box):
         x,y,w,h=box
         left=max(0,x*width//image.width)
@@ -212,6 +217,11 @@ def _read_auto(image,lang,scale):
         bottom=min(height,((y+h)*height+image.height-1)//image.height)
         return [left+offset,top,max(0,right-left),max(0,bottom-top)]
     return [{'text':r['text'],'box':original(r['box'])} for r in lines]
+
+
+def _read_auto(image,lang,scale):
+    frame,mapping=_auto_image(image,scale)
+    return _restore_auto(local_ocr.read(frame,None,lang,1),frame,mapping)
 
 
 def _spare_pixels(image,areas):
@@ -285,6 +295,58 @@ def _masked(image,rect,masks):
     return part,hits
 
 
+def _parallel_reads(image,areas,masks,spare,check):
+    """Batch small, independent regions only. Large or mixed plans stay sequential."""
+    work={}
+    for area in areas:
+        if not area.get('ocr'):continue
+        if area.get('review'):return {}
+        rect=local_ocr.region(image.size,area.get('crop'))
+        key=rect,area.get('scale','auto'),area.get('lang','ko'),area.get('contrast','auto')
+        work.setdefault(key,None)
+    if len(work)<3 or len({key[2] for key in work})!=1:return {}
+    worst=sum((r-l)*(b-t)*(9 if scale=='auto' else scale**2)
+              for (l,t,r,b),scale,_,_ in work)
+    if worst>ocr_batch.WAVE_PIXELS:return {}
+    jobs=[]
+    for key in work:
+        check()
+        rect,scale,lang,mode=key
+        part,_=_masked(image,rect,masks)
+        ready,chosen=_contrast(part,mode)
+        mapping=None
+        selected=scale
+        if scale=='auto':
+            selected=_scale(ready,spare)
+            spare-=part.width*part.height*(selected**2-1)
+            ready,mapping=_auto_image(ready,selected)
+        jobs.append((ready,None,1 if mapping else scale))
+        work[key]=(selected,chosen,mapping)
+    try:
+        rows=ocr_batch.read(jobs,lang,check=check)
+        require(len(rows)==len(jobs),'OCR_FAILED')
+    except (ImportError,OSError,RuntimeError,ValueError) as exc:
+        check()
+        if str(exc) in ('ESC_STOPPED','REQUEST_CANCELLED'):raise
+        return {key:(_failure(exc),[]) for key in work}
+    results={}
+    for key,(ready,_,_),lines in zip(work,jobs,rows):
+        selected,chosen,mapping=work[key]
+        if mapping:lines=_restore_auto(lines,ready,mapping)
+        l,t=key[0][:2]
+        normalized=[{'text':line['text'],'box':[line['box'][0]+l,line['box'][1]+t,*line['box'][2:]]}
+                    for line in lines]
+        results[key]=({'status':'ok','contrast':chosen,'lang':lang,'scale':selected},normalized)
+    return results
+
+
+def _failure(exc):
+    reason=str(exc)
+    if reason not in ('OCR_UNAVAILABLE','OCR_LANGUAGE_UNAVAILABLE','REGION_TOO_LARGE'):
+        reason='OCR_FAILED'
+    return {'status':'unavailable','reason':reason}
+
+
 def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
     """OCR coordinates use the original plane even for downscaled preview images."""
     require(image.mode=='RGB' and image.width>0 and image.height>0 and
@@ -292,7 +354,6 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
     validate(plan,image.size)
     spare=_spare_pixels(image,plan['regions'])
     masks=plan.get('masks',[])
-    jobs={}
     reviews={}
     extra_reads=0
     crops={}
@@ -302,6 +363,7 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
     results=[]
     if encoded_limit is None:encoded_limit=MAX_ENCODED
     require(type(encoded_limit) is int and 0<encoded_limit<=MAX_ENCODED,'IMAGE_TOO_LARGE')
+    jobs=_parallel_reads(image,plan['regions'],masks,spare,check) if reader is None else {}
     budget=encoded_limit
     text_budget=MAX_TEXT
     last_rect=None
@@ -346,10 +408,8 @@ def analyze(image,plan,*,check=lambda:None,reader=None,encoded_limit=None):
                                 for line in lines]
                     jobs[key]=({'status':'ok','contrast':chosen,'lang':lang,'scale':selected},normalized)
                 except (ImportError,OSError,RuntimeError,ValueError) as exc:
-                    reason=str(exc)
-                    if reason not in ('OCR_UNAVAILABLE','OCR_LANGUAGE_UNAVAILABLE','REGION_TOO_LARGE'):
-                        reason='OCR_FAILED'
-                    jobs[key]=({'status':'unavailable','reason':reason},[])
+                    if str(exc) in ('ESC_STOPPED','REQUEST_CANCELLED'):raise
+                    jobs[key]=(_failure(exc),[])
                 check()
             status,lines=jobs[key]
             row['ocr']=dict(status)

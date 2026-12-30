@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import local_ocr
+import ocr_batch
 from window_frame import require
 
 MAX_CELLS=144
@@ -187,6 +188,21 @@ def _assign(batch,image,lines,cells,offset=0):
         else:cell.update(state='text',text=words[0])
 
 
+def _groups(packs,offset,limit):
+    group=[]
+    pixels=0
+    for batch in packs:
+        w=offset+max(z.image.width for z in batch)
+        cost=w*72*len(batch)
+        if group and (len(group)==limit or pixels+cost>ocr_batch.WAVE_PIXELS):
+            yield group
+            group=[]
+            pixels=0
+        group.append((batch,w))
+        pixels+=cost
+    if group:yield group
+
+
 def inspect(image,spec,left,top,masks,check,reader):
     from PIL import Image
     layout=geometry(image,spec)
@@ -228,23 +244,28 @@ def inspect(image,spec,left,top,masks,check,reader):
     else:packs=list(_packs(jobs,method,cap))
     require(sum((offset+max(z.image.width for z in batch))*72*len(batch) for batch in packs)<=BATCH_PIXELS,
             'GRID_BUDGET_EXCEEDED')
-    for batch in packs:
-        check()
-        width=max(z.image.width for z in batch)
-        atlas=Image.new('RGB',(width+offset,len(batch)*72),'white')
-        for k,tile in enumerate(batch):
-            if offset:atlas.paste(strip,(0,k*72))
-            atlas.paste(tile.image,(offset,k*72))
-        calls+=1
+    for group in _groups(packs,offset,1 if reader is not None else ocr_batch.LANES):
+        inputs=[]
+        for batch,width in group:
+            check()
+            atlas=Image.new('RGB',(width,len(batch)*72),'white')
+            for k,tile in enumerate(batch):
+                if offset:atlas.paste(strip,(0,k*72))
+                atlas.paste(tile.image,(offset,k*72))
+            inputs.append((atlas,None,1))
+        calls+=len(inputs)
         try:
-            lines=(local_ocr.word_boxes(atlas,lang) if offset else
-                   (reader or local_ocr.read)(atlas,None,lang,1))
+            results=([reader(inputs[0][0],None,lang,1)] if reader is not None else
+                     ocr_batch.read(inputs,lang,words_only=bool(offset),check=check))
+            require(len(results)==len(group),'OCR_FAILED')
         except (ImportError,OSError,RuntimeError,ValueError) as e:
             check()
+            if str(e) in ('ESC_STOPPED','REQUEST_CANCELLED'):raise
             reason=str(e) if str(e) in ('OCR_LANGUAGE_UNAVAILABLE','OCR_UNAVAILABLE') else 'OCR_FAILED'
             return dict(status='unavailable',reason=reason,ocr_calls=calls)
         check()
-        _assign(batch,atlas,lines,cells,offset)
+        for (batch,_),(atlas,_,_),lines in zip(group,inputs,results):
+            _assign(batch,atlas,lines,cells,offset)
     if 'integer_columns' in spec:
         from grid_digits import crosscheck
         for tile in jobs:
