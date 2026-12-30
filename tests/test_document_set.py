@@ -22,6 +22,7 @@ from local_files import encode,decode
 from run_state import Progress,exclusive
 from jarvis_mcp import Session
 import packet,packet_guard,read_cached as wb,study,study_report,study_templates
+import packet_watch
 
 
 def xml_book(model,numbers=None):
@@ -119,6 +120,7 @@ class PacketCase(unittest.TestCase):
         data=self.completed(app)
         s.work.write_bytes(data)
         s.advance(data,s.count)
+        s.write('committed',closed_generation=s.state['generation'])
         s.finish()
         if seal:packet.seal(self.dest,s,write=True)
 
@@ -297,5 +299,90 @@ class PacketCase(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'REQUEST_CANCELLED'):
             packet.from_mcp(self.req|dict(mode='create'),flag)
         self.assertFalse(self.dest.exists())
+
+    def watch(self):
+        return self.build('create',extra=['--close-copy','--recover-worker-once'])
+
+    def ticket(self):
+        return packet_watch.token(self.watch(),[decode((self.dest/'excel-saved.json').read_bytes())])
+
+    def test_worker_recovery_is_an_explicit_separately_reviewed_option(self):
+        opts=['--close-copy']
+        base=self.build(extra=opts)
+        watch=self.watch()
+        self.assertNotEqual(base.reviewed,watch.reviewed)
+        for req in (dict(recover_worker_once=True),dict(close_copy=True,recover_worker_once=1),
+                    dict(apps=['excel'],close_copy=True,recover_worker_once=True)):
+            with self.assertRaises(ValueError):packet.from_mcp(self.req|req)
+        with self.assertRaisesRegex(ValueError,'PACKET_SCOPE_CHANGED'):
+            self.build('create',extra=opts,key=watch.reviewed)
+        self.assertFalse(self.dest.exists())
+
+    def test_worker_exactly_once_and_second_verification(self):
+        self.stage('excel')
+        job=self.watch()
+        mark=self.ticket()
+        progress=Progress(job.total)
+        records=packet_watch.validate_handoff(job,mark)
+        self.assertEqual([r['app'] for r in records],['excel'])
+        packet_watch.authorize_once(job,mark,progress)
+        with self.assertRaisesRegex(ValueError,'WORKER_RECOVERY_USED'):
+            packet_watch.authorize_once(job,mark,progress)
+        self.assertEqual(decode((job.out/packet_watch.ONCE).read_bytes()),mark)
+        self.assertFalse((job.out/'complete.json').exists())
+
+    def test_worker_refuses_different_checkpoint(self):
+        self.stage('excel')
+        job=self.watch()
+        for mark in (self.ticket()|dict(proof='0'*64),self.ticket()|dict(completed=True),
+                     self.ticket()|dict(completed=2),{},None):
+            with self.assertRaises(ValueError):packet_watch.validate_handoff(job,mark)
+        self.assertFalse((self.dest/packet_watch.ONCE).exists())
+
+    def test_worker_requires_evidence_the_last_editor_departed(self):
+        self.stage('excel')
+        state=self.dest/'excel'/'batch-state.json'
+        doc=decode(state.read_bytes())
+        del doc['closed_generation']
+        state.write_bytes(encode(doc))
+        with self.assertRaisesRegex(ValueError,'NO_SAFE_WORKER_BOUNDARY'):
+            packet_watch.validate_handoff(self.watch(),self.ticket())
+        self.assertFalse((self.dest/packet_watch.ONCE).exists())
+
+    def test_worker_refuses_started_app_or_extra_content(self):
+        self.stage('excel')
+        job=self.watch()
+        mark=self.ticket()
+        tmp=self.dest/'word'/'manual.docx'
+        tmp.write_bytes(b'keep')
+        with self.assertRaisesRegex(ValueError,'NO_SAFE_WORKER_BOUNDARY'):packet_watch.validate_handoff(job,mark)
+        self.assertEqual(tmp.read_bytes(),b'keep')
+        tmp.unlink()
+        with exclusive(self.dest/'word',True) as folder:
+            current=packet.StudyStore(folder,job.inputs['word'],job.model,True)
+            current.begin()
+        with self.assertRaisesRegex(ValueError,'NO_SAFE_WORKER_BOUNDARY'):
+            packet_watch.authorize_once(job,mark,Progress(job.total))
+        self.assertFalse((self.dest/packet_watch.ONCE).exists())
+
+    def test_worker_refuses_late_edits_after_claim(self):
+        self.stage('excel')
+        job=self.watch()
+        mark=self.ticket()
+        packet_watch.authorize_once(job,mark,Progress(job.total))
+        (job.out/'word'/'changed.txt').write_text('new',encoding='utf8')
+        resumed=self.build('resume',extra=['--close-copy','--recover-worker-once'])
+        with patch('packet.batch.execute',side_effect=AssertionError('must not edit')):
+            data=packet.run_packet(resumed,Progress(job.total),prior_boundary=mark)
+        self.assertEqual(data['reason'],'NO_SAFE_WORKER_BOUNDARY')
+
+    def test_worker_cancelled_before_claim(self):
+        self.stage('excel')
+        job=self.watch()
+        progress=Progress(job.total)
+        progress.cancel()
+        with self.assertRaisesRegex(ValueError,'CANCELLED'):
+            packet_watch.authorize_once(job,self.ticket(),progress)
+        self.assertFalse((self.dest/packet_watch.ONCE).exists())
 
 if __name__=='__main__':unittest.main()

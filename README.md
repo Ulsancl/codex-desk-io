@@ -8,6 +8,18 @@
 
 ## 시작하기
 
+**v23에서는 문서 사이에서 제어기가 끊겨도 한 번의 요청으로 이어갈 수 있습니다.** [문서별 실행 순서와 복구 조건](skills/jarvis-io/references/document-set.md)을 지정하면 이전 사본의 종료, 저장본, 다음 앱의 미실행 상태를 먼저 확인합니다. [Windows에서 확인한 시간과 중단 조건](bench/watch-v23.md)도 함께 살펴보세요.
+
+| 하려는 일 | 첫 단계 |
+|---|---|
+| Chrome에서 승인한 표 수집 | [사이트 권한 확인과 자동 연결](skills/jarvis-io/references/automatic-chrome.md) |
+| 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
+| Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
+| 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
+
+<details>
+<summary>이전 버전에 추가된 기능</summary>
+
 **v22.1은 Word의 연속 문단을 함께 대조합니다.** 개별 서식이 없는 빈 문단만 묶어 채우고 저장 후 본문과 서식 이름을 다시 확인합니다. [실제 Word 교차 측정](bench/word-v22.1.md)에서 96문단 입력은 53.1%, 29문단은 26.7% 단축됐습니다.
 
 **v22는 Excel·Word·메모장을 한 작업으로 묶습니다.** [사용할 앱과 순서를 지정](skills/jarvis-io/references/document-set.md)하면 진행 중인 앱과 완료 수를 표시합니다. 중간에 멈췄을 때는 이미 저장한 문서를 대조한 뒤 남은 작업을 이어갑니다. [세 앱 강제 종료와 제어기 중단 시험](bench/set-v22.md)
@@ -25,6 +37,10 @@
 **v17의 [통합 실행 엔진](skills/jarvis-io/references/engine.md)**은 [예제 목표](examples/goals.json) 하나로 그림 분석부터 스프레드시트, 보고서와 요약문 확인까지 진행합니다. `node jarvis.mjs run examples/goals.json --plan`으로 필요한 자료와 순서를 먼저 살펴보세요. Windows 진행 표시, 검증 후 재개, CLI MCP와 선택형 [Chrome 표 전달](skills/jarvis-io/references/chrome-bridge.md)을 지원합니다. 확장은 별도로 설치해야 하며 설치 도구는 Chrome 설정을 변경하지 않습니다.
 
 **v16의 새 작업 흐름**은 [웹 원문에서 세 문서까지](skills/jarvis-io/references/research-workflow.md) 이어집니다. Chrome에서 필요한 행과 문장, 그림 위치를 찾고, Excel·Word·메모장에서 입력과 저장을 따로 검토합니다. `node jarvis.mjs confirm`으로 세 파일의 같은 문장을 한 번에 확인합니다. [개기일식 조사 실측과 접근 제한](bench/README.md)
+
+</details>
+
+### 설치와 확인
 
 받은 ZIP의 SHA-256 값을 같은 릴리스의 `.sha256` 파일과 확인하고 압축을 풉니다. Node.js 20 이상에서 `install.mjs`가 있는 폴더를 엽니다.
 

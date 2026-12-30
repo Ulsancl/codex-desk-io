@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='22.1.0'
+VERSION='23.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -143,6 +143,7 @@ TOOLS=[
                       'items':{'type':'string','enum':['excel','word','notepad']}},
               'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
+              'recover_worker_once':{'type':'boolean','description':'Only with a new set of at least two apps and close_copy. If authorized, attempt one new worker only after a verified app is closed and the next is untouched. Does not restart Codex or Chrome. Include in plan and create.'},
               'timing':TIMING},['mode','source','out','apps']),False),
     tool('run_goals','Run approved local files (study, compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Study compares selected public table captures offline and records source positions. Resume only after checking the stop reason. No desktop input or web connection.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
@@ -156,7 +157,8 @@ def capabilities():
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
-    result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True}
+    result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
+                            'verified_boundary_recovery':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),

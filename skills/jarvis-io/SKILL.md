@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+제어기 중단 복구를 요청받은 새 문서 묶음은 [앱 사이에서 한 번 재개](references/document-set.md)하는 `recover_worker_once` 옵션을 검토한다. 앱 자체의 재실행인 `recover_app`과 따로 설정하고, 두 복구 방식의 실측과 중단 여부를 구분한다.
+
 대조한 자료를 여러 앱에 저장할 때는 [앱별 작성과 이어 쓰기](references/document-set.md)의 `document_set` 또는 `packet`으로 실행 순서와 입력 범위를 먼저 확인한다. 요청받은 앱만 포함한다. 복구한 문서와 이미 완료되어 확인만 한 문서를 구분한다.
 
 여러 표에서 단위, 분모, 방향 또는 표시 정밀도를 맞춰야 하면 [공개 표 대조](references/study.md)의 `study` 목표를 쓴다. 원자료를 공유하면 같은 출처로 묶고, 출처 간 차이와 파일 저장 검증을 따로 보고한다. `prepare_documents`는 검토할 서식과 입력 계획까지 준비한다.
