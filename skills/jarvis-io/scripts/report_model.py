@@ -6,6 +6,7 @@ from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from typing import NamedTuple
 
 from evidence import label,reconcile
 from local_files import MIB,read_local,require
@@ -40,21 +41,34 @@ def original_range(item):
     return display('lower')+' ~ '+display('upper')
 
 
+class SceneFigure(NamedTuple):
+    data:bytes
+    extension:str
+    masks:tuple
+
+
 def figure(source,filename,caption,source_index,sources=()):
-    """Only an explicit command-line path may select an image, never web content."""
+    """A command-line path or an explicitly bound local scene, never web content."""
     from PIL import Image
     from picture import FORMATS,image_from_bytes
     require(source in source_index,'FIGURE_SOURCE_REQUIRED')
     caption=label(caption,180)
-    data=read_local(filename,FORMATS,12*MIB)
+    if isinstance(filename,SceneFigure):
+        data=filename.data
+        ext=filename.extension
+        require(ext in FORMATS and len(data)<=12*MIB,'CHECK_FIGURE')
+        masks=list(filename.masks)
+    else:
+        data=read_local(filename,FORMATS,12*MIB)
+        ext=Path(filename).suffix.lower()
+        masks=[]
     digest=sha256(data).hexdigest()
-    masks=[]
     for src in sources:
         local=src.get('local',{})
         if local.get('format')!='image':continue
         if src['id']==source:require(local['sha256']==digest,'FIGURE_SOURCE_CHANGED')
         if local['sha256']==digest:masks.extend(local['matrix']['masks'])
-    img=image_from_bytes(data,Path(filename).suffix.lower())
+    img=image_from_bytes(data,ext)
     for x,y,w,h in masks:
         require(x+w<=img.width and y+h<=img.height,'BAD_MASK')
         img.paste((0,0,0),(x,y,x+w,y+h))

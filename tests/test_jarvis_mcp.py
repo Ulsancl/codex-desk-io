@@ -64,7 +64,7 @@ class Protocol(unittest.TestCase):
         out=[json.loads(line)['result'] for line in result.stdout.splitlines()]
         self.assertEqual(len(out),4)
         self.assertEqual(out[0]['protocolVersion'],'2025-06-18')
-        self.assertEqual([item['name'] for item in out[1]['tools']],['health','locate','observe','act'])
+        self.assertEqual([item['name'] for item in out[1]['tools']],['health','plan_goals','run_goals','locate','observe','act'])
         self.assertFalse(out[1]['tools'][-1]['annotations']['readOnlyHint'])
         self.assertFalse(json.loads(out[2]['content'][0]['text'])['window_access'])
         self.assertEqual(out[3],{})

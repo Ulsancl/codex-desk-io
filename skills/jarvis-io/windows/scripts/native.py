@@ -983,6 +983,8 @@ def parse(plan,execute):
         require(isinstance(plan['crop'],list),'BAD_REGION')
         region((65536,65536),plan['crop'])
     if plan.get('op')=='view':
+        if plan.get('app')=='vscode':
+            require('controls' in plan and 'hwnd' in plan and 'document' in plan,'CONTROL_PROBE_ONLY')
         if 'drag_area' in plan:
             keys.add('drag_area')
             require(type(plan.get('app')) is str and drag.available(plan['app']) and

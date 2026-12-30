@@ -1,17 +1,20 @@
 #!/usr/bin/env node
-// Only fixed, local file commands and a no-input health handshake are exposed here.
+// Fixed entry points only. Desktop authority is supplied separately from a run plan.
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
+  run:'engine.py',receive:'page_bridge.py',
   confirm:'confirm.py',
   word:'word.py',cached:'read_cached.py',pdf:'pdf_reader.py',office:'office_read.py',edit:'office_edit.py',
   picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py',tables:'tables.py',
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
+  receive:'--extension ID --url URL --out NEW.json  선택한 Chrome 표를 한 번만 수신',
   confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
   check:'[--json]  이 PC의 구성과 예제 처리 결과를 한국어로 한 번에 확인',
   apps:'[APP] [--json]  앱별 지원 형식, 허용 동작과 조건 표시. 실제 창에 접근하지 않음',
@@ -75,7 +78,7 @@ export async function main(argv){
   const ocr=args[0]==='--ocr';
   if(ocr)args.shift();
   const name=args.shift()||'help';
-  if(ocr)argument(['pdf','office','picture','grid','tables'].includes(name));
+  if(ocr)argument(['run','pdf','office','picture','grid','tables'].includes(name));
   if(['--version','version'].includes(name)){
     argument(!args.length);
     console.log('Jarvis IO v'+releaseVersion());

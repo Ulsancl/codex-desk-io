@@ -1,5 +1,7 @@
 # Jarvis IO 통합 명령
 
+여러 작업을 묶을 때는 [목표와 실행 기록](engine.md)에서 `run`과 `receive`의 범위, 준비물과 예제를 먼저 확인한다.
+
 배포본 루트에서 Node.js 20 이상으로 `node jarvis.mjs help`를 실행한다. 설치된 스킬만 있다면 프로젝트 폴더를 옮기지 않고 절대 경로로 호출한다. 기본 설치 위치의 PowerShell 예제는 다음과 같다.
 
 ```powershell

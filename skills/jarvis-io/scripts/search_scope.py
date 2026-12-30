@@ -155,14 +155,14 @@ def _segments(data,kind,field,selection):
             yield page['text'],dict(page=page['page'],source='pdf_layer')
 
 
-def extract(plan,files,*,compact=False):
+def extract(plan,files,*,compact=False,reader=None):
     mode,terms,checked=validate(plan,files)
     result=[]
     bytes_left,units_left,records=64*MIB,8*MAX_TEXT,MAX_SEGMENTS
     files_seen={}
     selections={}
     for path,kind,field,entry in checked:
-        data=read_local(path,{kind},min(32*MIB,bytes_left))
+        data=(reader or read_local)(path,{kind},min(32*MIB,bytes_left))
         bytes_left-=len(data)
         digest=sha256(data).hexdigest()
         require(digest==entry.get('source_sha256',digest),'SOURCE_CHANGED')

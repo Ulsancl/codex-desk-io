@@ -1,0 +1,8 @@
+body{width:360px;margin:18px;font:14px/1.55 "Malgun Gothic",sans-serif;color:#172f3d}
+header{font-weight:700;color:#096457}span{float:right;color:#506a79;font-weight:400}
+h1{font-size:21px;margin:15px 0 4px}p{margin:6px 0 12px}
+label,button{display:block;margin:9px 0}button,input{font:inherit;padding:5px;border-radius:6px;border:1px solid #7d929e}
+button{width:100%;padding:9px;background:#0a564c;color:white;border:0;cursor:pointer}
+button:disabled{opacity:.55}#index{width:48px}#code{width:236px}
+#save{background:#23405b}#status{color:#8d3908}
+pre{max-height:180px;overflow:auto;background:#eef4f7;padding:10px;white-space:pre-wrap;word-break:break-word}

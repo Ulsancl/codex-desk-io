@@ -1,12 +1,14 @@
 # Jarvis IO · 자비스 아이오
 
-**`$jarvis-io` 하나로 공개 자료를 조사하고 Windows 화면과 문서의 결과를 확인하세요.** 창 조작, 웹 조사, 파일 처리를 한 스킬 안의 독립 모듈로 구성했습니다. 저장한 내용과 화면에 보이는 정보를 구분합니다.
+**`$jarvis-io`로 자료를 분석하고 Windows 화면과 저장한 문서를 확인하세요.** Codex가 목표와 접근 범위를 정하면 Jarvis IO가 실행 순서, 병렬 처리, 저장과 재검증을 맡습니다.
 
 [최신 릴리스](https://github.com/Ulsancl/jarvis-io/releases/latest) · [Windows](skills/jarvis-io/windows/GUIDE.md) · [웹](skills/jarvis-io/web/GUIDE.md) · [파일](skills/jarvis-io/SKILL.md) · [성능 측정](bench/README.md)
 
 ![시험 문서에 표시한 Jarvis IO 작업 상태와 클릭 링](examples/indicator.png)
 
 ## 시작하기
+
+**v17의 [통합 실행 엔진](skills/jarvis-io/references/engine.md)**은 [예제 목표](examples/goals.json) 하나로 그림 분석부터 스프레드시트, 보고서와 요약문 확인까지 진행합니다. `node jarvis.mjs run examples/goals.json --plan`으로 필요한 자료와 순서를 먼저 살펴보세요. Windows 진행 표시, 검증 후 재개, CLI MCP와 선택형 [Chrome 표 전달](skills/jarvis-io/references/chrome-bridge.md)을 지원합니다. 확장은 별도로 설치해야 하며 설치 도구는 Chrome 설정을 변경하지 않습니다.
 
 **v16의 새 작업 흐름**은 [웹 원문에서 세 문서까지](skills/jarvis-io/references/research-workflow.md) 이어집니다. Chrome에서 필요한 행과 문장, 그림 위치를 찾고, Excel·Word·메모장에서 입력과 저장을 따로 검토합니다. `node jarvis.mjs confirm`으로 세 파일의 같은 문장을 한 번에 확인합니다. [개기일식 조사 실측과 접근 제한](bench/README.md)
 
@@ -96,7 +98,7 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 ## 독립 Windows 모드
 
-[앱별 지원표](skills/jarvis-io/windows/references/targets.md)에는 18개 유형이 있습니다. 이 중 LibreOffice Writer·Calc·Impress·Draw는 모의 창에서 시험한 실험 기능입니다. 실행 프로그램이 같은 경우 제품명과 문서명을 함께 대조하고, 확인되지 않은 좌표만으로 클릭하지 않습니다.
+[앱별 지원표](skills/jarvis-io/windows/references/targets.md)에는 19개 유형이 있습니다. LibreOffice Writer·Calc·Impress·Draw와 Visual Studio Code는 실험 기능입니다. Visual Studio Code는 단일 문서에서 지정한 지점의 접근성 정보만 확인합니다. 실제 설치와 권한은 별도로 확인하세요.
 
 입력 직전에도 화면 정보의 유효 시간을 검사합니다. 절전이나 시계 변경 후 이전 화면이 만료됐으면 다시 확인합니다. 이미 전송된 동작은 자동으로 반복하지 않습니다.
 

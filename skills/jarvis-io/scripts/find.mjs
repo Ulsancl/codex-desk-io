@@ -26,7 +26,7 @@ function at(segments,indices,hit,query,radius){
 }
 
 // Only the decoder produces references. A local plan cannot supply one.
-function expandSelections(sources){
+export function expandSelections(sources){
   const original=new Map();
   for(const source of sources){
     if('selection_ref' in source){

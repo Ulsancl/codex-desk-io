@@ -13,6 +13,7 @@
 | `powerpoint` | .pptx | 마우스로 슬라이드 선택, 드래그 및 스크롤 |
 | `paint` | .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp, 확인한 저장 전 캔버스 | 마우스 이동·클릭·스크롤·[드래그](drag.md) |
 | `notepadpp` | .txt, .md, .csv | Notepad++ 마우스 이동·클릭·스크롤 |
+| `vscode` | .txt, .md, .csv | 실험용. `파일명 - Visual Studio Code` 형식의 단일 문서와 창 번호를 확인하고 `controls`로 지정한 지점의 역할과 상태만 검사한다. 화면 캡처와 입력은 지원하지 않는다. |
 | `acrobat` | .pdf | Adobe Acrobat의 열린 문서 스크롤 |
 | `sumatra` | .pdf | SumatraPDF의 열린 문서 스크롤 |
 | `hwp` | .hwpx, .hwp | 마우스, 본문 판독, HWPX에서만 위치 이동과 한 줄 입력 및 저장 |

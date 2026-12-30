@@ -106,7 +106,7 @@ def _save_file(dest,created,name,payload):
     require(payload==saved,'SAVED_FILE_MISMATCH')
 
 
-def run(plan,destination,*,figures=(),verify=False,previews=False):
+def run(plan,destination,*,figures=(),verify=False,previews=False,before_save=None):
     started=time.perf_counter()
     require(not verify or not previews,'CHECK_MODE')
     dest=checked_path(destination,directory=True,destination=not verify)
@@ -126,6 +126,7 @@ def run(plan,destination,*,figures=(),verify=False,previews=False):
     files[MANIFEST]=encode(info)+b'\n'
     # No file is published until both formats were reopened and checked.
     # The manifest is written last. A partial output must not be reused.
+    if before_save is not None:before_save()
     _save(dest,files)
     done=time.perf_counter()
     return dict(verified=True,recalculation_probe=recalculated,workbook=info['workbook'],brief=info['brief'],

@@ -2,6 +2,7 @@
 const labels=new Map([
   ['calculator','계산기'],['notepad','메모장'],['word','Microsoft Word'],['excel','Microsoft Excel'],
   ['powerpoint','Microsoft PowerPoint'],['paint','그림판'],['notepadpp','Notepad++'],
+  ['vscode','Visual Studio Code'],
   ['acrobat','Adobe Acrobat'],['sumatra','SumatraPDF'],['hwp','한글'],['hcell','한셀'],
   ['hshow','한쇼'],['hword','한워드'],['hpdf','한PDF'],['lo_writer','LibreOffice Writer'],
   ['lo_calc','LibreOffice Calc'],['lo_impress','LibreOffice Impress'],['lo_draw','LibreOffice Draw']
@@ -25,6 +26,7 @@ export function describeApps(health,selected){
       return actions[action];
     });
     const details=[];
+    if(spec.controls_only)details.push('접근성 지점 확인만 가능');
     if(spec.folder_required)details.push('상위 폴더 필수');
     if(spec.requires_window_id)details.push('창 번호 필수');
     if(spec.editor_only)details.push('본문만 보기 가능');
