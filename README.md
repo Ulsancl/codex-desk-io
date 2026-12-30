@@ -169,6 +169,8 @@ HWP 5는 `node jarvis.mjs office`로 본문과 표를 읽고 `find`와 `tables`�
 
 본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. [한컴 문서 형식 안내](https://swlab.hancom.com/support/downloadCenter/hwpOwpml)
 
+[OpenDocument 판독 안내](skills/jarvis-io/references/open-document.md)에서 ODS 시트, ODT 본문과 표, ODP 슬라이드를 읽어 다른 문서와 직접 대조하는 방법을 확인하세요. 해당 파일 형식을 읽으며 다른 오피스 앱의 창 제어 권한은 필요하지 않습니다.
+
 [PDF 페이지 읽기](skills/jarvis-io/references/pdf.md)에서는 한 번에 최대 16쪽을 선택해 본문, 그림과 문구 위치를 대조합니다. 이미지로만 구성된 페이지에는 선택적으로 Windows OCR을 사용합니다. 주석과 상호작용 양식 값은 별도 확인이 필요합니다. 로컬 PDF 처리에는 Pillow와 pypdfium2가 필요하며 시험에 사용한 버전은 13.0.0과 5.13.0입니다.
 
 같은 공개 탭의 문구는 묶어 읽습니다. 공개 수치표는 연도와 열을 지정해 필요한 자료만 추출합니다. [공개 자료 대조](skills/jarvis-io/web/references/research.md) · [긴 문구 찾기](skills/jarvis-io/web/references/research-simd.md) · [화면과 그림 판독](skills/jarvis-io/web/references/vision.md)
@@ -209,7 +211,7 @@ node jarvis.mjs fill verify template.docx items.xlsx examples/fill.json individu
 
 형식이 다른 자료에서 문구를 확인할 때는 [원문 검색](skills/jarvis-io/references/find.md)을 사용하세요. `find`는 예를 들어 엑셀 B12, 워드 표의 5행 1열, PDF의 1쪽처럼 위치를 돌려줍니다. 원본 경로와 인용 문구 주변은 기본 응답에 넣지 않습니다.
 
-[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWP·HWPX·PPTX·PDF·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
+[파일 속 표 직접 대조](skills/jarvis-io/references/tables.md)에서는 XLSX·DOCX·HWP·HWPX·PPTX·PDF·ODS·ODT·ODP·CSV·TSV 중 서로 다른 자료를 조합할 수 있습니다. PDF는 글자 위치와 셀 경계를 대조합니다. 필요한 부분만 골라 읽고 기준이 다른 값이나 중복·빠진 항목을 가려냅니다. 다음은 가상 자료로 처음부터 끝까지 확인하는 예시입니다.
 
 ```powershell
 node jarvis.mjs report create examples/evidence.json sample-source

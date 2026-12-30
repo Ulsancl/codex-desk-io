@@ -54,6 +54,8 @@ def collect(request,sources):
         if 'select' not in entry:continue
         require(key in paths and 'locator' not in entry,'FILE_SELECTION_REQUIRED')
         selected.add(key)
+        if type(entry['select']) is dict and 'currency' in entry['select']:
+            require(not text_mode and entry['select']['currency']==entry.get('unit'),'CHECK_CURRENCY')
         if 'layout' in entry:
             matrix_source.validate(request,entry,Path(paths[key]).suffix.lower())
             continue

@@ -15,7 +15,7 @@ from local_files import MIB,encode,require
 from package_io import Package
 import read_cached as wb
 
-FORMATS={'.xlsx','.docx','.pptx','.hwpx','.hwp','.csv','.tsv','.pdf'}
+FORMATS={'.xlsx','.docx','.pptx','.hwpx','.hwp','.csv','.tsv','.pdf','.ods','.odt','.odp'}
 W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 X=wb.X
 LIMIT=20000
@@ -31,12 +31,17 @@ def validate(kind,plan):
     require(kind in FORMATS,'UNSUPPORTED_TABLE_SOURCE')
     required={'rows','columns'}
     optional={'header_rows','row_headers','source_sha256'}
-    if kind=='.xlsx':
+    if kind in ('.xlsx','.ods'):
         required={'sheet','range'}
         optional.add('percent_columns')
-    if kind in ('.hwpx','.hwp','.pptx','.docx'):
+    if kind=='.ods':
+        optional.add('currency')
+        if type(plan) is dict and 'currency' in plan:
+            require(type(plan['currency']) is str and re.fullmatch('[A-Z]{3}',plan['currency']),
+                    'CHECK_CURRENCY')
+    if kind in ('.hwpx','.hwp','.pptx','.docx','.odt','.odp'):
         required.add('table')
-        if kind!='.docx':required.add('part')
+        if kind not in ('.docx','.odt'):required.add('part')
     if kind=='.pdf':
         from pdf_table import validate as pdf_grid
         l,t,r,b=pdf_grid(plan)
@@ -45,7 +50,7 @@ def validate(kind,plan):
     for k in ('part','table'):
         if k in required:
             require(type(plan[k]) is int and 1<=plan[k]<=2000,'BAD_TABLE_ADDRESS')
-    if kind=='.xlsx':
+    if kind in ('.xlsx','.ods'):
         require(type(plan['range']) is str and len(plan['range'])<=26 and
                 type(plan['sheet']) is str and 1<=len(plan['sheet'])<=31 and
                 not re.search(r'[\x00-\x1f:\\/*?\[\]]',plan['sheet']),'BAD_SHEET_SELECTION')
@@ -214,7 +219,7 @@ def _docx(package,plan,rect):
 def _package(archive,plan,rect,kind):
     l,t,r,b=rect
     reader=READERS[kind](archive)
-    i,index=plan['part'],plan['table']
+    i,index=plan.get('part',1),plan['table']
     require(i<=len(reader.parts),'PART_NOT_FOUND')
     tables=reader.load(i)['tables']
     require(index<=len(tables),'TABLE_NOT_FOUND')
@@ -231,6 +236,10 @@ def _matrix(data,kind,plan,rect,depth,text_columns=()):
     if kind in ('.csv','.tsv'):return _delimited(data,kind,rect)
     with closing(open_package(data,kind)) as archive:
         if kind=='.xlsx':return _xlsx(archive,plan,rect,depth,text_columns)
+        if kind=='.ods':
+            from odf_reader import Content
+            matrix,spans,count=Content(archive,kind).selected_sheet(plan,rect,depth,text_columns)
+            return [[_scalar(v) if v is not None else None for v in row] for row in matrix],spans,count
         if kind=='.docx':return _docx(archive,plan,rect)
         return _package(archive,plan,rect,kind)
 
@@ -270,16 +279,17 @@ def inspect(data,kind,plan,*,text_columns=()):
     table=_fold(matrix,spans,depth,plan.get('row_headers',[]))
     require(len(encode(table))<=2*MIB,'RESULT_TOO_LARGE')
     l,t,r,b=rect
-    if kind=='.xlsx':locator=f"{plan['sheet']} {plan['range'].upper()}"
+    if kind in ('.xlsx','.ods'):locator=f"{plan['sheet']} {plan['range'].upper()}"
     elif kind=='.pdf':
         locator=(f"{plan['page']}쪽 표, {plan.get('dpi',120)}dpi, "
                  f"x {xs[0]}~{xs[-1]}, y {ys[0]}~{ys[-1]}")
     else:
-        key={'.hwpx':'구역','.hwp':'구역','.pptx':'슬라이드'}.get(kind)
+        key={'.hwpx':'구역','.hwp':'구역','.pptx':'슬라이드','.odp':'슬라이드'}.get(kind)
         first=f"{key} {plan['part']}, " if key else ''
         if 'table' in plan:first+=f"표 {plan['table']}, "
         locator=f'{first}{t}~{b}행, {l}~{r}열'
     if count:locator+=f', 수식 저장값 {count}칸'
+    if 'currency' in plan:locator+=', 통화 '+plan['currency']
     result=dict(table=table,locator=locator,local=dict(sha256=digest,first_row=t,
                 format=kind[1:],formula_count=count))
     if kind=='.pdf':result.update(x=xs,y=ys)
