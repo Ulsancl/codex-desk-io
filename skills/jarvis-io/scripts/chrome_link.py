@@ -250,12 +250,12 @@ def _exchange(exchange,timeout,cancelled):
     return pages
 
 
-def status(config,sites=None,*,live=False):
+def status(config,sites=None,*,live=False,cancelled=None):
     subset=[origin(s) for s in sites] if sites else list(config['sites'])
     e=Exchange(config,dict(op='status',sites=subset))
     report=dict(configured=len(subset),connected=None,granted=None,pages_opened=0)
     if not live:return report
-    result=_exchange(e,12,None)
+    result=_exchange(e,12,cancelled)
     return dict(report,connected=True,granted=result['granted'],version=result['version'],
                 ready=all(result['granted']))
 

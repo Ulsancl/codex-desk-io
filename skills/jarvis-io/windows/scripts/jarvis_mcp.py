@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='23.0.0'
+VERSION='24.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -32,7 +32,7 @@ def vec(n):
 def tool(name,description,schema,readonly):
     return {'name':name,'description':description,'inputSchema':schema,
             'annotations':{'readOnlyHint':readonly,'destructiveHint':not readonly,
-                           'idempotentHint':name=='health','openWorldHint':name=='chrome_tables'}}
+                           'idempotentHint':name=='health','openWorldHint':name in ('chrome_tables','research_set')}}
 
 
 STR={'type':'string'}
@@ -130,6 +130,10 @@ TOOLS=[
          obj({'tables':{'type':'array','minItems':1,'maxItems':3,
                         'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
               'out':STR,'timing':TIMING},['tables','out']),False),
+    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Explicit absolute request file and output folder only. Inspect approved exact URLs and table numbers, then use reviewed from plan. Multiple origins require a live permission check. No site grants. verify is offline and no operation opens Office.',
+         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify']},
+              'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
+             ['mode','request','out']),False),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
     tool('document_batch','Plan, write, resume or verify multiple authorized entries in a private Excel, Word or Notepad copy. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
@@ -157,6 +161,7 @@ def capabilities():
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
+    result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
                             'verified_boundary_recovery':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
@@ -209,7 +214,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','research_set','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -235,7 +240,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','plan_goals','run_goals','document_batch','document_set'):
+        if name in ('chrome_tables','research_set','plan_goals','run_goals','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -250,6 +255,12 @@ class Session:
                     if control and args.get('mode') in ('create','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
                     return batch_request(args,self.cancelled)
+                if name=='research_set':
+                    from research import from_mcp as research_request
+                    control=getattr(self.win,'control',None)
+                    if control and args.get('mode') in ('collect','resume'):
+                        require(not control.stopped.is_set(),'ESC_STOPPED')
+                    return research_request(args,self.cancelled)
                 if name=='chrome_tables':
                     from chrome_link import collect,home,load_config
                     require(set(args)=={'tables','out'} and type(args['out']) is str and
@@ -468,7 +479,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -494,7 +505,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

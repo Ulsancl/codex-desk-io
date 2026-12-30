@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "study": {
+    "schema": 1,
+    "title": "산책로별 거리와 소요 시간 비교 예제",
+    "overview": "가상의 두 표를 사용해 행과 열의 방향, 단위와 반올림 차이를 확인한다.",
+    "sources": {
+      "a": {
+        "title": "서부 자료 예시",
+        "url": "https://example.org/west",
+        "origin": "west",
+        "accessed": "capture"
+      },
+      "b": {
+        "title": "동부 자료 예시",
+        "url": "https://example.com/east",
+        "origin": "east",
+        "accessed": "capture"
+      }
+    },
+    "metrics": [
+      {
+        "id": "length",
+        "title": "거리",
+        "unit": "m",
+        "subjects": [
+          "노을길",
+          "솔숲길",
+          "바람길"
+        ],
+        "rounding": true,
+        "series": [
+          {
+            "page": "a",
+            "key": "산책로",
+            "field": "거리 (km)",
+            "unit": "km",
+            "basis": "전체 길이"
+          },
+          {
+            "page": "b",
+            "axis": "columns",
+            "key": "측정 항목",
+            "field": "거리 (m)",
+            "unit": "m",
+            "basis": "전체 길이"
+          }
+        ]
+      },
+      {
+        "id": "time",
+        "title": "소요 시간",
+        "unit": "s",
+        "subjects": [
+          "노을길",
+          "솔숲길",
+          "바람길"
+        ],
+        "series": [
+          {
+            "page": "a",
+            "key": "산책로",
+            "field": "소요 시간 (분)",
+            "unit": "min",
+            "basis": "출발점부터 도착점"
+          },
+          {
+            "page": "b",
+            "axis": "columns",
+            "key": "측정 항목",
+            "field": "걸린 시간 (초)",
+            "unit": "s",
+            "basis": "출발점부터 도착점"
+          }
+        ]
+      }
+    ]
+  },
+  "tables": {
+    "a": 1,
+    "b": 1
+  },
+  "window_minutes": 15
+}

@@ -39,7 +39,7 @@ const serverBlock=[
   '[mcp_servers.jarvis_io]',
   'command = '+JSON.stringify(py),
   'args = ["-I", "-B", "-X", "utf8", '+JSON.stringify(server)+', "--stdio"]',
-  'startup_timeout_sec = 15','tool_timeout_sec = '+(v['default-preview']?360:20),
+  'startup_timeout_sec = 15','tool_timeout_sec = 360',
   'default_tools_approval_mode = "prompt"'
 ];
 const doc=[
@@ -49,10 +49,11 @@ const doc=[
   'approval_mode = "auto"',
   ''
 ].join('\n');
-function matchesServer(existing){
+const previous=doc.replace('\ntool_timeout_sec = 360\n','\ntool_timeout_sec = 20\n');
+function matchesServer(existing,expected){
   const content=existing.replaceAll('\r\n','\n');
-  if(!content.startsWith(doc))return false;
-  const extra=content.slice(doc.length).trim();
+  if(!content.startsWith(expected))return false;
+  const extra=content.slice(expected.length).trim();
   if(!extra)return true;
   // The interactive CLI may append a project decision. Never make, change or
   // copy that decision. Accept only standalone project entries after our block.
@@ -65,8 +66,11 @@ if(v['default-preview']){
   console.log(serverBlock.join('\n'));
 } else if(existsSync(dest)){
   requireLocal(dest);
-  if(!matchesServer(readFileSync(dest,'utf8')))throw Error('Existing profile differs. Left untouched.');
-  console.log('Jarvis IO MCP configuration matches. UI and server not tested.');
+  const existing=readFileSync(dest,'utf8');
+  if(matchesServer(existing,doc))console.log('Jarvis IO MCP configuration matches. UI and server not tested.');
+  else if(matchesServer(existing,previous))
+    console.log('Jarvis IO legacy profile has a 20 second timeout. Long tools may be interrupted. Left unchanged. UI and server not tested.');
+  else throw Error('Existing profile differs. Left untouched.');
 } else if(v.check){
   console.error('Profile not installed.');process.exitCode=1;
 } else if(v.install){
