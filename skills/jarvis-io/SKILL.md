@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+Excel 여러 셀, Word 여러 본문 문단, 메모장 여러 줄을 실제 앱에서 작성할 때는 [여러 위치 입력과 앱 재실행](references/document-batch.md)을 따른다. `document_batch` 또는 `batch plan`으로 원본과 비어 있는 위치를 검사한다. 사용자가 허용한 범위에서만 새 사본을 열고, 앱 비정상 종료 후 복구까지 요청한 경우에만 재실행 횟수를 지정한다. 작업이 끝나면 전체 위치를 원본 및 계획과 대조한다. 개인 창이나 다른 작업의 앱을 시험용으로 종료하지 않는다.
+
 자체 Chrome 자동 연결이 요청되면 [자동 연결](references/automatic-chrome.md)의 `chrome_tables` 또는 `chrome read`를 사용한다. 이미 연결한 공개 사이트는 아이콘 클릭이나 수동 JSON 전송을 요구하지 않는다. 설치된 파일과 실제 연결을 구분한다. 사용자가 내장 도구를 제외하면 다른 UI 연결로 대신하지 않는다.
 
 Excel의 지정한 빈 셀, Word의 빈 첫 문단이나 메모장의 빈 첫 줄에 한 번 입력하고 저장하는 작업에는 [한 번만 입력하고 검증하기](references/entry-once.md)를 사용한다. 자비스 IO의 `entry review` 결과를 확인하고 승인 범위에서만 `entry execute --recover-once`를 실행한다. 문구가 이미 있으면 다시 입력하지 않는다. 저장 여부가 불확실하면 같은 기록을 보존한다.

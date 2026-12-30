@@ -38,11 +38,17 @@ def observations(target,hwnd):
 
 
 def local_document(raw,spec):
-    from package_io import Package
     path=checked_path(raw)
     app=spec['app']
     require(app in EDITORS and spec['document']==path.name,'CHECK_OPEN_TARGET')
     data=read_local(path,{EDITORS[app][1]})
+    check_document(app,data)
+    return path,digest(data)
+
+
+def check_document(app,data):
+    from package_io import Package
+    require(app in EDITORS,'CHECK_OPEN_TARGET')
     if app=='notepad':
         require(b'\0' not in data,'TEXT_REQUIRED')
         data.decode('utf-8-sig')
@@ -61,7 +67,6 @@ def local_document(raw,spec):
                             require(rel.get('Type','').endswith('/hyperlink') and
                                     rel.get('Target','').startswith('https://'),'EXTERNAL_LINK_UNSUPPORTED')
         finally:package.close()
-    return path,digest(data)
 
 
 def installed_editor(app):

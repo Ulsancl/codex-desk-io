@@ -51,7 +51,7 @@ PROFILES={
         ('ApplicationFrameWindow','Windows.UI.Core.CoreWindow','CalcFrame'),(),(),POINTER+('digit',)),
     'word':AppSpec(('winword.exe',),('OpusApp',),('Word','Microsoft Word'),('.docx',),NAVIGABLE+('drag',)),
     'excel':AppSpec(('excel.exe',),('XLMAIN',),('Excel','Microsoft Excel'),('.xlsx',),DOCUMENT+('commit_cell','drag')),
-    'notepad':AppSpec(('notepad.exe',),('Notepad',),('Notepad','메모장'),('.txt',),NAVIGABLE+('drag',)),
+    'notepad':AppSpec(('notepad.exe',),('Notepad',),('Notepad','메모장','Windows Notepad','Windows 메모장'),('.txt',),NAVIGABLE+('drag',)),
     'powerpoint':AppSpec(('powerpnt.exe',),('PPTFrameClass',),('PowerPoint','Microsoft PowerPoint'),('.pptx',),POINTER+('drag',)),
     'paint':AppSpec(('mspaint.exe',),('MSPaintApp',),('Paint','그림판','Microsoft Paint'),
         ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'),POINTER+('drag',)),

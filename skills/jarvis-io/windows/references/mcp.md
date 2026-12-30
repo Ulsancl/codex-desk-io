@@ -1,5 +1,7 @@
 # CLI 전용 Windows MCP
 
+v20의 `document_batch`는 [복구 가능한 일괄 작업](../../references/document-batch.md)을 지원한다. `plan`과 `verify`는 파일만 읽는다. `create`와 `resume`은 승인받은 새 작업 사본으로만 앱을 조작한다. 이전 버전을 사용 중인 세션은 새 도구가 보이지 않을 수 있다.
+
 v17의 `plan_goals`와 `run_goals`는 [통합 실행 엔진](../../references/engine.md)의 계획 검토와 파일 처리를 제공한다. `run_goals`는 지정한 로컬 입력을 읽고 새 작업 폴더에 기록한다. 두 도구 모두 다른 창을 제어하지 않으며 호출 시 대기하던 입력 표를 폐기한다. 새 도구에는 기존 기본 승인 절차가 적용된다. 기존 서버가 실행 중이면 다음에 새 세션을 시작한 뒤 `tools/list`에서 확인한다.
 
 사용자가 이 연결을 선택했을 때 [독립 모드의 범위와 중단 조건](standalone.md)을 먼저 적용한다. Windows 입력은 현재 PC의 전경 창 한 개를 대상으로 한다. 별도의 `chrome_tables`는 [사전에 연결한 Chrome 확장](../../references/automatic-chrome.md)에서 허용된 공개 표만 새 폴더에 저장한다. 브라우저 접근이 필요한 요청으로 구분한다. `entry`는 [한 번만 입력하는 별도 명령](../../references/entry-once.md)이다.

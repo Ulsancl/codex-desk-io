@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v20은 여러 셀·문단·줄을 실제 앱에 쓰고 검증한 저장 지점에서 작업을 재개합니다.** [여러 위치 입력과 앱 재실행](skills/jarvis-io/references/document-batch.md)에 따라 새 사본을 만들고 완성본을 확인하세요. [실제 앱 종료 시험](bench/field-v20.md)은 저장된 항목과 메모리에서 사라진 항목을 구분합니다. Chrome에서는 같은 주소의 표를 한 탭에서 함께 읽을 수 있습니다.
+
 **v19에서는 한 번 승인한 Chrome 사이트의 공개 표를 자동으로 읽습니다.** [Chrome 연결 방법](skills/jarvis-io/references/automatic-chrome.md)에 따라 구성하면 요청할 때마다 아이콘을 누르거나 파일을 옮길 필요가 없습니다. [중복 입력 방지](skills/jarvis-io/references/entry-once.md)는 Excel 셀, Word 첫 문단, 메모장 첫 줄을 확인합니다. 입력 직후 처리 프로세스가 끊겨도 같은 내용이 확인되면 저장만 이어 갑니다. [실제 Chrome과 세 앱에서 측정한 결과](bench/field-v19.md)
 
 **v18에서는 공개 도표의 백분율을 묶어 판독하고 파일 작업이 비정상 종료되면 한 번만 복구할 수 있습니다.** [Codex 기본 연결과 실행 예제](skills/jarvis-io/references/field-guide.md)에서 설정 미리 보기와 복구 조건을 확인하세요. [실제 자료와 Windows 앱으로 진행한 시험](bench/field-v18.md)은 데이터 수집, 도표 판독, 앱 저장과 접근 제한을 구분합니다.

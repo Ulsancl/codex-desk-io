@@ -238,9 +238,12 @@ def collect(config,requests,folder,*,timeout=40,cancelled=None):
         path=checked_path(output/filename,destination=True)
         with path.open('xb') as stream:stream.write(data)
         require(read_local(path,{'.json'},MIB)==data,'SAVE_FAILED')
-        rows.append(dict(file=filename,sha256=sha256(data).hexdigest(),rows=len(page['table']['rows']),
-                         columns=len(page['table']['headers'])))
-    return dict(connected=True,verified=True,pages=rows,ms=round(1000*(time.perf_counter()-start),3))
+        item=dict(file=filename,sha256=sha256(data).hexdigest(),rows=len(page['table']['rows']),
+                  columns=len(page['table']['headers']))
+        if 'layout' in page:item['layout']=page['layout']
+        rows.append(item)
+    return dict(connected=True,verified=True,pages=rows,tabs=len({q['url'] for q in requests}),
+                ms=round(1000*(time.perf_counter()-start),3))
 
 
 def main():

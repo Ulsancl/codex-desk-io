@@ -1,7 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkRequest,accept} from '../skills/jarvis-io/web/extension/auto-worker.mjs';
+import {checkRequest,accept,groupTables} from '../skills/jarvis-io/web/extension/auto-worker.mjs';
 import {readFileSync} from 'node:fs';
+
+test('a single tab owns all requested tables at one URL, retaining original order',()=>{
+  const a='https://example.org/report',b='https://example.org/other';
+  assert.deepEqual(groupTables([{url:a,index:2},{url:b,index:1},{url:a,index:1}]),[
+    {url:a,items:[{index:2,position:0},{index:1,position:2}]},
+    {url:b,items:[{index:1,position:1}]}]);
+});
 
 test('automatic reading accepts exact origins only',()=>{
   const testURL=(url,index=1)=>checkRequest({url,index},['https://example.org']);

@@ -20,12 +20,21 @@ async function config(){
   return {key,sites:data.sites};
 }
 
-async function collect(request,isCurrent){
-  const {url,index}=request;
+export function groupTables(request){
+  const groups=new Map();
+  request.forEach(({url,index},position)=>{
+    if(!groups.has(url))groups.set(url,[]);
+    groups.get(url).push({index,position});
+  });
+  return [...groups].map(([url,items])=>({url,items}));
+}
+
+async function collect({url,items},isCurrent){
   require(await chrome.permissions.contains({origins:[new URL(url).origin+'/*']}),'SITE_PERMISSION_REQUIRED');
   require(isCurrent(),'DISCONNECTED');
   const tab=await chrome.tabs.create({active:false,url});
   const until=Date.now()+22500;
+  let missingSince;
   let changed=false;
   try{
     while(Date.now()<until&&isCurrent()){
@@ -36,15 +45,28 @@ async function collect(request,isCurrent){
         throw Error('TAB_CHANGED');
       }
       if(current.status==='complete'&&current.url===url){
-        const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readTable,
-          args:[index,false,true,true]});
-        require(isCurrent()&&frame?.frameId===0&&frame.result,'READ_UNAVAILABLE');
-        const page=frame.result;
-        if(page.problem)throw Error('TABLE_'+page.problem.toUpperCase());
-        require(page.url===url&&encoder.encode(JSON.stringify(page)).length<=1048576,'CHECK_PAGE');
+        const snapshots=await Promise.all(items.map(async({index,position})=>{
+          const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readTable,
+            args:[index,false,true,true]});
+          require(isCurrent()&&frame?.frameId===0&&frame.result,'READ_UNAVAILABLE');
+          return {position,page:frame.result,documentId:frame.documentId};
+        }));
+        require(snapshots.every(s=>s.documentId===snapshots[0].documentId),'DOCUMENT_CHANGED');
+        const issue=snapshots.find(x=>x.page.problem)?.page.problem;
+        if(issue){
+          missingSince??=Date.now();
+          if(['position','missing'].includes(issue)&&Date.now()-missingSince<3500){
+            await new Promise(ok=>setTimeout(ok,180));
+            continue;
+          }
+          throw Error('TABLE_'+issue.toUpperCase());
+        }
+        for(const {page} of snapshots){
+          require(page.url===url&&encoder.encode(JSON.stringify(page)).length<=1048576,'CHECK_PAGE');
+        }
         const end=await chrome.tabs.get(tab.id);
         require(!end.active&&!end.pendingUrl&&end.url===url,'TAB_CHANGED');
-        return page;
+        return snapshots;
       }
       await new Promise(ok=>setTimeout(ok,100));
     }
@@ -81,11 +103,11 @@ export function accept(port){
       const request=JSON.parse(body);
       require(Array.isArray(request)&&request.length>0&&request.length<=3,'CHECK_COUNT');
       for(const item of request)checkRequest(item,sites);
-      const outcomes=await Promise.allSettled(request.map(item=>collect(item,current)));
+      const outcomes=await Promise.allSettled(groupTables(request).map(group=>collect(group,current)));
       const failed=outcomes.find(o=>o.status==='rejected');
       const code=String(failed?.reason?.message||'');
       const result=JSON.stringify(failed?{error:/^[A-Z_]{2,50}$/.test(code)?code:'CHROME_UNAVAILABLE'}:
-        {pages:outcomes.map(o=>o.value)});
+        {pages:outcomes.flatMap(o=>o.value).sort((a,b)=>a.position-b.position).map(x=>x.page)});
       const tag=hex(await crypto.subtle.sign('HMAC',key,stamp('response',endpoint,challenge,result)));
       if(current())port.postMessage({body:result,mac:tag});
     }catch{if(live)port.disconnect()}

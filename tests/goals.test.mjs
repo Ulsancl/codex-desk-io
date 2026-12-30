@@ -60,6 +60,33 @@ test('USGS hidden accordion yields local diagnostic without opening a panel',()=
   assert.equal(result.problem,'overview');
   assert.equal(result.table,undefined);
 });
+test('explicitly styled labels can serve as headers, unmarked data cannot',()=>{
+  const {selected,read}=fixture();
+  selected.rows[0].cells.forEach(c=>{c.tagName='TD'});
+  assert.throws(()=>read());
+  selected.rows[0].cells.forEach(c=>{
+    c.querySelector=s=>s.startsWith('strong,')?{}:null;
+  });
+  const output=JSON.parse(JSON.stringify(read(false)));
+  assert.deepEqual(output.layout,['styled_header']);
+  assert.deepEqual(output.table.headers,['Code','Count']);
+});
+test('recognize a label column and an isolated closing link without dropping numeric rows',()=>{
+  const {selected,read}=fixture();
+  selected.rows[0].cells[0].innerText='';
+  assert.throws(()=>read());
+  selected.rows[1].cells[0].tagName='TH';
+  const link=element('Further information',{tagName:'A'});
+  const footer=element('Further information',{children:[link],colSpan:2,
+    querySelector:name=>name==='a[href]'?link:null});
+  selected.rows.push({cells:[footer]});
+  const result=JSON.parse(JSON.stringify(read(false)));
+  assert.deepEqual(result.layout,['reference_footer','blank_corner']);
+  assert.equal(result.table.headers[0],'[row]');
+  assert.equal(result.table.rows.length,1);
+  link.innerText=footer.innerText='Total 220';
+  assert.throws(()=>read());
+});
 test('rejects mixed controls, hidden content, malformed headers, merged cells and unsuitable locations',()=>{
   for(const fields of [{isContentEditable:true},{rowSpan:2},{colSpan:3},{querySelector:()=>({})},
     {closest:()=>({})},{checkVisibility:()=>false},{getBoundingClientRect:()=>({top:980})}]){

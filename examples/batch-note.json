@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "app": "notepad",
+  "checkpoint_every": 2,
+  "items": [
+    {"line": 4, "value": "오전 10시"},
+    {"line": 6, "value": "2층 회의실"},
+    {"line": 8, "value": "명찰과 필기도구"}
+  ]
+}

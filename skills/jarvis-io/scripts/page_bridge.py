@@ -20,7 +20,7 @@ def public_url(url):
 
 
 def page_data(page,url):
-    require(type(page) is dict and set(page)=={'schema','url','heading','table','figures'}
+    require(type(page) is dict and set(page)-{'layout'}=={'schema','url','heading','table','figures'}
             and type(page['schema']) is int and page['schema']==1
             and page['url']==public_url(url),'WRONG_PAGE')
     label(page['heading'],180,True)
@@ -33,6 +33,13 @@ def page_data(page,url):
     require(type(heads) is list and 1<=len(heads)<=32 and type(rows) is list and 1<=len(rows)<=250,
             'CHECK_TABLE_LIMIT')
     for h in heads:label(h,120)
+    if 'layout' in page:
+        layout=page['layout']
+        require(type(layout) is list and 1<=len(layout)<=3 and
+                all(type(k) is str and k in ('reference_footer','styled_header','blank_corner') for k in layout)
+                and len(set(layout))==len(layout) and
+                ('blank_corner' not in layout or heads[0]=='[row]' and 'styled_header' not in layout),
+                'BAD_LAYOUT_METADATA')
     require(len(set(heads))==len(heads),'DUPLICATE_HEADERS')
     for row in rows:
         require(type(row) is list and len(row)==len(heads),'CHECK_ROW_WIDTH')
