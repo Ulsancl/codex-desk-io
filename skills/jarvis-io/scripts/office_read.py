@@ -14,10 +14,11 @@ from hwpx_reader import Hwpx
 from hwp_binary import Hwp,NOTICE
 from compound_storage import Compound
 from pptx_reader import Pptx
+from odf_reader import Odp,Odt
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from package_io import Package
 
-READERS={'.hwpx':Hwpx,'.pptx':Pptx,'.hwp':Hwp}
+READERS={'.hwpx':Hwpx,'.pptx':Pptx,'.hwp':Hwp,'.odt':Odt,'.odp':Odp}
 
 
 def open_package(data,extension):

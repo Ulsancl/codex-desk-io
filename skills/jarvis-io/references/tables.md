@@ -28,6 +28,7 @@ node jarvis.mjs tables verify examples/labels.json labels-out --source list exam
 | 원본 형식 | 지정할 범위 |
 |---|---|
 | Excel XLSX | `{"sheet":"대조","range":"B8:E13"}` |
+| [OpenDocument ODS·ODT·ODP](open-document.md) | 각각 XLSX·DOCX·PPTX와 같은 형식으로 범위를 지정 |
 | Word DOCX | `{"table":1,"rows":[1,6],"columns":[1,4]}` |
 | 한글 HWP 5·HWPX | `{"part":1,"table":1,"rows":[1,6],"columns":[1,4]}` |
 | PowerPoint PPTX | `{"part":2,"table":1,"rows":[1,6],"columns":[1,4]}` |

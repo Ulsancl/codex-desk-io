@@ -22,6 +22,8 @@
 
 ## 범위 정하기
 
+ODT·ODP 본문과 이미지, ODS 범위 판독은 [OpenDocument 안내](open-document.md)를 따른다.
+
 연습용 사본을 수정하려면 아래의 판독 결과에서 문단 번호, 표 번호와 셀의 원래 내용을 먼저 확인한다. 같은 단어가 여러 개라면 정확한 대상이 분리되도록 앞뒤 문구를 포함한다.
 
 `$scripts`는 설치된 `jarvis-io/scripts`의 절대 경로다. `{"info":true}`를 입력하면 문서 형식·단위와 총 개수를 확인할 수 있다. 한글은 `section`, PowerPoint는 `slide` 단위다. 번호는 모두 1부터 센다.
