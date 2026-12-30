@@ -1,0 +1,77 @@
+{
+  "versions": [
+    "15.0.0",
+    "15.1.0"
+  ],
+  "unit": "ms per CLI invocation with file checks and process startup",
+  "fixtures": [
+    {
+      "kind": "unique",
+      "sources": 1,
+      "lines_each": 12,
+      "terms": 32,
+      "before": {
+        "median_ms": 454.18,
+        "min_ms": 423.46,
+        "max_ms": 474.97
+      },
+      "after": {
+        "median_ms": 362.12,
+        "min_ms": 349.77,
+        "max_ms": 382.81
+      },
+      "equal_pairs": 9
+    },
+    {
+      "kind": "unique",
+      "sources": 8,
+      "lines_each": 2800,
+      "terms": 32,
+      "before": {
+        "median_ms": 608.88,
+        "min_ms": 544.01,
+        "max_ms": 632.14
+      },
+      "after": {
+        "median_ms": 557.8,
+        "min_ms": 529.02,
+        "max_ms": 603.43
+      },
+      "equal_pairs": 9
+    },
+    {
+      "kind": "shifted",
+      "sources": 8,
+      "lines_each": 2800,
+      "terms": 32,
+      "before": {
+        "median_ms": 622,
+        "min_ms": 590.49,
+        "max_ms": 665.2
+      },
+      "after": {
+        "median_ms": 511.17,
+        "min_ms": 498.16,
+        "max_ms": 563.77
+      },
+      "equal_pairs": 9
+    },
+    {
+      "kind": "replicas",
+      "sources": 8,
+      "lines_each": 2800,
+      "terms": 32,
+      "before": {
+        "median_ms": 610.53,
+        "min_ms": 567.62,
+        "max_ms": 646.22
+      },
+      "after": {
+        "median_ms": 391.81,
+        "min_ms": 375.57,
+        "max_ms": 438.48
+      },
+      "equal_pairs": 9
+    }
+  ]
+}

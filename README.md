@@ -62,6 +62,8 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 
 ### 안내문과 준비표에서 표기가 다른 곳 찾기
 
+여러 문서에서 [같은 문구와 원본 위치](skills/jarvis-io/references/find.md)를 찾을 때는 `find` 한 번으로 묶어 보세요. 사본과 원출처를 표시하고 각 파일의 줄·문단·표 셀을 따로 돌려줍니다. 기본 출력에는 원문이 들어가지 않습니다.
+
 `node jarvis.mjs tables compare examples/labels.json --source list examples/labels-list.csv --source sign examples/labels-sign.csv`를 실행하세요. `001`과 `1`, `HALL-A`와 `Hall-A`를 구분합니다. [엑셀과 워드로 대조 결과를 저장](skills/jarvis-io/references/tables.md)할 수도 있습니다.
 
 두 그림의 차이는 `node jarvis.mjs diff before.png after.png examples/diff.json`으로 확인합니다. [원본 크기에 맞춘 범위와 가림 설정](skills/jarvis-io/references/diff.md)을 먼저 확인하세요. 미세한 색상 차이와 눈에 띄는 차이를 따로 집계합니다.

@@ -27,6 +27,43 @@ test('SIMD and JS agree across multi-byte segments and original positions',async
   assert.ok(!JSON.stringify(fast).includes('한 줄'));
 });
 
+test('identical selected text reuses offsets, never source locators or origin',async()=>{
+  const a={id:'alpha',scope:'lines',segments:[[{line:12},'새 📊 문구'],[{line:15},'문구']]};
+  const b={id:'beta',scope:'select',segments:[[{row:21,column:3},'새 📊 문구'],[{row:22,column:4},'문구']]};
+  const scope={mode:'literal',sources:[a,b],terms:[term('p','문구'),term('q','문구','entire'),
+    term('repeat','문구'),term('e','📊')]};
+  for(const backend of ['js','wasm-simd']){
+    const {sources,terms}=await searchScope(scope,{backend});
+    assert.equal(sources[1].same_selection_as,'alpha');
+    assert.deepEqual(terms[0].results,terms[2].results);
+    assert.equal(terms[1].results[0].status,'unique');
+    assert.deepEqual(terms[1].results[1].locations,[{row:22,column:4,offset_utf16:0}]);
+    assert.deepEqual(terms[0].results[0].locations,[{line:12,offset_utf16:5},{line:15,offset_utf16:0}]);
+    assert.deepEqual(terms[3].results[1].locations,[{row:21,column:3,offset_utf16:2}]);
+    assert.notEqual(terms[0].results,terms[2].results);
+  }
+  const malformed=source('malformed',['새 📊 문구\n문구']);
+  await assert.rejects(searchScope({...scope,sources:[a,malformed]}),/BAD_SEARCH_SEGMENT/);
+});
+
+test('CLI replica of a second selection preserves the second location',t=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'jarvis-find-'));
+  t.after(()=>rmSync(dir,{force:true,recursive:true}));
+  const file=join(dir,'in.txt');
+  writeFileSync(file,'skip\n보류\n보류');
+  const sources=['a','b','c'].map((id,i)=>({id,origin:id,lines:i?[3,3]:[2,2]}));
+  const r=spawnSync(process.execPath,[join(root,'jarvis.mjs'),'find','-',
+    ...sources.flatMap(s=>['--source',s.id,file])],{windowsHide:true,encoding:'utf8',
+    input:JSON.stringify({sources,terms:[term('p','보류')]})});
+  assert.equal(r.status,0,r.stderr);
+  const {terms,sources:meta}=JSON.parse(r.stdout);
+  assert.deepEqual(terms[0].results.map(x=>x.locations[0].line),[2,3,3]);
+  assert.deepEqual(meta.map(x=>x.origin),['a','b','c']);
+  assert.equal(meta[2].same_file_as,'a');
+  assert.equal(meta[2].same_selection_as,'a');
+  assert(!r.stdout.includes('보류')&&!r.stdout.includes('skip')&&!r.stdout.includes('selection_ref'));
+});
+
 test('context does not break surrogate pairs or stitch separate cells together',async()=>{
   const scope={mode:'literal',sources:[source('a',['intro 😀yes🎈 end','C','D','sensitive'])],
                terms:[term('yes','yes'),term('joined','CD')]};
