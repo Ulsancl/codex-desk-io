@@ -72,6 +72,28 @@ class CellGuard(unittest.TestCase):
     def test_fixed_file_and_cell_address_bounds(self):
         self.assertEqual(excel_cell.validate(CELL),('C:\\samples\\probe.xlsx','시험',4,2))
         self.assertEqual(excel_cell.validate(CELL|dict(cell='XFD1048576'))[2:],(1048576,16384))
+
+    def test_commit_only_after_cell_enters_edit_mode(self):
+        def editing():
+            if self.win.calls:self.win.bound=self.win.bound._replace(focus_class='excel6')
+        self.win.before=editing
+        key=self.check()['ticket']
+        # Simulate the focus transition on delivery, before the next capture.
+        dispatch=self.win.dispatch
+        def enter(*args):
+            n=dispatch(*args)
+            editing()
+            return n
+        self.win.dispatch=enter
+        reply=self.send(key,prepare_finish=True)
+        self.assertEqual(reply['next_action'],'commit_cell')
+        self.assertEqual(self.win.calls,1)
+        with self.assertRaisesRegex(ValueError,'FINISH_ONLY_TICKET'):
+            self.s.call('act',dict(ticket=reply['ticket'],preview=True,
+                        action=dict(op='save',document=self.win.name)))
+        self.assertEqual(self.win.calls,1)
+
+    def test_other_addresses_and_actions_remain_blocked(self):
         for addr in ('XFE1','A0','B01','B-1','$A$1','A1:A2','AA1048577','a1','A 1',1,None):
             with self.assertRaises(ValueError):excel_cell.validate(CELL|dict(cell=addr))
         for opt in (dict(empty=False),dict(extra=True),dict(folder='..'),dict(document='a.xlsm'),

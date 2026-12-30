@@ -6,11 +6,13 @@ import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
+  confirm:'confirm.py',
   word:'word.py',cached:'read_cached.py',pdf:'pdf_reader.py',office:'office_read.py',edit:'office_edit.py',
   picture:'picture.py',grid:'grid_check.py',evidence:'evidence.py',report:'report.py',tables:'tables.py',
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
   check:'[--json]  이 PC의 구성과 예제 처리 결과를 한국어로 한 번에 확인',
   apps:'[APP] [--json]  앱별 지원 형식, 허용 동작과 조건 표시. 실제 창에 접근하지 않음',
   doctor:'[--quick]  설치 파일 또는 의존성 검사',

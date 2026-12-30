@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v16의 새 작업 흐름**은 [웹 원문에서 세 문서까지](skills/jarvis-io/references/research-workflow.md) 이어집니다. Chrome에서 필요한 행과 문장, 그림 위치를 찾고, Excel·Word·메모장에서 입력과 저장을 따로 검토합니다. `node jarvis.mjs confirm`으로 세 파일의 같은 문장을 한 번에 확인합니다. [개기일식 조사 실측과 접근 제한](bench/README.md)
+
 받은 ZIP의 SHA-256 값을 같은 릴리스의 `.sha256` 파일과 확인하고 압축을 풉니다. Node.js 20 이상에서 `install.mjs`가 있는 폴더를 엽니다.
 
 ```powershell

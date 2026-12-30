@@ -1,0 +1,117 @@
+{
+  "release": "16.0.0",
+  "timing_units": "ms",
+  "windows": {
+    "first_jarvis": {
+      "timeline": {
+        "start": 0,
+        "search": 2147,
+        "chrome": 73463,
+        "built": 78400,
+        "focus_wait": 158873,
+        "reply": 651651,
+        "focusAndPath": 718239,
+        "excelSaved": 783478,
+        "wordSave": 819232,
+        "memoSave": 855370,
+        "verified": 856985,
+        "diskCheck": 871723
+      },
+      "completed": true,
+      "checks_passed": 83,
+      "checks": 83
+    },
+    "builtin": {
+      "timeline": {
+        "start": 0,
+        "search": 2162,
+        "chrome": 68327,
+        "built": 73683,
+        "excelDenied": 103543,
+        "approval_wait": 119934,
+        "replyNoPrompt": 410614
+      },
+      "completed": false,
+      "blocked": [
+        "excel",
+        "word",
+        "notepad"
+      ],
+      "approval_prompt_observed": false,
+      "checks_passed": null
+    },
+    "subsequent_jarvis": {
+      "timeline": {
+        "start": 0,
+        "search": 2355,
+        "chrome": 41484,
+        "built": 46341,
+        "excelSent": 106116,
+        "wordSaved": 149913,
+        "verified": 173162
+      },
+      "completed": true,
+      "checks_passed": 83,
+      "checks": 83
+    }
+  },
+  "chrome_read_pairs": {
+    "trials": 9,
+    "same_fields_per_pair": 10,
+    "all_equal": true,
+    "full_snapshot": [
+      578,
+      758,
+      702,
+      857,
+      685,
+      779,
+      717,
+      460,
+      840
+    ],
+    "selected": [
+      103,
+      96,
+      91,
+      88,
+      85,
+      92,
+      81,
+      75,
+      97
+    ]
+  },
+  "check_saved_line": {
+    "old": [
+      1501.44,
+      1498.96,
+      1495.02,
+      1417.96,
+      1419.34,
+      1450.36,
+      1492.58,
+      1418.15,
+      1446.07
+    ],
+    "combined": [
+      704.51,
+      699.19,
+      654.27,
+      625.18,
+      654.55,
+      649.4,
+      700.73,
+      673.73,
+      677.55
+    ],
+    "checks": 9
+  },
+  "scope": [
+    "Public search and four new Chrome tabs per research run. Separate documents with one common renderer.",
+    "App-specific step enters the research headline into the empty first cell, paragraph and line and saves. Shared formatting and document assembly are outside the GUI.",
+    "Both paths use the same authorized Chrome extension. Two timelines overlap while waiting for foreground and permissions. UI approval duration cannot be isolated.",
+    "The last run repeats the research question with fresh source reads. No recorded interaction path or previous completed documents as inputs.",
+    "Elapsed time includes review, tool overhead, blockers, operator responses and in-run recovery. No complete builtin desktop measurement or comparative end-to-end ratio."
+  ]
+}

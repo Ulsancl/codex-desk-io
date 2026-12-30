@@ -418,11 +418,23 @@ def _caret_anchor(scope):
 
 
 def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_guard=None,cell_guard=None,
-               caret_request=None,drag_offer=None):
+               caret_request=None,drag_offer=None,finish_offer=None):
     """One input dispatch only. A verified result requires a separate semantic oracle."""
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     require('paint_repeat' not in proof,'PAINT_REPEAT_ONLY')
     require('paint_live' not in proof,'PAINT_DRAWING_ONLY')
+    if finish_offer is not None:
+        require(callable(finish_offer) and not any((handoff,drag_offer,verify,click_guard))
+                and type(action) is dict and action.get('op')=='type' and
+                ((cell_guard is not None and proof.get('app')=='excel') or
+                 (caret_request is not None and proof.get('app') in ('word','notepad'))),
+                'GUARDED_TYPE_REQUIRED')
+    if 'finish_only' in proof:
+        op='commit_cell' if proof.get('app')=='excel' else 'save'
+        require(proof.get('app') in ('word','notepad','excel') and proof.get('editor')
+                and type(action) is dict and action.get('op')==op and
+                secrets.compare_digest(proof['finish_only'],digest([op,action.get('document')]))
+                and (not handoff or op=='commit_cell'),'FINISH_ONLY_TICKET')
     if drag_offer is not None:
         require('drag_area' in proof and proof.get('app')=='paint' and not handoff and callable(drag_offer),
                 'PAINT_DRAG_ONLY')
@@ -456,7 +468,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                 and secrets.compare_digest(_caret_digest(caret_request),proof['caret_guard']),
                 'GUARDED_CARET_REQUIRED')
     with win.exclusive():
-        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request,drag_offer)
+        return _act(win,proof,action,timeout,verify,handoff,click_guard,cell_guard,caret_request,drag_offer,finish_offer)
 
 
 def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None,caret_request=None,*,return_image=False):
@@ -489,7 +501,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         anchored_hwpx(scope)
     if scope:
         require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
-        require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
+        require(same_editor(b,scope,_editor(win,b,caret_request is not None or 'finish_only' in proof)),'CARET_CHANGED')
     if cell_guard is not None:
         import excel_cell
         phase('cell_check')
@@ -510,14 +522,19 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
     # A full-frame ticket requires exact equality. A named editor ticket covers
     # its full document surface except for the pinned, narrow insertion caret.
     def confirm_frame():
-        deadline=time.perf_counter()+(.75 if b.target.app=='hwp' else .48)
+        # A Word caret can remain lit for a whole blink cycle. Keep checking
+        # the same content, offset, window, activity and original deadline.
+        word_review='finish_only' in proof and b.target.app=='word'
+        deadline=time.perf_counter()+(1.2 if word_review else .75 if b.target.app=='hwp' else .48)
         while True:
             valid()
             current=stable_frame(win,b)
             if scope:
-                require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
+                require(same_editor(b,scope,_editor(win,b,caret_request is not None or 'finish_only' in proof)),'CARET_CHANGED')
                 if editor_hash(current,scope,b.target.app)!=proof['content']:
-                    if b.target.app=='hwp' and time.perf_counter()<deadline:
+                    # Wait for the exact previously reviewed pixels. A late
+                    # redraw must not silently change the approved selection.
+                    if (b.target.app=='hwp' or 'finish_only' in proof) and time.perf_counter()<deadline:
                         # The caret in this app can be reported as a single
                         # pixel. Wait for an exact match, never widen the mask.
                         time.sleep(.03)
@@ -543,7 +560,7 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         confirm_frame()
     valid()
     if scope:
-        require(same_editor(b,scope,_editor(win,b,caret_request is not None)),'CARET_CHANGED')
+        require(same_editor(b,scope,_editor(win,b,caret_request is not None or 'finish_only' in proof)),'CARET_CHANGED')
     return (b,scope,before) if return_image else (b,scope)
 
 
@@ -566,7 +583,7 @@ def dispatch_reviewed(win,b,action,baseline,proof):
         raise
 
 
-def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None,caret_request=None,drag_offer=None):
+def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=None,caret_request=None,drag_offer=None,finish_offer=None):
     validate(action)
     require(type(timeout) is int and 0<=timeout<=2000,'BAD_TIMEOUT')
     control=getattr(win,'control',None)
@@ -631,25 +648,32 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
         try:
             check(win)
             expected=t
-            if dragging and t.app=='paint':
-                # Only after dispatch can Paint prefix the exact reviewed title
-                # with its unsaved marker. Never carry this into another action.
+            note_save=t.app=='notepad' and action['op']=='save'
+            if (dragging and t.app=='paint') or (finish_offer and t.app=='notepad') or note_save:
+                # Only after dispatch can an application prefix the exact
+                # reviewed title with its unsaved marker.
                 require(win.active()==t.hwnd,'FOREGROUND_CHANGED')
                 label=win.caption(t.hwnd)
                 current=hashlib.sha256(label.encode('utf-8')).hexdigest()
                 if current!=t.title_digest:
-                    require(label.startswith('*') and
-                            hashlib.sha256(label[1:].encode('utf-8')).hexdigest()==t.title_digest,
-                            'CHECK_DOCUMENT_TITLE')
+                    markers=('*',) if t.app=='paint' else ('*','●','•')
+                    if note_save:
+                        require(document_title('notepad',action['document'],label) and any(
+                            hashlib.sha256((m+gap+label).encode('utf-8')).hexdigest()==t.title_digest
+                            for m in markers for gap in ('',' ')),'CHECK_DOCUMENT_TITLE')
+                    else:
+                        require(label.startswith(markers) and
+                                hashlib.sha256(label[1:].lstrip(' ').encode('utf-8')).hexdigest()==t.title_digest,
+                                'CHECK_DOCUMENT_TITLE')
                     expected=t._replace(title_digest=current)
             new=exact_binding(win,t.hwnd,t.app,expected.title_digest)
             if (new.target!=expected or new.process_start!=b.process_start or new.dpi!=b.dpi or
                     new.calculator_content!=b.calculator_content):
                 raise ValueError('TARGET_CHANGED')
             if dragging:require(new.client==b.client,'TARGET_CHANGED')
-            activity=win.activity() if handoff or caret_transition or drag_offer else None
+            activity=win.activity() if handoff or caret_transition or drag_offer or finish_offer else None
             post_scope=_editor(win,new,caret_transition) if scope else None
-            captured=stamp(win) if handoff or drag_offer else None
+            captured=stamp(win) if handoff or drag_offer or finish_offer else None
             after=stable_frame(win,new)
             if action['op']=='move' or dragging:
                 _,x,y=win.activity()
@@ -662,9 +686,11 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                 result['offset_reached']=caret_guard.verify(win,new,location)==expected_offset
                 if not same_editor(new,post_scope,_editor(win,new,caret_transition)):raise ValueError('FOCUS_CHANGED')
         except (ValueError,OSError) as err:
-            if (str(err) in ('GUI_BUSY','FOCUS_UNKNOWN','FOCUS_CHANGED') and win.active()==t.hwnd
+            name_transition=((finish_offer or action['op']=='save') and t.app=='notepad'
+                             and str(err)=='Window title mismatch')
+            if ((str(err) in ('GUI_BUSY','FOCUS_UNKNOWN','FOCUS_CHANGED') or name_transition) and win.active()==t.hwnd
                     and time.perf_counter()<deadline):
-                if cell_transition or caret_transition:candidate=None
+                if cell_transition or caret_transition or finish_offer:candidate=None
                 time.sleep(.012)
                 continue
             result['status']='CHECK_TARGET_AGAIN'
@@ -725,11 +751,11 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                      editor_hash(after,scope,new.target.app)!=proof['content'])
             result['editor_box']=post_scope[0]
             result['editor_caret']=caret_box(post_scope)
-            if cell_transition or caret_transition:
+            if cell_transition or caret_transition or finish_offer:
                 # The insertion point can advance before the last glyph is
                 # painted. A selection border may move. Never replay a key.
                 if first_activity is None:first_activity=activity
-                field='grid_frames' if cell_transition else 'caret_frames'
+                field='grid_frames' if cell_transition or cell_guard else 'caret_frames'
                 result[field]=result.get(field,0)+1
                 result['settled']=False
                 if activity!=first_activity or win.activity()!=activity:
@@ -737,7 +763,9 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                     return result,after
                 now=time.perf_counter()
                 eligible=changed and scope[0]==post_scope[0] and (
-                    new.focus_class=='excel7' if cell_transition else result['offset_reached'])
+                    new.focus_class=='excel7' if cell_transition else
+                    new.focus_class=='excel6' if cell_guard else
+                    result['offset_reached'])
                 if eligible:
                     if cell_transition:
                         state=(new,post_scope,rgb_digest(after,tuple(post_scope[0])))
@@ -756,6 +784,18 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                 if not result['settled']:
                     time.sleep(min(.025,deadline-now))
                     continue
+                if finish_offer:
+                    require(new.client==b.client and win.activity()==activity,'USER_ACTIVE')
+                    remaining(win,proof)
+                    remaining(win,captured)
+                    check(win)
+                    op='commit_cell' if cell_guard else 'save'
+                    document=(cell_guard or caret_request)['document']
+                    new_proof=ticket(win,new,after,activity,post_scope,at=captured)
+                    new_proof['finish_only']=digest([op,document])
+                    finish_offer(bind_editor(new_proof,after,post_scope))
+                    result.update(changed=True,status='REVIEW_TYPED_TEXT',next_action=op)
+                    return result,after
             if action['op']=='navigate':
                 # A moving caret can be observed, but a key delivery alone
                 # cannot prove that it arrived at the requested semantic place.
@@ -1005,10 +1045,14 @@ def parse(plan,execute):
                     'NAMED_ACTION_REQUIRED')
             require(plan.get('preview') and not plan.get('crop'),'FULL_TARGET_REVIEW_REQUIRED')
     elif plan.get('op')=='act':
-        keys.update({'ticket','action','prepare_drag'})
+        keys.update({'ticket','action','prepare_drag','prepare_finish'})
         require(execute,'EXECUTE_REQUIRED')
         require(plan.get('preview') or 'expect' in plan or 'expect_digit' in plan,'RESULT_CHECK_REQUIRED')
         validate(plan.get('action'))
+        if 'prepare_finish' in plan:
+            require(plan['prepare_finish'] is True and plan['action']['op']=='type' and
+                    ('cell_guard' in plan or 'caret_guard' in plan) and 'prepare_drag' not in plan,
+                    'GUARDED_TYPE_REQUIRED')
         if 'prepare_drag' in plan:
             require(type(plan['prepare_drag']) is bool and plan['action']['op']=='drag','PAINT_DRAG_ONLY')
         if plan['action']['op']=='drag':
@@ -1162,9 +1206,11 @@ def act_plan(win,proof,plan,handoff=None):
         return None if result.get('reason') in ('AMBIGUOUS_TEXT','INCONCLUSIVE_DIGIT') else result.get('verified')
     expect='expect' in plan or 'expect_digit' in plan
     preparing_drag=plan.get('prepare_drag',False)
-    require(not preparing_drag or handoff is not None,'PAINT_DRAG_ONLY')
+    finishing=plan.get('prepare_finish',False)
+    require(not (preparing_drag or finishing) or handoff is not None,'HANDOFF_REQUIRED')
     outcome,image=apply_once(win,proof,plan['action'],timeout=1200,
-                             verify=verify if expect else None,handoff=None if preparing_drag else handoff,
+                             verify=verify if expect else None,handoff=None if preparing_drag or finishing else handoff,
+                             finish_offer=handoff if finishing else None,
                              drag_offer=handoff if preparing_drag else None,click_guard=plan.get('click_guard'),
                              cell_guard=plan.get('cell_guard'),caret_request=plan.get('caret_guard'))
     phase('analyze')
@@ -1223,7 +1269,7 @@ def run_cli(win,args,plan,out,start):
     next_drag=[]
     if args.execute:
         proof=consume(plan['ticket'])
-        outcome=act_plan(win,proof,plan,next_drag.append if plan.get('prepare_drag') else None)
+        outcome=act_plan(win,proof,plan,next_drag.append if plan.get('prepare_drag') or plan.get('prepare_finish') else None)
     else:
         proof,outcome=view_plan(win,plan)
     check(win)
