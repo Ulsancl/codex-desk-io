@@ -1,0 +1,28 @@
+{
+  "scenario": "One new approved Excel workbook. Real stdio MCP process and foreground application. No UI history, user data, screenshots or input text included.",
+  "runs": 1,
+  "application_start_included": false,
+  "client_approval_measured": false,
+  "overall_ms": 23104.81,
+  "server_start_ms": 230.24,
+  "agent_review_intervals_ms": [
+    12131.3,
+    4881.51,
+    4299.85
+  ],
+  "request_ms": [
+    188.76,
+    453.22,
+    133.87,
+    491.8,
+    197.04
+  ],
+  "request_sum_ms": 1464.69,
+  "reviews_sum_ms": 21312.66,
+  "other_ms": 97.22,
+  "grid_frames": 3,
+  "only_save": true,
+  "file_reopened": true,
+  "all_seven_values_match": true,
+  "test_window_closed": true
+}
