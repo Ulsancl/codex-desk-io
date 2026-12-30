@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "goals": [
+    {"id": "screen", "kind": "scene", "image": "board", "plan": "markers"},
+    {"id": "audit", "kind": "compare", "plan": "registry"},
+    {"id": "review", "kind": "report", "needs": ["screen", "audit"],
+     "plan": "review", "sources": {"panel": "board", "log": "log"}}
+  ]
+}

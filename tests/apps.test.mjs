@@ -12,10 +12,13 @@ test('declared profiles are never counted as installed or approved apps',()=>{
   const r=run('--json');
   assert.equal(r.status,0,r.stderr);
   const data=JSON.parse(r.stdout);
-  assert.equal(data.count,18);
+  assert.equal(data.count,19);
   assert.deepEqual([data.installedAppsChecked,data.screenTested,data.inputTested,data.permissionChecked],
     [false,false,false,false]);
-  assert.equal(data.applications.filter(a=>a.experimental).length,4);
+  assert.equal(data.applications.filter(a=>a.experimental).length,5);
+  const probe=data.applications.find(a=>a.id==='vscode');
+  assert.deepEqual(probe.actions,[]);
+  assert.ok(probe.conditions.includes('접근성 지점 확인만 가능'));
   const calc=data.applications.find(a=>a.id==='lo_calc');
   assert.ok(calc.conditions.includes('click_guard 필수'));
   assert.ok(!calc.actions.includes('한 줄 입력')&&!calc.actions.includes('저장'));

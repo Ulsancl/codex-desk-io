@@ -28,7 +28,7 @@ def read(path,plan,*,values=False):
     return data
 
 
-def collect(request,sources):
+def collect(request,sources,*,reader=None):
     """Only command-line arguments can name files. No indirect files or URI loads."""
     evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind','interval_label'))
     require(request.get('value_kind','number') in ('number','text'),'BAD_VALUE_KIND')
@@ -76,7 +76,7 @@ def collect(request,sources):
         item=entry.copy()
         path=paths[item['id']]
         kind=Path(path).suffix.lower()
-        source=read_local(path,{kind},min(remaining,32*MIB))
+        source=(reader or read_local)(path,{kind},min(remaining,32*MIB))
         remaining-=len(source)
         if item.get('layout')=='matrix':
             fields=matrix_source.unpack(request,item,kind,source)

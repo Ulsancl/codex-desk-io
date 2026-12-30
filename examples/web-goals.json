@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "goals": [
+    {"id": "page", "kind": "web", "page": "browser", "url": "https://example.org/review"},
+    {"id": "picture", "kind": "scene", "image": "board", "plan": "visual"},
+    {"id": "review", "kind": "report", "plan": "review", "sources": {"panel": "board"},
+     "pages": {"log": "page"},
+     "figures": [{"source": "panel", "scene": "picture", "caption": "검토 현황 예시 화면"}]}
+  ]
+}

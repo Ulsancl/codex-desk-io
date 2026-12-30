@@ -1,5 +1,9 @@
 # Jarvis IO 측정 기록
 
+## v17 통합 실행 엔진
+
+같은 Windows PC에서 [새 작업의 실행 시간과 재개 확인](engine-v17.md)을 측정했다. 화면 표식과 기록표 대조, 세 파일 생성과 재확인의 중앙값은 v16에서 3.472초, v17에서 2.520초였다. Chrome 실시간 접속과 Office 창 조작, 사용자 승인 시간은 포함하지 않는다.
+
 ## v16 공개 웹 조사부터 세 문서 저장까지
 
 같은 Windows 노트북에서 2024년, 2026년, 2027년 개기일식의 경로 폭과 지속 시간을 조사했다. [NASA 종합표](https://eclipse.gsfc.nasa.gov/SEgoogle/SEgoogle2021.html)와 [10년 표](https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html)의 표기 차이를 보존하고 [2027년 중심선 좌표](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html)에서 최대식과 최장 개기의 위치를 확인했다. [ESA 지도](https://www.esa.int/media/2026-2028-solar-eclipses-crossing-spain)의 띠 색과 경로를 판독하고 2028년 금환일식을 개기일식과 구분했다. ESA 이미지 파일의 다운로드 승인이 없어 문서에는 판독 내용과 링크를 넣었다.

@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='16.0.0'
+VERSION='17.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -118,8 +118,17 @@ ACT=obj({**REVIEW,'timing':TIMING,'ticket':STR,'action':ACTION,'prepare_next':BO
          'prepare_drag':{'type':'boolean','description':'Paint drag only. After a stable result optionally offer one drag in the same area. Review the full returned image before deciding on the next stroke. No input is sent automatically.'},
          'prepare_save':{'type':'boolean','description':'Excel commit_cell only. Wait for matching grid frames and optionally issue a ticket limited to saving that exact workbook. No automatic save. Require an approved save and review the result first.'},
          'click_guard':CLICK_GUARD,'cell_guard':CELL_GUARD,'caret_guard':CARET_GUARD},['ticket','action'])
+GOAL_PLAN=obj({'schema':{'type':'integer','enum':[1]},
+               'goals':{'type':'array','items':{'type':'object'},'minItems':1,'maxItems':32}},
+              ['schema','goals'])
+RUN=obj({'plan':GOAL_PLAN,'out':STR,'resume':BOOL,'timing':TIMING,'jobs':{'type':'integer','minimum':1,'maximum':4},
+         'inputs':{'type':'array','minItems':1,'maxItems':64,
+                   'items':obj({'id':STR,'path':STR},['id','path'])}},['plan','inputs','out'])
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
+    tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
+         obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
+    tool('run_goals','Execute only approved local file goals (compare, report, web snapshot, scene, confirm, find). Explicit absolute input paths and a new absolute output directory are required. Resume only after checking the reason for stopping. No live web, window access or desktop input. Returns verified counts and relative outputs.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. LibreOffice clicks need click_guard on both calls. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
@@ -129,6 +138,8 @@ TOOLS=[
 def capabilities():
     result={'server':SERVER_NAME,'version':VERSION,'transport':'stdio','window_access':False,
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
+    result['engine']={'schema':1,'max_jobs':4,'file_goals':['compare','report','web','scene','confirm','find'],
+                      'desktop_in_run':False}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
                     'button':'left','requires_area':True,'cross_window':False}
@@ -144,8 +155,9 @@ def capabilities():
     except (ImportError,RuntimeError,OSError):
         pass
     result['applications']={app:{'extensions':list(spec.extensions),'actions':list(spec.actions),'folder_required':app in HANCOM,
-                            'experimental':app in LIBREOFFICE,'requires_click_guard':app in LIBREOFFICE,
-                            'requires_window_id':app in LIBREOFFICE,
+                            'experimental':app in LIBREOFFICE or app=='vscode','requires_click_guard':app in LIBREOFFICE,
+                            'requires_window_id':app in LIBREOFFICE or app=='vscode',
+                            'controls_only':app=='vscode',
                             'navigation':sorted(NAV_KEYS) if 'navigate' in spec.actions else [],
                             'editor_only':app in ('word','excel','notepad','hwp','hword','hcell'),
                             'text_extensions':(['.hwpx'] if app=='hwp' else
@@ -176,7 +188,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('plan_goals','run_goals','locate','observe','act') and isinstance(args,dict)
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -202,6 +214,15 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
+        if name in ('plan_goals','run_goals'):
+            self.discard()
+            phase('plan' if name=='plan_goals' else 'execute')
+            scripts=str(Path(__file__).resolve().parents[2]/'scripts')
+            if scripts not in sys.path:sys.path.insert(0,scripts)
+            from engine import from_mcp
+            from local_files import safe_error
+            try:return from_mcp(name,args,self.cancelled)
+            except Exception as exc:raise ValueError(safe_error(exc)) from None
         require(name in ('locate','observe','act'),'UNKNOWN_TOOL')
         # Keep the foreground adapter out of discovery and health checks.
         import native
@@ -333,7 +354,7 @@ class Session:
                     content.append({'type':'image','mimeType':'image/png','data':image})
                 for item in previews:
                     content.append({'type':'image','mimeType':'image/png','data':item['png']})
-                out['result']={'content':content,'isError':False}
+                out['result']={'content':content,'isError':result.get('status')=='stopped'}
             except Exception as exc:
                 self.discard()
                 reason=str(exc)
@@ -413,7 +434,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -438,7 +459,9 @@ UNPARSABLE=object()
 
 
 def respond(session,req,writer,received_ns=None):
-    timer=threading.Timer(12,os._exit,args=(124,))
+    engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
+            isinstance(req.get('params'),dict) and req['params'].get('name')=='run_goals')
+    timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()
     try:

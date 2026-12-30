@@ -77,14 +77,14 @@ def note(data,n):
         start=end+1
 
 
-def confirm(plan,book,doc,memo):
+def confirm(plan,book,doc,memo,*,reader=None):
     pos=validate(plan)
     specs=[('xlsx',book,lambda d:excel(d,plan,pos)),('docx',doc,lambda d:word(d,plan['paragraph'])),
            ('txt',memo,lambda d:note(d,plan['line']))]
     result={}
     for ext,path,check in specs:
         try:
-            value=check(read_local(path,{'.'+ext},8*MIB if ext=='txt' else 32*MIB))
+            value=check((reader or read_local)(path,{'.'+ext},8*MIB if ext=='txt' else 32*MIB))
             result[ext]='missing' if not value else 'match' if value==plan['expected'] else 'different'
         except Exception as e:result[ext]=safe_error(e)
     return dict(read_only=True,verified=all(v=='match' for v in result.values()),files=result)
