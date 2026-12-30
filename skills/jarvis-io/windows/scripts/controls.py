@@ -44,11 +44,41 @@ def _contains(parent,child):
     return l<=child[0]<child[2]<=r and t<=child[1]<child[3]<=b
 
 
+def click_spec(guard,size=(65536,65536)):
+    """A label comparison, not a UIA action. Accept only a fully bounded client button."""
+    require(type(guard) is dict and set(guard)=={'role','point','box','name_is'} and
+            type(guard['role']) is str and guard['role'] in LABEL_ROLES,'BAD_CLICK_GUARD')
+    item=dict(id='expected',role=guard['role'],point=guard['point'],
+              within=guard['box'],name_is=guard['name_is'])
+    validate([item],size)
+    require(guard['name_is']==guard['name_is'].strip(),'BAD_CLICK_GUARD')
+    return item
+
+
+def confirm_click(win,binding,guard):
+    l,t,r,b=binding.target.bounds
+    item=click_spec(guard,(r-l,b-t))
+    x,y,w,h=guard['box']
+    require(_contains(binding.client,(l+x,t+y,l+x+w,t+y+h)),'OUTSIDE_CLIENT')
+    px,py=guard['point']
+    hit=_hit(win,binding,l+px,t+py)
+    require(win.enabled(hit),'CONTROL_GUARD_FAILED')
+    record=inspect(win,binding,[item])['controls'][0]
+    require(record.get('status')=='observed' and record.get('box')==guard['box'] and
+            record.get('name_matches') is True and record.get('role_matches') is True and
+            record.get('enabled') is True,'CONTROL_GUARD_FAILED')
+    require(_hit(win,binding,l+px,t+py)==hit and win.enabled(hit),'HIT_CHANGED')
+    return hit
+
+
 def _hit(win,binding,x,y):
     from ctypes.wintypes import POINT
     require(_inside(binding.client,x,y),'OUTSIDE_CLIENT')
     child=win.hit(POINT(x,y))
     require(child and win.root(child,2)==binding.target.hwnd,'OCCLUDED')
+    if binding.calculator_content:
+        require(binding.target.app=='calculator' and binding.target.kind=='ApplicationFrameWindow' and
+                binding.calculator_content[0]==binding.focus==child,'CONTROL_OWNER_CHANGED')
     return child
 
 
@@ -78,9 +108,11 @@ def inspect(win,binding,items,*,provider=Automation):
                 points.append((x,y,child))
                 with client.element(x,y) as element:
                     check(win)
-                    info=client.read(element,target.pid)
-                    require(info.pid==target.pid,'CONTROL_OWNER_CHANGED')
+                    owner=binding.calculator_content[1] if binding.calculator_content else target.pid
+                    info=client.read(element,owner)
+                    require(info.pid==owner,'CONTROL_OWNER_CHANGED')
                     if info.native_hwnd:
+                        if binding.calculator_content:require(info.native_hwnd==child,'CONTROL_OWNER_CHANGED')
                         require(win.visible(info.native_hwnd) and win.root(info.native_hwnd,2)==target.hwnd,
                                 'CONTROL_CHANGED')
                     require(_inside(info.bounds,x,y),'CONTROL_CHANGED')

@@ -1,0 +1,39 @@
+{
+  "scope": "One locally owned Windows control fixture, then a new Windows Calculator. No user data or window identifiers.",
+  "controls": {
+    "ownWindow": true,
+    "role_checks": 52,
+    "protectedRefused": true,
+    "medianMs": 102.542,
+    "calls": [
+      100.996,
+      98.201,
+      102.807,
+      104.856,
+      102.277,
+      104.223
+    ],
+    "input": false,
+    "individualMedianMs": 149.5755,
+    "individualCalls": [
+      151.743,
+      145.92,
+      148.919,
+      142.193,
+      150.592,
+      150.232
+    ]
+  },
+  "calculator": {
+    "one_approved_click": true,
+    "prior_loaded_frame_matched": true,
+    "post_display_digit_verified": true,
+    "unattended_synthetic_task": true,
+    "approval_time_measured": false,
+    "screen_time_only": true,
+    "prepare_ms": 81.753,
+    "act_ms": 97.189,
+    "view_after_ms": 48.404,
+    "ticket_reissued": false
+  }
+}

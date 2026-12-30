@@ -133,8 +133,19 @@ class Automation:
         return Control(owner,ROLES.get(kind,'unknown'),(rect.left,rect.top,rect.right,rect.bottom),
                        bool(self._int(item,28+shift)),bool(self._int(item,26+shift)),handle.value or 0)
 
+    def refresh(self,item,owner):
+        # IUIAutomationElement::BuildUpdatedCache returns a new object.
+        # Fetch a fresh set before and after the scoped name check. The
+        # request only includes properties of this one element, never its name.
+        refreshed=V()
+        try:
+            _invoke(item,9,(V,PV),self.cache,c.byref(refreshed))
+            require(refreshed.value,'UIA_UNAVAILABLE')
+            return self.read(refreshed,owner)
+        finally:_release(refreshed)
+
     def matches(self,item,info,expected):
-        require(info.role in LABEL_ROLES and self.read(item,info.pid,current=True)==info,
+        require(info.role in LABEL_ROLES and self.refresh(item,info.pid)==info,
                 'CONTROL_CHANGED')
         name=V()
         try:
@@ -145,5 +156,5 @@ class Automation:
             matched=c.wstring_at(name,length)==expected
         finally:
             if name.value:api(self.automation,'SysFreeString',None,V)(name)
-        require(self.read(item,info.pid,current=True)==info,'CONTROL_CHANGED')
+        require(self.refresh(item,info.pid)==info,'CONTROL_CHANGED')
         return matched
