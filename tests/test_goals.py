@@ -252,6 +252,7 @@ class Work(unittest.TestCase):
         from unittest.mock import Mock
         win=Mock()
         win.observation_ready.return_value=True
+        win.active.return_value=84
         outcome=dict(hwnd=84,foreground=True)
         spec=dict(app='notepad',document='sample.txt')
         launch=Mock()
@@ -331,10 +332,14 @@ class Work(unittest.TestCase):
                 native.parse(dict(op='view',hwnd=5,**spec,**option),False)
 
     def test_focus_rebind(self):
+        from unittest.mock import Mock
+        win=Mock()
+        win.active.side_effect=[8,8,8,9]
+        win.observation_ready.return_value=True
         one=dict(hwnd=9,foreground=False)
         with patch('native.locate',side_effect=[one,dict(hwnd=10,foreground=True)]),patch('document_focus.focus') as fg:
             with self.assertRaisesRegex(ValueError,'TARGET_CHANGED'):
-                desktop_goal.ensure_window(None,dict(app='excel',document='x.xlsx'),lambda:None,focus=True)
+                desktop_goal.ensure_window(win,dict(app='excel',document='x.xlsx'),lambda:None,focus=True)
             fg.assert_called_once()
 
 

@@ -31,6 +31,12 @@ function fixture(t){
 }
 test('profile preview and check have no side effects',t=>{
   const {run,profile}=fixture(t);
+  const preview=run(['--default-preview']);
+  assert.equal(preview.status,0);
+  assert.match(preview.stdout,/default_tools_approval_mode = "prompt"/);
+  assert.match(preview.stdout,/tool_timeout_sec = 360/);
+  assert.doesNotMatch(preview.stdout,/auto|tools\.health|profile jarvis-io/);
+  assert.notEqual(run(['--default-preview','--install']).status,0);
   const {status,stdout}=run();
   assert.equal(status,0);
   assert.match(stdout,/^\[mcp_servers\.jarvis_io\]$/m);

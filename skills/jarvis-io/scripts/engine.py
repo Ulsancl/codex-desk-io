@@ -61,9 +61,9 @@ def bind(plan,goals,args):
         elif goal.kind=='web':
             from page_bridge import page_data
             page_data(inputs.json(spec['page'],MIB),spec['url'])
-        elif goal.kind=='scene':
-            import visual,picture
-            visual.validate(inputs.json(spec['plan']))
+        elif goal.kind in ('scene','percentages'):
+            import visual,picture,percent_labels
+            (visual if goal.kind=='scene' else percent_labels).validate(inputs.json(spec['plan']))
             for field in ('image','previous'):
                 if field in spec:require(inputs.paths[spec[field]].suffix.lower() in picture.FORMATS,'CHECK_IMAGE')
         elif goal.kind=='confirm':
@@ -90,7 +90,7 @@ def bind(plan,goals,args):
 def handoff(reason):
     if reason in ('ESC_STOPPED','CANCELLED','REQUEST_CANCELLED'):return 'wait_for_user'
     if reason in ('FILE_ACCESS_DENIED','ACCESS_DENIED'):return 'permission_required'
-    if reason in ('REVIEW_REQUIRED','SEARCH_REVIEW_REQUIRED','DOCUMENT_MISMATCH'):return 'review_evidence'
+    if reason in ('REVIEW_REQUIRED','SEARCH_REVIEW_REQUIRED','DOCUMENT_MISMATCH','PERCENT_REVIEW_REQUIRED'):return 'review_evidence'
     if reason in ('TARGET_CHANGED','TARGET_NOT_FOREGROUND','FOREGROUND_CHANGED','CHANGE_NOT_CONFIRMED',
                   'OPEN_UNCONFIRMED','CONTROL_MISMATCH','CONTROL_CHANGED'):return 'check_target'
     if reason in ('REPORT_OR_SOURCE_CHANGED','INCOMPLETE_OUTPUT','NOTE_CHANGED','RUN_OR_INPUT_CHANGED',
@@ -110,7 +110,7 @@ def schedule(goals,ctx,jobs,executor=run_tasks.execute):
     def lane(goal):
         if goal.kind=='window':return 'desktop'
         if goal.kind=='report':return 'writer'
-        if goal.kind=='scene':return 'vision'
+        if goal.kind in ('scene','percentages'):return 'vision'
         return None
 
     def one(goal):
@@ -219,6 +219,7 @@ def parser():
     for flag in ('input','open','desktop'):cli.add_argument('--'+flag,nargs=2,action='append',default=[])
     cli.add_argument('--focus',action='append',default=[])
     cli.add_argument('--out')
+    cli.add_argument('--recover-once',action='store_true')
     cli.add_argument('--jobs',type=int,default=3)
     cli.add_argument('--timeout',type=int,default=180)
     visibility=cli.add_mutually_exclusive_group()
@@ -234,6 +235,11 @@ def main():
         sys.stderr.buffer.write(encode(event)+b'\n')
         sys.stderr.buffer.flush()
     try:
+        if args.recover_once:
+            from recovery import supervise
+            code,result=supervise(args,sys.argv[1:],send)
+            sys.stdout.buffer.write(encode(result)+b'\n')
+            return code
         result=run(args,send if args.events else None)
         sys.stdout.buffer.write(encode(result)+b'\n')
         return 2 if result['status']=='stopped' else 0

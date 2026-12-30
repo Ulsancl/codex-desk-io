@@ -28,6 +28,7 @@ node jarvis.mjs --ocr run examples/web-goals.json --input board examples/markers
 | kind | 지정할 필드 | 검사 및 산출물 |
 |---|---|---|
 | `scene` | `image`와 [판독 범위](commands.md) `plan`, 선택 사항 `previous` | 영역별 글자, 표, 도형, 색상, 미리 보기. 이전 그림을 넘기면 공개한 범위의 바뀐 사각형과 현재 분석을 반환한다. |
+| `percentages` | `image`와 `plan`, 선택 사항 `require_literal` | [지정한 도표의 백분율](field-guide.md)을 여러 조건에서 대조하고 단위가 불확실한 숫자를 구별한다. |
 | `web` | `page`와 예상 `url` | [선택한 표](chrome-bridge.md)의 주소, 열, 행과 설명을 검사한다. 인터넷에 접속하지 않는다. |
 | `find` | [검색 계획](find.md) `plan`과 `sources` | 선택한 줄, 셀, 문단의 문구와 원문 위치를 검산한다. 검색은 기존 JS와 WebAssembly SIMD 자동 선택을 사용한다. |
 | `compare` | `plan`과 필요에 따라 `sources`, `pages` | [자료 대조](tables.md)의 키와 단위별 판정, 누락과 불일치를 반환한다. |
@@ -42,6 +43,8 @@ node jarvis.mjs --ocr run examples/web-goals.json --input board examples/markers
 `find`에서 `require_unique: true`를 지정하면 모든 범위에서 각 문구가 한 번씩 확인될 때만 다음 단계로 간다. 위치 확인만으로 사실의 진위를 판정할 수 없다. 중단된 경우 `reason`과 `handoff`를 읽는다. 사용자 결정, 접근 권한, 자료 불일치, 대상 창과 저장 파일 문제를 구별해서 처리한다.
 
 ## 진행과 중단
+
+사용자가 중단 복구까지 요청한 새 로컬 파일 작업에는 [한 번만 복구하는 방법](field-guide.md)의 `--recover-once`를 선택할 수 있다. CLI에서만 지원한다.
 
 Windows에서 화면 오른쪽 위에 현재 단계, 완료 개수와 시간을 표시한다. 이 표시는 포커스를 가져오지 않는다. `--events`는 원문을 빼고 단계와 시간을 표준 오류에 출력한다. `--headless`는 표시만 끈다. `overlay`가 `unavailable`이면 진행 표시가 뜨지 않은 것이다. Esc를 누르면 새 작업을 중지한다. 이미 시작한 문서 생성이나 저장 호출은 다음 확인 지점까지 시간이 걸릴 수 있다. 기본 시간 제한은 180초로 `--timeout`에 1~900초를 지정한다. 취소는 실행 중인 데이터 저장을 되돌리지 않는다.
 

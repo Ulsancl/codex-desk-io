@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "goals": [
+    {"kind": "percentages", "id": "chart", "image": "chart", "plan": "labels", "require_literal": true}
+  ]
+}

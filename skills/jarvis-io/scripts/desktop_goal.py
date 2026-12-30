@@ -97,6 +97,17 @@ def launch(spec,document):
     return subprocess.Popen([str(program),str(path)],shell=False,cwd=program.parent,close_fds=True)
 
 
+def wait_ready(win,check,*,allowed=None,seconds=2.5):
+    """Bounded read-only wait. No input or repeated activation during handoff."""
+    end=time.monotonic()+seconds
+    while True:
+        check()
+        if allowed is not None:require(win.active() in allowed,'FOREGROUND_CHANGED')
+        if win.observation_ready():return
+        require(time.monotonic()<end,'USER_ACTIVE')
+        time.sleep(.024)
+
+
 def ensure_window(win,spec,check,*,opening=None,focus=False,launcher=launch,timeout=10):
     import native
     from document_focus import focus as activate
@@ -107,9 +118,14 @@ def ensure_window(win,spec,check,*,opening=None,focus=False,launcher=launch,time
     except ValueError as exc:
         if str(exc)!='TARGET_NOT_FOUND' or not opening:raise
         check()
-        require(win.observation_ready(),'USER_ACTIVE')
+        wait_ready(win,check)
+        # The user could have opened the same file while the pointer was active.
+        try:native.locate(win,query)
+        except ValueError as error:
+            if str(error)!='TARGET_NOT_FOUND':raise
+        else:raise ValueError('CLOSE_OR_SELECT_EXISTING_TARGET')
         # Exactly one opening attempt. Only observation is retried.
-        process=launcher(spec,opening)
+        launcher(spec,opening)
         opened=True
         until=time.monotonic()+timeout
         while True:
@@ -125,8 +141,20 @@ def ensure_window(win,spec,check,*,opening=None,focus=False,launcher=launch,time
         # A matching caption alone does not establish identity of a file on disk.
         require(not opening,'CLOSE_OR_SELECT_EXISTING_TARGET')
     check()
-    if focus and not found['foreground']:
-        activate(win,dict(**spec,hwnd=found['hwnd']))
+    if focus:
+        target=found['hwnd']
+        identity=win.owner(target)
+        start=win.active()
+        wait_ready(win,check,allowed={start,target})
+        require(win.owner(target)==identity,'TARGET_CHANGED')
+        if win.active()!=target:
+            try:activate(win,dict(**spec,hwnd=target))
+            except ValueError as exc:
+                # Activation changes the last-input stamp on some Office versions.
+                # Only re-observe if the exact requested window already has focus.
+                if str(exc)!='USER_ACTIVE' or win.active()!=target:raise
+        wait_ready(win,check,allowed={target})
+        require(win.owner(target)==identity,'TARGET_CHANGED')
     check()
     final=native.locate(win,query)
     require(final['hwnd']==found['hwnd'],'TARGET_CHANGED')

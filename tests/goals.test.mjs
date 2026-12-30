@@ -43,6 +43,23 @@ test('isolated function reads one visible table, header and explicitly requested
     table:{headers:['Code','Count'],rows:[['한글 표','03']]}});
   assert.equal(read(false).figures.length,0);
 });
+test('page table opt-in includes below-fold rows but never CSS-hidden rows',()=>{
+  const {scope,selected}=fixture();
+  const evaluate=(mode)=>vm.runInNewContext('('+readTable.toString()+')(1,false,'+mode+',true)',scope);
+  selected.rows[1].cells[0].getBoundingClientRect=()=>({left:1,top:1200,right:101,bottom:1250,width:100,height:50});
+  assert.equal(evaluate(false).problem,'clipped');
+  assert.equal(evaluate(true).table.rows[0][0],'한글 표');
+  selected.rows[1].cells[0].checkVisibility=()=>false;
+  assert.equal(evaluate(true).problem,'clipped');
+});
+test('USGS hidden accordion yields local diagnostic without opening a panel',()=>{
+  const {scope,selected}=fixture();
+  scope.location={hostname:'www.usgs.gov',href:'https://www.usgs.gov/topic'};
+  selected.checkVisibility=()=>false;
+  const result=vm.runInNewContext('('+readTable.toString()+')(1,false,true,true)',scope);
+  assert.equal(result.problem,'overview');
+  assert.equal(result.table,undefined);
+});
 test('rejects mixed controls, hidden content, malformed headers, merged cells and unsuitable locations',()=>{
   for(const fields of [{isContentEditable:true},{rowSpan:2},{colSpan:3},{querySelector:()=>({})},
     {closest:()=>({})},{checkVisibility:()=>false},{getBoundingClientRect:()=>({top:980})}]){

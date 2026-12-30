@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v18에서는 공개 도표의 백분율을 묶어 판독하고 파일 작업이 비정상 종료되면 한 번만 복구할 수 있습니다.** [Codex 기본 연결과 실행 예제](skills/jarvis-io/references/field-guide.md)에서 설정 미리 보기와 복구 조건을 확인하세요. [실제 자료와 Windows 앱으로 진행한 시험](bench/field-v18.md)은 데이터 수집, 도표 판독, 앱 저장과 접근 제한을 구분합니다.
+
 **v17의 [통합 실행 엔진](skills/jarvis-io/references/engine.md)**은 [예제 목표](examples/goals.json) 하나로 그림 분석부터 스프레드시트, 보고서와 요약문 확인까지 진행합니다. `node jarvis.mjs run examples/goals.json --plan`으로 필요한 자료와 순서를 먼저 살펴보세요. Windows 진행 표시, 검증 후 재개, CLI MCP와 선택형 [Chrome 표 전달](skills/jarvis-io/references/chrome-bridge.md)을 지원합니다. 확장은 별도로 설치해야 하며 설치 도구는 Chrome 설정을 변경하지 않습니다.
 
 **v16의 새 작업 흐름**은 [웹 원문에서 세 문서까지](skills/jarvis-io/references/research-workflow.md) 이어집니다. Chrome에서 필요한 행과 문장, 그림 위치를 찾고, Excel·Word·메모장에서 입력과 저장을 따로 검토합니다. `node jarvis.mjs confirm`으로 세 파일의 같은 문장을 한 번에 확인합니다. [개기일식 조사 실측과 접근 제한](bench/README.md)
