@@ -2,6 +2,17 @@ import {readTable,endpoint} from './selection.mjs';
 const ui=id=>document.getElementById(id);
 const say=message=>{ui('status').textContent=message};
 let payload;
+const errors={
+  address:'공개 HTTPS 주소와 표 번호를 확인하세요. 검색 조건과 #이 있는 주소는 제외합니다.',
+  clipped:'일부 행이 화면 밖이거나 숨겨져 있습니다. 화면 밖 행 포함을 선택하거나 표 전체가 보이게 조정하세요.',
+  position:'표 번호가 맞는지 확인하고 화면 밖 행 포함을 선택하세요.',
+  overview:'USGS 본문이 접혀 있을 수 있습니다. 페이지에서 Overview + 를 펼친 뒤 화면 밖 행 포함을 선택하세요.',
+  missing:'열려 있는 표를 찾지 못했습니다. 본문을 펼치고 실제 표가 있는 탭에서 다시 시도하세요.',
+  controls:'입력란이나 숨김 요소가 포함된 표는 읽을 수 없습니다.',
+  size:'최대 본문 250행, 32열, 셀당 240자 범위의 표만 읽을 수 있습니다.',
+  shape:'병합 셀이 없고 첫 행이 고유한 열 이름인 표를 선택하세요.',
+  unsupported:'이 화면에서 표의 표시 상태를 확인하지 못했습니다.'
+};
 function clear(){
   ui('review').hidden=true;
   ui('preview').textContent='';
@@ -15,16 +26,18 @@ ui('read').onclick=async()=>{
   try{
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
     const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readTable,
-      args:[ui('index').valueAsNumber,ui('figures').checked]});
+      args:[ui('index').valueAsNumber,ui('figures').checked,ui('whole').checked,true]});
     const page=frame?.result;
-    if(frame.frameId!==0||!page||page.url!==tab.url)throw Error();
+    if(frame?.frameId!==0||!page)return say(errors.unsupported);
+    if(page.problem)return say(errors[page.problem]||errors.unsupported);
+    if(page.url!==tab.url)return say('탭 주소가 바뀌었습니다. 원하는 탭에서 다시 열어 주세요.');
     const raw=JSON.stringify(page);
     if(new Blob([raw]).size>1048576)throw Error();
     ui('preview').textContent=JSON.stringify(page,null,2);
     payload=raw;
     ui('review').hidden=false;
-    say('전송 전입니다. 표의 모든 행을 확인하세요.');
-  }catch{say('주소와 표 번호를 확인하세요. 병합 셀과 입력란이 없는 작은 공개 표만 지원합니다.')}
+    say('본문 '+page.table.rows.length+'행, '+page.table.headers.length+'열입니다. 전송 전 내용을 확인하세요.');
+  }catch{say('Chrome에서 이 탭을 읽지 못했습니다. 공개 웹사이트에서 확장을 다시 열어 주세요.')}
   finally{ui('read').disabled=false}
 };
 ui('save').onclick=()=>{

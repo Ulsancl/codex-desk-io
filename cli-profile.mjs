@@ -1,22 +1,22 @@
 #!/usr/bin/env node
-// Separate profile only. Never edits config.toml, trust, sandbox or existing profiles.
+// Dedicated profile installation and optional default preview. Never edits config.toml.
 import {readFileSync,writeFileSync,lstatSync,existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {resolve,isAbsolute,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 
-const {values:v}=parseArgs({options:{install:{type:'boolean'},check:{type:'boolean'},
+const {values:v}=parseArgs({options:{install:{type:'boolean'},check:{type:'boolean'},'default-preview':{type:'boolean'},
   python:{type:'string'},help:{type:'boolean'}}});
 if(v.help){
-  console.log('node cli-profile.mjs [--python ABSOLUTE_PATH] [--install | --check]');
+  console.log('node cli-profile.mjs [--python ABSOLUTE_PATH] [--install | --check | --default-preview]');
   process.exit(0);
 }
 function requireLocal(p) {
   if(!isAbsolute(p)||/^[/\\]{2}/.test(p)||/[\x00-\x1f\x7f]/.test(p)||!lstatSync(p).isFile())
     throw Error('Expected a local file at an absolute path');
 }
-if(v.install&&v.check) throw Error('Choose a single mode');
+if([v.install,v.check,v['default-preview']].filter(Boolean).length>1) throw Error('Choose a single mode');
 const base=resolve(process.env.CODEX_HOME||resolve(homedir(),'.codex'));
 if(/^[/\\]{2}/.test(base)) throw Error('Expected a local CODEX_HOME');
 const local=process.env.LOCALAPPDATA||resolve(homedir(),'AppData','Local');
@@ -35,13 +35,16 @@ for(const name of ['jarvis_mcp.py','native.py','native_api.py','drag.py','window
   if(!readFileSync(installed).equals(readFileSync(resolve(source,name))))
     throw Error('First install or upgrade this release with install.mjs.');
 }
-const doc=[
-  '# Dedicated CLI-only profile. Start with codex --profile jarvis-io',
+const serverBlock=[
   '[mcp_servers.jarvis_io]',
   'command = '+JSON.stringify(py),
   'args = ["-I", "-B", "-X", "utf8", '+JSON.stringify(server)+', "--stdio"]',
-  'startup_timeout_sec = 15','tool_timeout_sec = 20',
-  'default_tools_approval_mode = "prompt"',
+  'startup_timeout_sec = 15','tool_timeout_sec = '+(v['default-preview']?360:20),
+  'default_tools_approval_mode = "prompt"'
+];
+const doc=[
+  '# Dedicated CLI-only profile. Start with codex --profile jarvis-io',
+  ...serverBlock,
   '[mcp_servers.jarvis_io.tools.health]',
   'approval_mode = "auto"',
   ''
@@ -58,7 +61,9 @@ function matchesServer(existing){
     /^\[projects\.(?:'[^'\n]+'|"(?:[^"\\\n]|\\.)+")\]$/.test(line):
     /^trust_level = "(?:trusted|untrusted)"$/.test(line));
 }
-if(existsSync(dest)){
+if(v['default-preview']){
+  console.log(serverBlock.join('\n'));
+} else if(existsSync(dest)){
   requireLocal(dest);
   if(!matchesServer(readFileSync(dest,'utf8')))throw Error('Existing profile differs. Left untouched.');
   console.log('Jarvis IO MCP configuration matches. UI and server not tested.');

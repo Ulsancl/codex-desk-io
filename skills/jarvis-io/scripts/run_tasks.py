@@ -168,6 +168,19 @@ def execute(goal,ctx):
             require(set(result['matches'])=={'unique'},'SEARCH_REVIEW_REQUIRED')
         return result,details
     if kind=='scene':return scene(spec,inputs,step,ctx.progress.check)
+    if kind=='percentages':
+        import percent_labels,picture
+        step('decode')
+        path=inputs.paths[spec['image']]
+        image=picture.image_from_bytes(inputs.read(path,picture.FORMATS),path.suffix.lower())
+        step('inspect')
+        details=percent_labels.analyze(image,inputs.json(spec['plan']),ctx.progress.check)
+        states=Counter(row['status'] for row in details['regions'])
+        result=dict(ocr_calls=details['ocr_calls'],counts=dict(states),readings=details['regions'])
+        ctx.partial[goal.key]=result
+        require(not states['conflict'] and not states['unreadable'] and
+                not (spec.get('require_literal',True) and states['check_unit']),'PERCENT_REVIEW_REQUIRED')
+        return result,None
     if kind=='confirm':
         from confirm import confirm
         step('reopen')

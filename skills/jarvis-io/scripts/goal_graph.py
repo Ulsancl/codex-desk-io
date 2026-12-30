@@ -13,6 +13,7 @@ KINDS={
     'report':('plan','sources pages figures require_agreement','extract compare compose reopen'),
     'compare':('plan','sources pages require_agreement','extract compare'),
     'scene':('image plan','previous','decode inspect'),
+    'percentages':('image plan','require_literal','decode inspect'),
     'confirm':('plan xlsx docx txt','','reopen'),
     'web':('page','url','validate inspect'),
     'window':('target','','locate inspect'),
@@ -87,6 +88,7 @@ def compile_goals(plan):
             if name(item['scene']) not in deps:deps.append(item['scene'])
         require(type(g.get('require_agreement',False)) is bool,'CHECK_AGREEMENT')
         require(type(g.get('require_unique',False)) is bool,'CHECK_UNIQUE')
+        require(type(g.get('require_literal',False)) is bool,'CHECK_LITERAL')
         if g['kind']=='web':
             from page_bridge import public_url
             public_url(g.get('url'))

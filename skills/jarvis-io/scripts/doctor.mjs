@@ -56,7 +56,7 @@ export async function doctor({quick=false}={}){
     officeCopy:has(here,['office_edit.py','xml_edits.py','docx_edit.py','hwpx_reader.py','pptx_reader.py','package_io.py']),
     publicTables:has(home,['web/scripts/public-table.mjs','web/scripts/series.mjs','web/scripts/section.mjs','scripts/evidence.py']),
     fileModules:{
-      engine:has(here,['engine.py','goal_graph.py','run_state.py','run_tasks.py','desktop_goal.py','search_worker.mjs']),
+      engine:has(here,['engine.py','goal_graph.py','run_state.py','run_tasks.py','desktop_goal.py','search_worker.mjs','percent_labels.py','recovery.py']),
       chromeBridge:has(here,['page_bridge.py'])&&has(home,['web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),

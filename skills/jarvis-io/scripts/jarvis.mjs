@@ -13,7 +13,7 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
-  run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
+  run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume | --recover-once] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
   receive:'--extension ID --url URL --out NEW.json  선택한 Chrome 표를 한 번만 수신',
   confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
   check:'[--json]  이 PC의 구성과 예제 처리 결과를 한국어로 한 번에 확인',
