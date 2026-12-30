@@ -6,6 +6,8 @@
 $jarvis = Join-Path $HOME '.codex/skills/jarvis-io/scripts/jarvis.mjs'
 node $jarvis --version
 node $jarvis check
+node $jarvis apps
+node $jarvis apps excel
 node $jarvis doctor --quick
 node $jarvis doctor
 node $jarvis health

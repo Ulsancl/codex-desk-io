@@ -28,6 +28,7 @@ node jarvis.mjs check
 | 확인할 것 | 명령 | 의미 |
 |---|---|---|
 | 로컬 기능 종합 점검 | `node jarvis.mjs check` | 항목별 결과와 미실행 사유를 확인합니다. 자동 처리용 출력은 `check --json`입니다. |
+| Windows 앱별 기능 | `node jarvis.mjs apps` | 지원하는 확장자와 동작, 추가 확인 조건을 봅니다. `apps excel`처럼 하나만 고를 수 있습니다. |
 | 버전과 파일 구성 | `node jarvis.mjs doctor --quick` | 파일이 있는지 확인합니다. |
 | 메모리 처리 | `node jarvis.mjs selftest --quick` | 파일을 만들지 않고 SIMD와 문구, 시계열, 이미지 변화 분석을 시험합니다. |
 | 실행 환경 | `node jarvis.mjs doctor` | 엑셀, 워드, PDF 모듈과 OCR 언어를 불러봅니다. |
@@ -80,6 +81,8 @@ node jarvis.mjs tables compare examples/status-review.json --source panel exampl
 - 이전 CLI 프로필의 개별 승인과 프로젝트 신뢰 기록은 유지합니다. `codex --profile desk-io`는 호환 경로이며 새 프로필은 별도로 만듭니다. 원래 컴퓨터의 구성이나 접근 권한을 다른 PC에 복사하지 마세요.
 
 ## 독립 Windows 모드
+
+[앱별 지원표](skills/jarvis-io/windows/references/targets.md)에는 18개 유형이 있습니다. 이 중 LibreOffice Writer·Calc·Impress·Draw는 모의 창에서 시험한 실험 기능입니다. 실행 프로그램이 같은 경우 제품명과 문서명을 함께 대조하고, 확인되지 않은 좌표만으로 클릭하지 않습니다.
 
 입력 직전에도 화면 정보의 유효 시간을 검사합니다. 절전이나 시계 변경 후 이전 화면이 만료됐으면 다시 확인합니다. 이미 전송된 동작은 자동으로 반복하지 않습니다.
 
