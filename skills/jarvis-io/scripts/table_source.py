@@ -10,13 +10,12 @@ import re
 
 import evidence
 from grid_check import _extract,_rect,_visible
-from hwpx_reader import Hwpx
+from office_read import READERS,open_package
 from local_files import MIB,encode,require
 from package_io import Package
-from pptx_reader import Pptx
 import read_cached as wb
 
-FORMATS={'.xlsx','.docx','.pptx','.hwpx','.csv','.tsv','.pdf'}
+FORMATS={'.xlsx','.docx','.pptx','.hwpx','.hwp','.csv','.tsv','.pdf'}
 W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 X=wb.X
 LIMIT=20000
@@ -35,7 +34,7 @@ def validate(kind,plan):
     if kind=='.xlsx':
         required={'sheet','range'}
         optional.add('percent_columns')
-    if kind in ('.hwpx','.pptx','.docx'):
+    if kind in ('.hwpx','.hwp','.pptx','.docx'):
         required.add('table')
         if kind!='.docx':required.add('part')
     if kind=='.pdf':
@@ -214,13 +213,15 @@ def _docx(package,plan,rect):
 
 def _package(archive,plan,rect,kind):
     l,t,r,b=rect
-    reader=(Hwpx if kind=='.hwpx' else Pptx)(archive)
+    reader=READERS[kind](archive)
     i,index=plan['part'],plan['table']
     require(i<=len(reader.parts),'PART_NOT_FOUND')
     tables=reader.load(i)['tables']
     require(index<=len(tables),'TABLE_NOT_FOUND')
     grid=tables[index-1]
     require(r<=grid.columns and b<=grid.rows,'OUTSIDE_TABLE')
+    if kind=='.hwp':
+        require(not any(t<=y<=b and l<=x<=r for y,x in grid.unverified),'CHECK_HWP_FIELD')
     values=[[_scalar(grid.data[y,x]) if (y,x) in grid.data else None for x in range(l,r+1)]
             for y in range(t,b+1)]
     return values,_select_spans(grid.spans,rect,values),0
@@ -228,7 +229,7 @@ def _package(archive,plan,rect,kind):
 
 def _matrix(data,kind,plan,rect,depth,text_columns=()):
     if kind in ('.csv','.tsv'):return _delimited(data,kind,rect)
-    with closing(Package(data)) as archive:
+    with closing(open_package(data,kind)) as archive:
         if kind=='.xlsx':return _xlsx(archive,plan,rect,depth,text_columns)
         if kind=='.docx':return _docx(archive,plan,rect)
         return _package(archive,plan,rect,kind)
@@ -274,7 +275,7 @@ def inspect(data,kind,plan,*,text_columns=()):
         locator=(f"{plan['page']}쪽 표, {plan.get('dpi',120)}dpi, "
                  f"x {xs[0]}~{xs[-1]}, y {ys[0]}~{ys[-1]}")
     else:
-        key={'.hwpx':'구역','.pptx':'슬라이드'}.get(kind)
+        key={'.hwpx':'구역','.hwp':'구역','.pptx':'슬라이드'}.get(kind)
         first=f"{key} {plan['part']}, " if key else ''
         if 'table' in plan:first+=f"표 {plan['table']}, "
         locator=f'{first}{t}~{b}행, {l}~{r}열'

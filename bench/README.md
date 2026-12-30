@@ -1,5 +1,13 @@
 # Jarvis IO 측정 기록
 
+## HWP 5 저장본의 본문과 표
+
+프로그램에 포함된 작은 한글 양식 55개의 구조를 로컬에서 읽었다. 총 64구역, 최상위 문단 154개, 표 6개로 집계됐다. 표의 148개 위치 중 병합 기준 셀을 포함한 원래 칸은 115개였다. 필드나 해석하지 않는 컨트롤이 든 27칸은 검토 대상으로 남겼다. 표가 든 세 파일에서 공개 CLI와 모듈의 결과를 비교했다. 원본은 변경되지 않았다.
+
+별도 검증에서는 Windows의 [복합 저장소 읽기](https://learn.microsoft.com/en-us/windows/win32/api/coml2api/nf-coml2api-stgopenstorageonilockbytes)로 같은 자료의 메모리 사본을 열어 파일 머리 55개와 본문 스트림 64개의 모든 바이트를 대조했다. 읽은 바이트의 일치이며 모든 글자와 화면 배치를 검증한 결과는 아니다. [집계 수치](v13-hwp.json)만 공개하며 양식, 파일 이름과 내용은 배포하지 않는다.
+
+`python -I -B tests/test_hwp_binary.py`는 직접 구성한 예제만 사용한다. 섹터 크기 2종, 본문 압축 여부, 병합 표와 여러 구역, 보호 문서 거부, 범위 초과와 단어 위치를 확인한다. [한컴 공개 자료](https://swlab.hancom.com/support/downloadCenter/hwpOwpml)와 [Microsoft 복합 파일 구조](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/28488197-8193-49d7-84d8-dfd692418ccd)를 참고했다.
+
 ## Chrome에서 한 절의 본문과 그림·표 대조
 
 [NOAA 공개 문서](https://gml.noaa.gov/aggi/aggi.html)를 임시 Chrome 탭으로 열었다. 개발 중인 판독 함수로 같은 자료의 문단·그림·표를 각각 호출한 경우와 한꺼번에 읽은 경우를 8쌍 비교했다. 16회 모두 근거와 위치 결과가 같았다. 묶음 판독은 중앙값 30.21ms, 별도 판독 세 번은 59.76ms였다. 두 경우 모두 읽기 전후에 현재 주소와 제목을 확인했다. 탭 열기, 이미지 캡처, 승인·모델 시간은 제외했다.

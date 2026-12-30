@@ -20,7 +20,7 @@ node jarvis.mjs tables verify examples/status-review.json result-folder @inputs 
 
 ## 일반 교차표
 
-`sources`에서 필요한 자료마다 `"layout":"matrix"`를 사용한다. 엑셀·워드·한글 HWPX·파워포인트·PDF·CSV·TSV에는 기존 [표 선택](tables.md)의 `select`를 쓴다. 한 자료는 일반 목록, 다른 자료는 교차표로 지정해도 된다.
+`sources`에서 필요한 자료마다 `"layout":"matrix"`를 사용한다. 엑셀·워드·한글 HWP 5·HWPX·파워포인트·PDF·CSV·TSV에는 기존 [표 선택](tables.md)의 `select`를 쓴다. 한 자료는 일반 목록, 다른 자료는 교차표로 지정해도 된다.
 
 예를 들어 다음 자료는 첫 행에 월 이름, 첫 열에 품목, 가운데에 수량이 있는 엑셀 범위를 뜻한다. 전체 계획의 `dimensions`는 `["품목","월"]`, `measure`는 `"주문 수량"`으로 둔다.
 

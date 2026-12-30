@@ -1,6 +1,6 @@
 # 파일 속 표를 직접 비교해 보고서 만들기
 
-엑셀, 워드, 한글 HWPX, PowerPoint, PDF, CSV, TSV의 표에서 사용자가 지정한 부분을 읽는다. 숫자를 손으로 옮기지 않고 항목과 머리글, 단위, 기준 기간을 대조한다. [웹에서 얻은 공개 표](../web/references/tables.md)와 파일의 표도 한 번에 비교할 수 있다. 확인한 파일은 변경하지 않는다. 결과 폴더는 새로 만든다.
+엑셀, 워드, 한글 HWP 5·HWPX, PowerPoint, PDF, CSV, TSV의 표에서 사용자가 지정한 부분을 읽는다. 숫자를 손으로 옮기지 않고 항목과 머리글, 단위, 기준 기간을 대조한다. [웹에서 얻은 공개 표](../web/references/tables.md)와 파일의 표도 한 번에 비교할 수 있다. 확인한 파일은 변경하지 않는다. 결과 폴더는 새로 만든다.
 
 ## 상태·코드·안내 문구 비교
 
@@ -29,7 +29,7 @@ node jarvis.mjs tables verify examples/labels.json labels-out --source list exam
 |---|---|
 | Excel XLSX | `{"sheet":"대조","range":"B8:E13"}` |
 | Word DOCX | `{"table":1,"rows":[1,6],"columns":[1,4]}` |
-| 한글 HWPX | `{"part":1,"table":1,"rows":[1,6],"columns":[1,4]}` |
+| 한글 HWP 5·HWPX | `{"part":1,"table":1,"rows":[1,6],"columns":[1,4]}` |
 | PowerPoint PPTX | `{"part":2,"table":1,"rows":[1,6],"columns":[1,4]}` |
 | PDF의 글자층과 격자선 | `{"page":1,"dpi":168,"area":[161,597,1111,393],"shape":[6,4]}` |
 | PDF의 글자층과 지정한 경계 | `{"page":1,"dpi":144,"x":[60,260,460,660],"y":[80,160,240,320]}` |

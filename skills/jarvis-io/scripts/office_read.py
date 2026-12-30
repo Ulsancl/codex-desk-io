@@ -11,11 +11,17 @@ import unicodedata
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 from hwpx_reader import Hwpx
+from hwp_binary import Hwp,NOTICE
+from compound_storage import Compound
 from pptx_reader import Pptx
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from package_io import Package
 
-READERS={'.hwpx':Hwpx,'.pptx':Pptx}
+READERS={'.hwpx':Hwpx,'.pptx':Pptx,'.hwp':Hwp}
+
+
+def open_package(data,extension):
+    return Compound(data) if extension=='.hwp' else Package(data)
 
 
 def sequence(pair,maximum=50000):
@@ -165,9 +171,13 @@ def part(spec,reader,frames,share):
 def inspect(data,extension,plan):
     previews=validate(plan)
     require(extension in READERS,'UNSUPPORTED_OFFICE_TYPE')
-    with closing(Package(data)) as archive:
+    with closing(open_package(data,extension)) as archive:
         reader=READERS[extension](archive)
         out={'format':reader.kind,'unit':reader.unit,'count':len(reader.parts),'read_only':True}
+        if extension=='.hwp':
+            require(not any('charts' in p or 'images' in p for p in plan.get('parts',[])),'HWP_TEXT_AND_TABLES_ONLY')
+            out.update(notice=NOTICE,scope='body_paragraphs_and_top_level_tables',
+                       excluded=['images','charts','headers','notes','layout'])
         if plan.get('info'):return out
         require(all(p['number']<=len(reader.parts) for p in plan['parts']),'PART_NOT_FOUND')
         frames=[]
@@ -185,7 +195,7 @@ def inspect(data,extension,plan):
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(allow_abbrev=False,description=__doc__)
+    p=argparse.ArgumentParser(allow_abbrev=False,description=__doc__,epilog=NOTICE)
     p.add_argument('file')
     p.add_argument('plan')
     group=p.add_mutually_exclusive_group()

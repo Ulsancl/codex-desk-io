@@ -13,7 +13,7 @@ HERE=Path(__file__).resolve().parent
 if __package__ in ('',None):sys.path.insert(0,str(HERE))
 from evidence import ID,schema
 from local_files import MIB,decode,encode,read_local,require,safe_error
-from office_read import READERS,_locations
+from office_read import READERS,_locations,open_package
 from package_io import Package
 import table_source
 
@@ -136,7 +136,7 @@ def _segments(data,kind,field,selection):
                              else '\n' if e.tag in (W+'br',W+'cr') else '' for e in p.iter())
                 yield text,dict(paragraph=i)
     elif field=='parts':
-        with closing(Package(data)) as pkg:
+        with closing(open_package(data,kind)) as pkg:
             doc=READERS[kind](pkg)
             for index in selection:
                 require(index<=len(doc.parts),'PART_NOT_FOUND')
