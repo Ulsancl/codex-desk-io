@@ -344,6 +344,8 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
             b=exact_binding(win,active,app,expected)
             indicate(win,b,'observe')
             scope=_editor(win,b,bool(read_plan and 'caret_guard' in read_plan)) if editor else None
+            if compare:
+                compare.check_target(digest((b,scope[0] if scope else None)),win.tick64())
             box=selected_box(b,scope,read_plan) if not prepare and read_plan else None
             at=stamp(win) if prepare else None
             image=stable_frame(win,b,box)
@@ -941,7 +943,7 @@ def await_target(win,hwnd,timeout_ms):
         time.sleep(min(.025,deadline-now))
 
 
-def view_plan(win,plan,*,comparison=None):
+def view_plan(win,plan,*,comparison=None,change_wait=None):
     if 'expect_digit' in plan:
         require(plan['app']=='calculator','DIGITS_REQUIRE_CALCULATOR')
     hwnd,title=plan.get('hwnd'),plan.get('title_sha256')
@@ -960,7 +962,7 @@ def view_plan(win,plan,*,comparison=None):
         return {},result
     editor=plan.get('editor_only',False)
     proof,image=observe(win,plan['app'],title,hwnd,prepare=plan.get('prepare',False),
-                        editor=editor,read_plan=plan,compare=comparison is not None)
+                        editor=editor,read_plan=plan,compare=comparison)
     if 'click_guard' in plan:
         from controls import confirm_click
         phase('controls')
@@ -1007,6 +1009,23 @@ def view_plan(win,plan,*,comparison=None):
         options={k:plan[k] for k in ('regions','masks') if k in plan}
         if comparison is None:
             result=analyze(image,options,check=lambda:check(win))
+        elif change_wait is not None:
+            phase('change_wait')
+            def refresh():
+                check(win)
+                require(win.active()==hwnd,'FOREGROUND_CHANGED')
+                b=exact_binding(win,hwnd,plan['app'],title)
+                scope=win.editor(b) if editor else None
+                identity=digest((b,scope[0] if scope else None))
+                require(identity==proof['identity'],'COMPARISON_TARGET_CHANGED')
+                comparison.check_target(identity,win.tick64())
+                frame=stable_frame(win,b,selected_box(b,scope,plan))
+                if editor:
+                    require(same_editor(b,scope,win.editor(b)),'CARET_CHANGED')
+                    frame=frame.viewport(scope[0]) if isinstance(frame,WindowSlice) else frame.crop(scope[0])
+                check(win)
+                return frame,identity,win.tick64()
+            result=comparison.wait(image,options,proof['identity'],proof['tick'],lambda:check(win),refresh,change_wait)
         else:
             result=comparison.analyze(image,options,proof['identity'],proof['tick'],lambda:check(win))
     else:
