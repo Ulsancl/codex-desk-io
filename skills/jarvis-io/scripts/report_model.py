@@ -12,7 +12,7 @@ from local_files import MIB,read_local,require
 STATUS={'agree':'일치','single_origin':'원출처 한 곳','partial':'일부 누락','different':'값 차이',
         'missing':'자료 없음','duplicate':'중복','invalid':'표기 확인','incompatible':'기준 다름',
         'unexpected':'목록 외 항목'}
-CELL={'number':'수치','missing':'미집계','merged':'병합 셀','invalid':'표기 확인',
+CELL={'number':'수치','text':'문구','missing':'미집계','merged':'병합 셀','invalid':'표기 확인',
       'incompatible':'기준 다름','absent':'항목 없음'}
 REASONS={'basis':'대상 범위 다름','period':'기간 다름','unit':'단위 다름',
          'undated':'판본 날짜 미확인','newer_version':'기준일 이후 자료'}
@@ -45,10 +45,12 @@ def _typed(value):
             abs(Decimal(value))<10**15 and Decimal(str(float(value)))==Decimal(value))
 
 
-def _cell(samples,precision,unit):
+def _cell(samples,precision,unit,*,text=False):
     if not samples:return '항목 없음'
     if len(samples)>1:return f'중복 {len(samples):,}건'
     sample=samples[0]
+    if sample['state']=='text':return sample['value']
+    if text and sample['state']=='missing':return '표기 없음'
     if sample['state']!='number':return CELL[sample['state']]
     text=sample['value']
     if precision:return text
@@ -64,23 +66,27 @@ def _display(cell,unit):
     return format(value,f',.{digits}f')
 
 
-def _row(row,unit,independent,sources):
+def _row(row,unit,independent,sources,text=False):
     amounts=[s['value'] for values in row['samples'] for s in values if s['state']=='number']
     decimals=max((len(v.partition('.')[2]) for v in amounts),default=0)
     integer_digits=max((len(v.lstrip('-').partition('.')[0].lstrip('0')) for v in amounts),default=0)
     precision=any(not _typed(v) for v in amounts) or integer_digits+decimals>15
     status=row['status']
-    cells=[_cell(samples,precision,unit) for samples in row['samples']]
+    cells=[_cell(samples,precision,unit,text=text) for samples in row['samples']]
     for i,(src,samples) in enumerate(zip(sources,row['samples'])):
         # Give comparable units their original notation, but never silently
         # coerce values from different observation populations into a calculation.
-        if (src.get('reasons')==['basis'] and src['unit']==unit and len(samples)==1 and
+        if (not text and src.get('reasons')==['basis'] and src['unit']==unit and len(samples)==1 and
                 samples[0]['state']=='incompatible'):
             raw=samples[0]['raw'].strip()
             if len(raw)<=24 and all(c in '0123456789.,−-+%' for c in raw):cells[i]=raw+' (참고)'
     display=[_display(c,unit) for c in cells]
     method='fixed'
-    if (status in ('agree','different','partial','missing') and independent and
+    if text:
+        if (independent and status in ('agree','different') and
+                all(len(x)==1 and x[0]['state']=='text' for x in row['samples'])):
+            method='exact'
+    elif (status in ('agree','different','partial','missing') and independent and
             not (status=='different' and len(amounts)<len(cells))):
         if not precision:method='number'
         elif status in ('agree','different') and all(len(x)==1 and x[0]['state']=='number'
@@ -121,16 +127,18 @@ def build(plan,figures=()):
     items=[]
     originals=[]
     for row in evidence['rows']:
-        item=_row(row,evidence['unit'],len(groups)>1,sources)
+        item=_row(row,evidence['unit'],len(groups)>1,sources,evidence.get('value_kind')=='text')
         items.append(item)
         for i,samples in enumerate(row['samples'],1):
             for cell in samples:
                 # Use the original source row number, irrespective of cross-table order.
+                label_text=CELL[cell['state']]
+                if evidence.get('value_kind')=='text' and cell['state']=='missing':label_text='표기 없음'
                 originals.append(dict(key=row['key'],source=i,row=cell['row'] if cell['row'] is not None else '본문',
-                                      raw=cell['raw'] or '',status=CELL[cell['state']]))
+                                      raw=cell['raw'] or '',status=label_text))
     require(len(items)<=2000 and len(originals)<=8000,'REPORT_TOO_LARGE')
     decimals=max((item['decimals'] for item in items if not item['precision']),default=0)
-    context={k:evidence[k] for k in ('basis','as_of') if k in evidence}
+    context={k:evidence[k] for k in ('basis','as_of','value_kind') if k in evidence}
     return dict(title=evidence['title'],dimensions=evidence['dimensions'],unit=evidence['unit'],
                 measure=evidence['measure'],period=evidence['period'],summary=evidence['summary'],
                 sources=sources,items=items,raw=originals,figures=images,decimals=decimals,**context)
@@ -148,7 +156,8 @@ def word_table(model):
     names=[f'자료 {src["number"]}' for src in model['sources']]
     item_label=' / '.join(model['dimensions'])
     wide=len(names)>3
-    rows=[[item_label,*(['출처별 수치'] if wide else names),'판정']]
+    heading='출처별 문구' if model.get('value_kind')=='text' else '출처별 수치'
+    rows=[[item_label,*([heading] if wide else names),'판정']]
     for item in excerpt(model):
         cells=item['display']
         if wide:cells=['\n'.join(f'{n}   {v}' for n,v in zip(names,cells))]

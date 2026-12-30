@@ -29,7 +29,9 @@ def read(path,plan,*,values=False):
 
 def collect(request,sources):
     """Only command-line arguments can name files. No indirect files or URI loads."""
-    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of'))
+    evidence.schema(request,('title','measure','dimensions','period','unit','sources'),('expected','basis','as_of','value_kind'))
+    require(request.get('value_kind','number') in ('number','text'),'BAD_VALUE_KIND')
+    text_mode=request.get('value_kind')=='text'
     items=request['sources']
     require(type(items) is list and 2<=len(items)<=8,'BAD_SOURCE_COUNT')
     paths={}
@@ -43,11 +45,15 @@ def collect(request,sources):
                 and entry['id'] not in identifiers,'BAD_SOURCE_ID')
         key=entry['id']
         identifiers.add(key)
+        if text_mode:require(not {'power','conversion'}.intersection(entry),'TEXT_NO_CONVERSION')
         require('local' not in entry and ('select' in entry)!=('table' in entry),'CHECK_SOURCE_FORMAT')
         if 'select' not in entry:continue
         require(key in paths and 'locator' not in entry,'FILE_SELECTION_REQUIRED')
         selected.add(key)
         table_source.validate(Path(paths[key]).suffix.lower(),entry['select'])
+        if text_mode:
+            require(not entry['select'].get('percent_columns'),'TEXT_NO_CONVERSION')
+            _text_columns(entry)
     require(selected and selected==paths.keys(),'UNUSED_OR_MISSING_SOURCE')
     resolved=[]
     remaining=64*MIB
@@ -60,12 +66,21 @@ def collect(request,sources):
         kind=Path(path).suffix.lower()
         source=read_local(path,{kind},min(remaining,32*MIB))
         remaining-=len(source)
-        fields=table_source.inspect(source,kind,item.pop('select'))
+        fields=table_source.inspect(source,kind,item.pop('select'),text_columns=_text_columns(item) if text_mode else ())
         for axis in ('x','y'):fields.pop(axis,None)
         resolved.append(item|fields)
     plan=request|{'sources':resolved}
     require(len(encode(plan))<=8*MIB,'RESULT_TOO_LARGE')
     return plan
+
+
+def _text_columns(entry):
+    keys=entry.get('keys')
+    require(type(keys) is list and 1<=len(keys)<=3,'BAD_KEY_COLUMNS')
+    items=[*keys,entry.get('value')]
+    require(all(type(key) is dict and type(key.get('index')) is int and
+                0<=key['index']<64 for key in items),'BAD_COLUMN_SELECTION')
+    return tuple(key['index'] for key in items)
 
 
 def main(argv=None):

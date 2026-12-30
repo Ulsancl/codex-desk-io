@@ -94,10 +94,16 @@ function difference(item,row,start,n,percent){
   return '=IF(COUNT('+block+')='+n+',ROUND(('+spread+')'+(percent?'*100':'')+','+places+'),"미계산")';
 }
 
+function comparisonDetail(m,item){
+  if(m.value_kind==='text')return item.method==='exact'?'문구 대조':'자료 확인';
+  return item.spread??'미계산';
+}
+
 function overview(sheet,m){
   const n=m.sources.length,d=m.dimensions.length,start=d+2;
   const end=8+m.items.length,status=L(start+n);
-  const delta=(n===2?'자료 2 − 자료 1':'최댓값 − 최솟값')+(m.unit==='%'?' (%p)':'');
+  const text=m.value_kind==='text';
+  const delta=text?'비교 방법':(n===2?'자료 2 − 자료 1':'최댓값 − 최솟값')+(m.unit==='%'?' (%p)':'');
   const headers=[...m.dimensions,...m.sources.map(s=>'자료 '+s.number),'판정',delta,'원문 행 또는 사유'];
   const widths=[...m.dimensions.map((_,i)=>i?145:190),...m.sources.map((_,j)=>
     Math.min(345,Math.max(135,...m.items.map(x=>visualSize(x.display[j])+24)))),132,168,190];
@@ -113,18 +119,18 @@ function overview(sheet,m){
   }
   const summary=line(sheet,6,6);
   summary.format.fill='#F0F5F8';summary.format.font={...font,bold:true};
-  const data=m.items.map(r=>[...r.key,...r.values,r.status,'미계산',r.note||null]);
+  const data=m.items.map(r=>[...r.key,...r.values,r.status,text?comparisonDetail(m,r):'미계산',r.note||null]);
   const bottom=8+m.items.length;
   records(sheet,8,headers,data,widths,'JarvisComparisons');
   const statuses=at(sheet,status+'9:'+status+end);
   const diffCol=L(start+n+1);
   const diffs=at(sheet,diffCol+'9:'+diffCol+end);
-  diffs.format.horizontalAlignment='right';
-  diffs.setNumberFormat('#,##0'+(m.decimals?'.'+'0'.repeat(m.decimals):''));
+  diffs.format.horizontalAlignment=text?'center':'right';
+  if(!text)diffs.setNumberFormat('#,##0'+(m.decimals?'.'+'0'.repeat(m.decimals):''));
   at(sheet,L(start+n+2)+'9:'+L(start+n+2)+end).format.horizontalAlignment='center';
   const numbers=at(sheet,L(start)+'9:'+L(start+n-1)+end);
-  numbers.format.horizontalAlignment='right';
-  numbers.setNumberFormat('#,##0'+(m.decimals?'.'+'0'.repeat(m.decimals):'')+(m.unit==='%'?'%':''));
+  numbers.format.horizontalAlignment=text?'left':'right';
+  numbers.setNumberFormat(text?'@':'#,##0'+(m.decimals?'.'+'0'.repeat(m.decimals):'')+(m.unit==='%'?'%':''));
   const keys=at(sheet,'B9:'+L(start-1)+end);
   keys.setNumberFormat('@');keys.format.horizontalAlignment='left';
   // Write rectangular runs together. A manual verdict must never be replaced
@@ -156,12 +162,14 @@ function overview(sheet,m){
 function originals(sheet,m){
   const n=m.sources.length,d=m.dimensions.length;
   const start=9+n, width=[220,150,146,146,146,160,217,150];
-  const top=['자료','확인일','대상 기간','원 단위','발표 계통','선택한 열','절과 표 위치','환산 근거'];
+  const text=m.value_kind==='text';
+  const top=text?['자료','확인일','대상 기간','값 종류','출처 구분','선택한 열','원문 위치','비교 조건']:
+    ['자료','확인일','대상 기간','원 단위','발표 계통','선택한 열','절과 표 위치','환산 근거'];
   const sourceRows=m.sources.map(s=>[
     '자료 '+s.number+'   '+s.title, new Date(s.accessed+'T00:00:00.000Z'),s.period,s.unit,
     '계통 '+s.originGroup,s.valueColumn.path.join(' / '),s.locator||null,
     [s.conversion,s.comparisonNote].filter(Boolean).join(', ')||null]);
-  if(m.sources.some(s=>s.comparisonNote)){top[7]='범위와 판본, 환산 근거';width[7]=268}
+  if(m.sources.some(s=>s.comparisonNote)){top[7]=text?'범위와 판본':'범위와 판본, 환산 근거';width[7]=268}
   const headers=[...m.dimensions,'자료 번호','원문 행','원문 표기','구분'];
   const raw=m.raw.map(r=>[...r.key,r.source,r.row,r.raw||null,r.status]);
   setup(sheet,m.title,width,start+raw.length);
@@ -192,6 +200,7 @@ function originals(sheet,m){
   at(sheet,idx+(start+1)+':'+rawCol+(start+raw.length)).format.horizontalAlignment='right';
   at(sheet,L(5+d)+(start+1)+':'+L(5+d)+(start+raw.length)).format.horizontalAlignment='center';
   at(sheet,rawCol+(start+1)+':'+rawCol+(start+raw.length)).setNumberFormat('@');
+  if(text)at(sheet,rawCol+(start+1)+':'+rawCol+(start+raw.length)).format.horizontalAlignment='left';
   return {start,view:'A1:I'+Math.min(start+raw.length,start+19)};
 }
 
@@ -226,7 +235,7 @@ function verify(book,m,layout){
   const verdicts=at(main,status+'9:'+status+end).formulas;
   check(values.length===m.items.length,'ROW_COUNT');
   for(const [i,item] of m.items.entries()){
-    const want=[...item.key,...item.values,item.status,item.spread??'미계산',item.note||null];
+    const want=[...item.key,...item.values,item.status,comparisonDetail(m,item),item.note||null];
     check(want.every((v,j)=>v===(values[i][j]??null)),'COMPARISON_MISMATCH');
     const formula=verdict(item,i+9,start,m.sources.length);
     if(formula)check(verdicts[i][0]===formula,'STATUS_FORMULA');
@@ -286,11 +295,14 @@ async function produce({Workbook,SpreadsheetFile,FileBlob},folder,m,render){
   }
   // Probe the reopened file in memory only. The delivered values stay intact.
   let recalculated=false;
-  const test=m.items.findIndex(x=>x.method==='number'&&x.status==='일치');
+  const text=m.value_kind==='text';
+  const test=m.items.findIndex(x=>x.method===(text?'exact':'number')&&x.status==='일치');
   if(test>=0){
     const tab=copy.worksheets.getItem('대조'),row=test+9,ref=L(views[0].start)+row;
     const source=at(tab,ref),state=at(tab,views[0].status+row);
-    for(const [v,wanted] of [[source.values[0][0]===0?1:0,'값 차이'],[null,'일부 누락']]){
+    const trials=text?[[source.values[0][0]==='가'?'나':'가','값 차이'],[null,'원문 확인']]:
+      [[source.values[0][0]===0?1:0,'값 차이'],[null,'일부 누락']];
+    for(const [v,wanted] of trials){
       source.values=[[v]];copy.recalculate();
       check(state.values[0][0]===wanted&&at(tab,'G6').values[0][0]===m.summary.review+1,'RECALC_FAILED');
     }
