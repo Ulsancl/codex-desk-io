@@ -200,5 +200,6 @@ class Store:
         return dict(status='verified',app=self.plan.app,positions=self.count,committed=self.count,formulas=formulas,
                     restarts=self.state['restarts'],verified_saves=self.state['saves'],
                     exits=self.state.get('exits',0),abandoned_saves=self.state.get('abandoned_saves',0),
+                    transfers=self.state.get('transfers',self.state['writes']),
                     attempts=self.state['writes'],uncommitted=self.state['lost'],reused=reused,
                     output=self.final.name,sha256=digest(result))

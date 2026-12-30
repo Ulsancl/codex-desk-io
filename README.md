@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v20.1은 인접한 Excel 셀과 메모장 줄을 묶어 입력합니다.** [실측과 적용 범위](bench/bulk-v20.1.md)를 확인하세요. 설치 중 잠시 잠긴 파일은 바뀐 내용이 없는지 확인하며 제한된 횟수만 재시도합니다. `chrome status`는 브라우저를 열지 않고 등록 정보를 점검합니다.
+
 **v20은 여러 셀·문단·줄을 실제 앱에 쓰고 검증한 저장 지점에서 작업을 재개합니다.** [여러 위치 입력과 앱 재실행](skills/jarvis-io/references/document-batch.md)에 따라 새 사본을 만들고 완성본을 확인하세요. [실제 앱 종료 시험](bench/field-v20.md)은 저장된 항목과 메모리에서 사라진 항목을 구분합니다. Chrome에서는 같은 주소의 표를 한 탭에서 함께 읽을 수 있습니다.
 
 **v19에서는 한 번 승인한 Chrome 사이트의 공개 표를 자동으로 읽습니다.** [Chrome 연결 방법](skills/jarvis-io/references/automatic-chrome.md)에 따라 구성하면 요청할 때마다 아이콘을 누르거나 파일을 옮길 필요가 없습니다. [중복 입력 방지](skills/jarvis-io/references/entry-once.md)는 Excel 셀, Word 첫 문단, 메모장 첫 줄을 확인합니다. 입력 직후 처리 프로세스가 끊겨도 같은 내용이 확인되면 저장만 이어 갑니다. [실제 Chrome과 세 앱에서 측정한 결과](bench/field-v19.md)
