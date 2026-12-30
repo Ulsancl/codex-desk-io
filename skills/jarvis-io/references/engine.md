@@ -30,6 +30,7 @@ node jarvis.mjs --ocr run examples/web-goals.json --input board examples/markers
 | `scene` | `image`와 [판독 범위](commands.md) `plan`, 선택 사항 `previous` | 영역별 글자, 표, 도형, 색상, 미리 보기. 이전 그림을 넘기면 공개한 범위의 바뀐 사각형과 현재 분석을 반환한다. |
 | `percentages` | `image`와 `plan`, 선택 사항 `require_literal` | [지정한 도표의 백분율](field-guide.md)을 여러 조건에서 대조하고 단위가 불확실한 숫자를 구별한다. |
 | `web` | `page`와 예상 `url` | [선택한 표](chrome-bridge.md)의 주소, 열, 행과 설명을 검사한다. 인터넷에 접속하지 않는다. |
+| `study` | `plan`과 `pages`, 선택 사항 `require_agreement`, `prepare_documents` | [여러 공개 표](study.md)의 기준과 단위를 비교해 근거 파일과 HTML 보고서를 검증한다. 선택하면 세 앱의 입력 계획과 서식도 준비한다. |
 | `find` | [검색 계획](find.md) `plan`과 `sources` | 선택한 줄, 셀, 문단의 문구와 원문 위치를 검산한다. 검색은 기존 JS와 WebAssembly SIMD 자동 선택을 사용한다. |
 | `compare` | `plan`과 필요에 따라 `sources`, `pages` | [자료 대조](tables.md)의 키와 단위별 판정, 누락과 불일치를 반환한다. |
 | `report` | `compare`와 같은 필드 | 대조 후 Excel, Word, UTF-8 요약문을 새로 생성하고 저장본을 다시 읽는다. |

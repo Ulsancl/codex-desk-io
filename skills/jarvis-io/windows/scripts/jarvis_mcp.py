@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='20.1.0'
+VERSION='21.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -137,7 +137,7 @@ TOOLS=[
               'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'timing':TIMING},['mode','request','source']),False),
-    tool('run_goals','Run approved local files (compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Resume only after checking the stop reason. No desktop input or web connection. Percentages returns scoped numeric readings and flags uncertain units.',RUN,False),
+    tool('run_goals','Run approved local files (study, compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Study compares selected public table captures offline and records source positions. Resume only after checking the stop reason. No desktop input or web connection.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
     tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. LibreOffice clicks need click_guard on both calls. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
@@ -147,7 +147,7 @@ TOOLS=[
 def capabilities():
     result={'server':SERVER_NAME,'version':VERSION,'transport':'stdio','window_access':False,
             'built_in_computer_use':False,'windows':sys.platform=='win32','pillow':False,'ocr':[]}
-    result['engine']={'schema':1,'max_jobs':4,'file_goals':['compare','report','web','scene','percentages','confirm','find'],
+    result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True}

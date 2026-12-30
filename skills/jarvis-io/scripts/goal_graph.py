@@ -12,6 +12,7 @@ from local_files import MIB,checked_path,decode,encode,read_local,require
 KINDS={
     'report':('plan','sources pages figures require_agreement','extract compare compose reopen'),
     'compare':('plan','sources pages require_agreement','extract compare'),
+    'study':('plan','pages require_agreement prepare_documents','extract compare compose reopen'),
     'scene':('image plan','previous','decode inspect'),
     'percentages':('image plan','require_literal','decode inspect'),
     'confirm':('plan xlsx docx txt','','reopen'),
@@ -93,6 +94,9 @@ def compile_goals(plan):
             from page_bridge import public_url
             public_url(g.get('url'))
         if g['kind']=='find':require(g.get('sources'),'CHECK_SOURCES')
+        if g['kind']=='study':
+            require(g.get('pages'),'BIND_STUDY_PAGES')
+            require(type(g.get('prepare_documents',False)) is bool,'CHECK_PREPARATION')
         goals[key]=Goal(g,tuple(deps),tuple(dict.fromkeys(inputs)),tuple(stages.split()))
     for goal in goals.values():
         require(set(goal.needs)<=goals.keys(),'UNKNOWN_DEPENDENCY')

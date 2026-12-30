@@ -168,6 +168,18 @@ def execute(goal,ctx):
             require(set(result['matches'])=={'unique'},'SEARCH_REVIEW_REQUIRED')
         return result,details
     if kind=='scene':return scene(spec,inputs,step,ctx.progress.check)
+    if kind=='study':
+        import study,study_report
+        step('extract')
+        pages={k:ctx.reads[v] for k,v in spec['pages'].items()}
+        plan=inputs.json(spec['plan'],MIB)
+        step('compare')
+        data=study.analyze(plan,pages,ctx.progress.check)
+        result=dict(summary=data['summary'])
+        ctx.partial[goal.key]=result
+        if spec.get('require_agreement'):require(not data['summary']['review'],'REVIEW_REQUIRED')
+        result.update(study_report.write(data,goal,ctx,step))
+        return result,data
     if kind=='percentages':
         import percent_labels,picture
         step('decode')
