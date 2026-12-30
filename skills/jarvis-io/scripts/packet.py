@@ -46,6 +46,9 @@ class Packet:
                 and type(args.timeout) is int and 15<=args.timeout<=300,'CHECK_PACKET_OPTIONS')
         require(args.mode!='verify' or not (args.recover_app or args.close_copy or args.notepad_copy),
                 'VERIFY_ONLY')
+        require(type(args.recover_worker_once) is bool,'CHECK_PACKET_OPTIONS')
+        if args.recover_worker_once:
+            require(len(apps)>1 and args.close_copy and args.mode!='verify','WORKER_REQUIRES_CLOSED_COPIES')
         if args.notepad_copy is not None:
             require('notepad' in apps and Path(args.notepad_copy).is_absolute(),'NOTEPAD_ONLY')
             checked_path(args.notepad_copy,directory=True)
@@ -74,6 +77,7 @@ class Packet:
         self.key=digest(encode(['jarvis-set-v1',str(self.source),str(self.out),digest(self.manifest),
                                 [[a,i.signature] for a,i in self.inputs.items()]]))
         self.reviewed=digest(encode([self.key,args.recover_app,args.close_copy,args.notepad_copy]))
+        if args.recover_worker_once:self.reviewed=digest(encode([self.reviewed,'verified-boundary-once']))
         self.header=encode(dict(schema=1,key=self.key,apps=apps,positions=self.counts))+b'\n'
         if args.mode in ('create','resume'):
             require(args.reviewed is not None,'PACKET_PLAN_REQUIRED')
@@ -90,7 +94,7 @@ class Packet:
         return dict(status='planned',opens_app=False,reviewed=self.reviewed,positions=self.counts,
                     total=self.total,save_every={a:i.plan.every for a,i in self.inputs.items()},
                     apps=list(self.inputs),recover_app=self.args.recover_app,close_copy=self.args.close_copy,
-                    evidence=self.index['evidence.json'])
+                    recover_worker_once=self.args.recover_worker_once,evidence=self.index['evidence.json'])
 
 
 def validate_file(path,expected,code):
@@ -213,7 +217,7 @@ def prior(packet,stores):
     return done
 
 
-def run_packet(packet,progress):
+def run_packet(packet,progress,*,notify=None,prior_boundary=None):
     args=packet.args
     results=[]
     reused=[]
@@ -222,6 +226,10 @@ def run_packet(packet,progress):
     with ExitStack() as stack:
         stores,check=acquire(packet,stack,progress)
         try:
+            if prior_boundary is not None:
+                from packet_watch import safe_prefix,ONCE
+                validate_file(packet.out/ONCE,encode(prior_boundary)+b'\n','WORKER_RECEIPT_CHANGED')
+                safe_prefix(packet,stores,prior_boundary)
             results=prior(packet,stores)
             reused=[r['app'] for r in results]
             progress.done=sum(r['positions'] for r in results)
@@ -232,6 +240,7 @@ def run_packet(packet,progress):
                 require(args.mode in ('create','resume'),'INCOMPLETE_PACKET')
                 started=time.perf_counter()
                 worker=argparse.Namespace(mode=args.mode,close_copy=args.close_copy,
+                    confirm_close=args.recover_worker_once,
                     recover_app=args.recover_app,notepad_copy=args.notepad_copy if app=='notepad' else None,
                     events=args.events,started=getattr(args,'started',progress.start))
                 window=Span(progress,progress.done,app)
@@ -243,6 +252,9 @@ def run_packet(packet,progress):
                 progress.done=sum(r['positions'] for r in results)
                 timings[app]=round((time.perf_counter()-started)*1000,2)
                 batch.event(worker,store,'verified')
+                if notify and len(results)<len(stores):
+                    progress.stage='handoff'
+                    notify(packet,progress,results,timings[app])
             active=None
             check()
             progress.stage='reopen'
@@ -267,15 +279,19 @@ def run_packet(packet,progress):
                         app_ms=timings,automatic_retry=False,**extra)
 
 
-def run(args,cancelled=None):
+def run(args,cancelled=None,*,notify=None,prior_boundary=None):
     args.started=time.perf_counter()
     require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
     packet=Packet(args)
     if args.mode=='plan':return packet.describe()
     writing=args.mode!='verify'
     if writing:require(os.name=='nt','WINDOWS_REQUIRED')
+    if args.recover_worker_once and notify is None:
+        require(args.mode=='create','NEW_PACKET_REQUIRED')
+        from packet_watch import supervised
+        return supervised(packet,cancelled)
     with Progress(packet.total,show=writing and not args.headless,timeout=args.timeout,cancelled=cancelled) as progress:
-        data=run_packet(packet,progress)
+        data=run_packet(packet,progress,notify=notify,prior_boundary=prior_boundary)
     return data|dict(overlay=progress.overlay,ms=round((time.perf_counter()-args.started)*1000,2))
 
 
@@ -288,6 +304,7 @@ def parse(argv):
     p.add_argument('--reviewed')
     p.add_argument('--notepad-copy')
     p.add_argument('--recover-app',type=int,default=0)
+    p.add_argument('--recover-worker-once',action='store_true')
     p.add_argument('--close-copy',action='store_true')
     p.add_argument('--events',action='store_true')
     p.add_argument('--headless',action='store_true')
@@ -297,13 +314,13 @@ def parse(argv):
 
 def from_mcp(data,cancelled=None):
     require(type(data) is dict and {'mode','source','apps','out'}<=data.keys()<=
-            {'mode','source','apps','out','reviewed','recover_app','close_copy'}
+            {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once'}
             and data['mode'] in MODES,'CHECK_PACKET_FIELDS')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in ('source','out')),
             'ABSOLUTE_BINDINGS_REQUIRED')
     require('reviewed' not in data or type(data['reviewed']) is str and SHA.fullmatch(data['reviewed']),
             'CHECK_PACKET_FIELDS')
-    fields=dict(recover_app=0,close_copy=False,reviewed=None,timeout=270,notepad_copy=None,
+    fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,reviewed=None,timeout=270,notepad_copy=None,
                 headless=False,events=False)|data
     return run(argparse.Namespace(**fields),cancelled=cancelled)
 

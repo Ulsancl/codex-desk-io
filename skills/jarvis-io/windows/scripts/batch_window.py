@@ -202,6 +202,28 @@ class Window:
         except (OSError,ValueError):
             self.progress.check()
 
+    def confirm_departure(self):
+        """Require the temporary editor to leave before an automatic handoff.
+
+        A shared Notepad process can stay alive. Only check for the precise
+        scratch document, never enumerate other windows or issue another Close.
+        """
+        limit=time.monotonic()+2
+        absent=False
+        with native.active_request(self.win):
+            while True:
+                self.check()
+                if self.owner and self.owner.exit_code() is not None:return
+                try:
+                    native.locate(self.win,dict(op='locate',**self.spec))
+                    absent=False
+                except ValueError as exc:
+                    if str(exc)!='TARGET_NOT_FOUND':raise
+                    if absent and not self.notepad_copy:return
+                    absent=True
+                require(time.monotonic()<limit,'CLOSE_UNCONFIRMED')
+                time.sleep(.04)
+
     def close(self):
         if self.owner:self.owner.close()
         self.win.control.close()

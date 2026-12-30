@@ -113,6 +113,10 @@ def edit(ctx,store,progress,args):
                 editor.close_copy()
             win.control.finish()
     if args.close_copy:ctx.dismiss_empty_frame()
+    if getattr(args,'confirm_close',False):
+        require(args.close_copy,'CLOSE_UNCONFIRMED')
+        ctx.confirm_departure()
+        store.write('committed',closed_generation=s['generation'])
 
 
 def execute(args,store,progress):
@@ -157,6 +161,8 @@ def execute(args,store,progress):
             progress.stage='batch_recover'
             event(args,store,'app_exit',exit_code=code)
             store.reconcile(crash=True)
+            if getattr(args,'confirm_close',False) and s['committed']==store.count:
+                store.write(s['stage'],closed_generation=s['generation'])
             event(args,store,'reconciled')
         finally:
             store.marker_rechecks+=getattr(ctx,'marker_rechecks',0)
