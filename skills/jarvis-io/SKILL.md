@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+Excel 한 파일의 여러 시트를 작성할 때는 [여러 위치 입력](references/document-batch.md)의 `schema: 2`로 허용한 시트와 셀을 명시한다. 저장된 전체 입력 위치와 수식 검산의 범위를 나누어 확인한다.
+
 설치 버전과 실제 응답을 구분하거나 옮긴 조사 결과를 검산하려면 [연결과 완성본 확인](references/check-results.md)을 따른다. `review_files`는 지정한 역할의 파일만 읽는다. 원표를 실제로 대조했는지와 기록된 값만 확인했는지 구분한다.
 
 아직 표의 열 이름을 모르거나 수집한 표에 대한 후속 질문이 있으면 [원표와 후속 질문](references/catalog.md)에서 `catalog`와 `analyze` 사용법을 확인한다. 먼저 읽은 표를 재사용한 분석은 새 수집으로 표시하지 않는다. 비율은 분모와 분자의 원문 위치와 단위를 함께 확인한다.

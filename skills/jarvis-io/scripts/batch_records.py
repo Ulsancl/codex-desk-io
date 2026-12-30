@@ -44,6 +44,7 @@ def normal_number(value):
 class Item:
     position:str|int
     value:str|float|int
+    worksheet:str|None=None
 
     def matches(self,observed):
         if isinstance(self.value,str):return type(observed) is str and observed==self.value
@@ -58,12 +59,46 @@ class Plan:
     sheet:str|None
     items:tuple[Item,...]
     every:int
+    sheets:tuple[str,...]=()
 
     @property
     def ext(self):return APPS[self.app][0]
 
+    def address(self,item):
+        if not self.sheets:return item.position
+        return f'{self.sheets.index(item.worksheet)+1}!{item.position}'
+
+    def dimensions(self):
+        if not self.sheets:return {}
+        return dict(sheet_count=len(self.sheets),
+                    sheet_positions=[sum(i.worksheet==name for i in self.items) for name in self.sheets])
+
+    @classmethod
+    def multi(cls,raw):
+        require(raw.get('app')=='excel' and
+                {'schema','app','sheets'}<=raw.keys()<={'schema','app','sheets','checkpoint_every'},
+                'CHECK_SHEET_GROUPS')
+        series=raw['sheets']
+        require(type(series) is list and 2<=len(series)<=16,'CHECK_SHEET_GROUPS')
+        names=[]
+        used=set()
+        items=[]
+        for group in series:
+            require(type(group) is dict and set(group)=={'name','items'},'CHECK_SHEET_GROUPS')
+            plan=cls.parse(dict(schema=1,app='excel',sheet=group['name'],items=group['items'],
+                                checkpoint_every=raw.get('checkpoint_every',4)))
+            key=unicodedata.normalize('NFC',plan.sheet).casefold()
+            require(key not in used,'DUPLICATE_WORKSHEET')
+            used.add(key)
+            names.append(plan.sheet)
+            items.extend(Item(v.position,v.value,plan.sheet) for v in plan.items)
+            require(len(items)<=MAX_ITEMS,'CHECK_BATCH_LENGTH')
+        return cls('excel',names[0],tuple(items),plan.every,tuple(names))
+
     @classmethod
     def parse(cls,raw):
+        if type(raw) is dict and type(raw.get('schema')) is int and raw['schema']==2:
+            return cls.multi(raw)
         require(type(raw) is dict and type(raw.get('schema')) is int and raw['schema']==1 and
                 type(raw.get('app')) is str and raw['app'] in APPS,'CHECK_BATCH_SCHEMA')
         app=raw['app']
@@ -118,81 +153,132 @@ class Snapshot:
         count=0
         for i,(item,value) in enumerate(zip(plan.items,self.values)):
             if value is None or value=='':continue
-            if not item.matches(value):raise Problem('VALUE_CONFLICT',item.position)
-            if i!=count:raise Problem('NONCONTIGUOUS_SAVE',plan.items[count].position)
+            if not item.matches(value):raise Problem('VALUE_CONFLICT',plan.address(item))
+            if i!=count:raise Problem('NONCONTIGUOUS_SAVE',plan.address(plan.items[count]))
             count+=1
         return count
 
 
 def _sheet(plan,raw,*,audit=False):
     import read_cached as wb
-    from grid_check import _extract
-    with closing(Package(raw)) as p:
-        wb.validate_package(p.zip)
-        meta=p.xml('xl/workbook.xml')
-        sheets=[s for s in meta.iter(wb.X+'sheet') if s.get('name')==plan.sheet]
-        require(len(sheets)==1 and sheets[0].get('state','visible')=='visible','CHECK_SHEET')
-        doc=p.xml(wb.sheet_paths(p.zip,{plan.sheet:None})[plan.sheet])
-        require(doc.find(wb.X+'sheetProtection') is None,'PROTECTED_SHEET')
-        targets={v.position for v in plan.items}
-        positions=[wb.coordinates(addr) for addr in targets]
-        # Check the chosen points, not the entire enclosing rectangle.
-        from grid_check import _rect
-        for col in doc.iter(wb.X+'col'):
-            if col.get('hidden') in ('true','1') or col.get('width') in ('0','0.0'):
-                require(not any(int(col.get('min'))<=x<=int(col.get('max')) for x,y in positions),
-                        'HIDDEN_SELECTION')
-        for merge in doc.iter(wb.X+'mergeCell'):
-            x,y,xx,yy=_rect(merge.get('ref',''))
-            require(not any(x<=i<=xx and y<=j<=yy for i,j in positions),'MERGED_SELECTION')
-        selected_rows={y for _,y in positions}
-        shared=None
-        before={}
-        found={}
-        count=0
-        seen=set()
-        numbers={}
-        formulas={}
-        from batch_formula import expanded
-        resolved=expanded(doc)
-        for row in doc.iterfind(wb.X+'sheetData/'+wb.X+'row'):
-            r=int(row.get('r','0'))
-            if r in selected_rows:
-                require(row.get('hidden') not in ('true','1') and row.get('ht') not in ('0','0.0'),
-                        'HIDDEN_SELECTION')
-            for cell in row.findall(wb.X+'c'):
-                count+=1
-                require(count<=100000,'SHEET_TOO_LARGE')
-                addr=cell.get('r','')
-                require(addr not in seen and A1.fullmatch(addr) and wb.coordinates(addr)[1]==r,'AMBIGUOUS_CELL')
-                seen.add(addr)
-                if cell.get('t')=='s' and shared is None:shared=list(p.xml('xl/sharedStrings.xml').findall(wb.X+'si'))
-                f=cell.find(wb.X+'f')
-                if f is not None:
-                    if addr in targets:raise Problem('FORMULA_TARGET',addr)
-                    expression=resolved.get(addr,f.text or '')
-                    before[addr]=['formula',expression]
-                    if audit:
-                        formulas[addr]=(expression,cell.get('t','n'),cell.findtext(wb.X+'v'))
-                        numbers[addr]=None
-                    continue
-                value,kind,_=_extract(cell,shared)
-                if audit and kind!='empty':numbers[addr]=value
-                if addr in targets:
-                    require(kind in ('number','empty','text'),'LITERAL_CELL_REQUIRED')
-                    found[addr]=value
-                elif kind!='empty':
-                    before[addr]=[kind,str(value.normalize()) if isinstance(value,Decimal) else
-                                  (value if value is not None else cell.findtext(wb.X+'v'))]
-        identity=digest(encode(sorted(before.items())))
+    with closing(Package(raw)) as package:
+        wb.validate_package(package.zip)
+        meta=package.xml('xl/workbook.xml')
+        nodes=meta.findall(wb.X+'sheets/'+wb.X+'sheet')
+        names=[s.get('name') for s in nodes]
+        if not plan.sheets:
+            selected=[s for s in nodes if s.get('name')==plan.sheet]
+            require(len(selected)==1 and selected[0].get('state','visible')=='visible','CHECK_SHEET')
+            path=wb.sheet_paths(package.zip,{plan.sheet:None})[plan.sheet]
+            return _cells(plan,package,package.xml(path),audit,{})
+        require(2<=len(names)<=256 and all(names) and
+                len({unicodedata.normalize('NFC',n).casefold() for n in names})==len(names),
+                'AMBIGUOUS_WORKSHEET')
+        views=meta.findall(wb.X+'bookViews/'+wb.X+'workbookView')
+        require(len(views)<=1,'SHARED_OFFICE_WINDOW')
+        active=views[0].get('activeTab','0') if views else '0'
+        require(active.isdigit() and len(active)<=3 and int(active)<len(names)
+                and names[int(active)]==plan.sheet,'FIRST_SHEET_NOT_ACTIVE')
+        require(set(plan.sheets)<=set(names),'CHECK_SHEET')
+        try:paths=wb.sheet_paths(package.zip,dict.fromkeys(names))
+        except wb.ReadError:raise ValueError('CHECK_WORKSHEET_LINKS') from None
+        require(len(set(paths.values()))==len(paths),'AMBIGUOUS_WORKSHEET')
+        metadata=[(n,s.get('state','visible')) for n,s in zip(names,nodes)]
+        shapes=[metadata]
+        approved=dict.fromkeys(plan.sheets)
+        for sheet in approved:approved[sheet]=tuple(i for i in plan.items if i.worksheet==sheet)
+        require([i for rows in approved.values() for i in rows]==list(plan.items),'CHECK_SHEET_ORDER')
+        cells=[]
+        references={}
         checks={}
         problem=None
+        common={'book':[]}
+        for i,(sheet,items) in enumerate(approved.items(),1):
+            node=nodes[names.index(sheet)]
+            require(node.get('state','visible')=='visible','CHECK_SHEET')
+            doc=package.xml(paths[sheet])
+            if sheet!=plan.sheet:
+                require(not any(v.get('tabSelected') in ('true','1') for v in doc.iter(wb.X+'sheetView')),
+                        'EXCEL_GROUPED_SHEETS')
+            try:part=_cells(Plan(plan.app,sheet,items,plan.every),package,doc,audit,common)
+            except Problem as exc:raise Problem(str(exc),f'{i}!{exc.position}') from None
+            cells.extend(part.values)
+            shapes.append((sheet,part.context))
+            references.update({f'{i}!{address}':value for address,value in part.witnesses.items()})
         if audit:
-            from batch_formula import audit as verify_formulas
-            try:checks=verify_formulas(formulas,numbers,Problem)
+            from batch_formula import audit_book
+            try:checks=audit_book(common['book'],Problem)
             except Problem as e:problem=e
-        return Snapshot(tuple(found.get(item.position) for item in plan.items),identity,
-                        {k:digest(encode(v)) for k,v in before.items()},checks,problem)
+        return Snapshot(tuple(cells),digest(encode(shapes)),references,checks,problem)
+
+
+def _cells(plan,p,doc,audit,common):
+    import read_cached as wb
+    from grid_check import _extract
+    require(doc.find(wb.X+'sheetProtection') is None,'PROTECTED_SHEET')
+    targets={v.position for v in plan.items}
+    positions=[wb.coordinates(addr) for addr in targets]
+    # Check the chosen points, not the entire enclosing rectangle.
+    from grid_check import _rect
+    for col in doc.iter(wb.X+'col'):
+        if col.get('hidden') in ('true','1') or col.get('width') in ('0','0.0'):
+            require(not any(int(col.get('min'))<=x<=int(col.get('max')) for x,y in positions),
+                    'HIDDEN_SELECTION')
+    for merge in doc.iter(wb.X+'mergeCell'):
+        x,y,xx,yy=_rect(merge.get('ref',''))
+        require(not any(x<=i<=xx and y<=j<=yy for i,j in positions),'MERGED_SELECTION')
+    selected_rows={y for _,y in positions}
+    shared=None
+    before={}
+    found={}
+    count=0
+    seen=set()
+    numbers={}
+    formulas={}
+    from batch_formula import expanded
+    resolved=expanded(doc,allow_sheets='book' in common)
+    for row in doc.iterfind(wb.X+'sheetData/'+wb.X+'row'):
+        r=int(row.get('r','0'))
+        if r in selected_rows:
+            require(row.get('hidden') not in ('true','1') and row.get('ht') not in ('0','0.0'),
+                    'HIDDEN_SELECTION')
+        for cell in row.findall(wb.X+'c'):
+            count+=1
+            require(count<=100000,'SHEET_TOO_LARGE')
+            addr=cell.get('r','')
+            require(addr not in seen and A1.fullmatch(addr) and wb.coordinates(addr)[1]==r,'AMBIGUOUS_CELL')
+            seen.add(addr)
+            if cell.get('t')=='s' and shared is None:
+                if 'strings' not in common:common['strings']=list(p.xml('xl/sharedStrings.xml').findall(wb.X+'si'))
+                shared=common['strings']
+            f=cell.find(wb.X+'f')
+            if f is not None:
+                if addr in targets:raise Problem('FORMULA_TARGET',addr)
+                expression=resolved.get(addr,f.text or '')
+                before[addr]=['formula',expression]
+                if audit:
+                    formulas[addr]=(expression,cell.get('t','n'),cell.findtext(wb.X+'v'))
+                    numbers[addr]=None
+                continue
+            value,kind,_=_extract(cell,shared)
+            if audit and kind!='empty':numbers[addr]=value
+            if addr in targets:
+                require(kind in ('number','empty','text'),'LITERAL_CELL_REQUIRED')
+                found[addr]=value
+            elif kind!='empty':
+                before[addr]=[kind,str(value.normalize()) if isinstance(value,Decimal) else
+                              (value if value is not None else cell.findtext(wb.X+'v'))]
+    identity=digest(encode(sorted(before.items())))
+    checks={}
+    problem=None
+    if audit and 'book' in common:
+        common['book'].append((plan.sheet,formulas,numbers))
+    elif audit:
+        from batch_formula import audit as verify_formulas
+        try:checks=verify_formulas(formulas,numbers,Problem)
+        except Problem as e:problem=e
+    return Snapshot(tuple(found.get(item.position) for item in plan.items),identity,
+                    {k:digest(encode(v)) for k,v in before.items()},checks,problem)
 
 
 def word_structure(package,body,paragraphs,wanted):
@@ -294,8 +380,8 @@ def compare(plan,raw,context,*,minimum=0,maximum=None,formula_report=None):
     require(actual.context==context,'OTHER_CONTENT_CHANGED')
     prefix=actual.prefix(plan)
     if maximum is None:maximum=len(plan.items)
-    if prefix<minimum:raise Problem('UNEXPECTED_SAVE_BOUNDARY',plan.items[prefix].position)
-    if prefix>maximum:raise Problem('UNEXPECTED_SAVE_BOUNDARY',plan.items[maximum].position)
+    if prefix<minimum:raise Problem('UNEXPECTED_SAVE_BOUNDARY',plan.address(plan.items[prefix]))
+    if prefix>maximum:raise Problem('UNEXPECTED_SAVE_BOUNDARY',plan.address(plan.items[maximum]))
     # Report a changed input or formula before its downstream recalculation.
     if actual.formula_problem:raise actual.formula_problem
     return prefix

@@ -97,6 +97,10 @@ def badge(stage,done,total,elapsed):
           'verify':'원문 위치 확인','locate':'대상 창 확인','validate':'웹 자료 검증',
           'stop':'중지 중','complete':'검증 완료','blocked':'확인 필요'}.get(stage,'처리 중')
     prefix={'word':'Word','excel':'Excel','notepad':'메모장'}.get(app)
+    if stage.startswith('sheet_write_'):
+        _,_,ordinal,count=stage.split('_')
+        prefix='Excel'
+        text=f'시트 {ordinal}/{count} 입력과 대조'
     draw.text((15,30),(prefix+'  ·  ' if prefix else '')+text,font=body,fill='white')
     draw.rounded_rectangle((16,58,307,61),2,fill='#304356')
     draw.rounded_rectangle((16,58,20+int(287*done/total),61),2,fill='#5AF1CD')
