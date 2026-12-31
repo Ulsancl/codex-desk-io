@@ -1,7 +1,6 @@
 """Prepare validated blank templates and reviewable plans. Never open an editor."""
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from io import BytesIO
 import os
@@ -188,6 +187,7 @@ def prepare(data):
 
 
 def build(plans,model,lines,check):
+    from concurrent.futures import ThreadPoolExecutor
     check()
     with ThreadPoolExecutor(max_workers=1) as pool:
         book=pool.submit(_sheet,model)

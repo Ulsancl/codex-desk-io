@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { here,health,releaseVersion,resolvePython } from './runtime.mjs';
 
 const python={
+  progress:'document_progress.py',
   workflow:'workflow.py',
   review:'review_files.py',
   research:'research.py',
@@ -18,6 +19,7 @@ const python={
   chart:'chart_check.py',fill:'fill.py'
 };
 const commands={
+  progress:'SOURCE --out RUN (--request PLAN.json | --app APP [--app APP])  편집기를 열지 않고 저장된 위치와 진행 기록을 대조',
   workflow:'plan|prepare|resume-prepare|inspect|create|resume|verify REQUEST --out FOLDER --app APP [--app APP] [--capture DIR --questions FILE] [--reviewed SHA256] [--timing]  조사와 앱 입력을 각각 검토하고 원표부터 저장본까지 함께 확인',
   review:'EVIDENCE [--tables JSON | --page ID JSON ...] [--report HTML] [--excel XLSX] [--word DOCX] [--notepad TXT] [--expected SHA256]  옮긴 자료와 저장본을 앱을 열지 않고 대조',
   research:'plan|collect|resume|verify|analyze|verify-analysis REQUEST --out FOLDER [--reviewed SHA256] [--capture DIR --questions FILE] [--timing]  승인한 Chrome 표를 수집해 첫 조사나 후속 비교에 사용',
@@ -135,7 +137,7 @@ export async function main(argv){
     argument(!args.length||args.length===2&&args[0]==='--observed-version');
     print(health(resolvePython().vision,args[1]));
   }else if(Object.hasOwn(python,name)){
-    return runPython(name,args,ocr||['picture','grid','entry','batch','packet','research','workflow'].includes(name));
+    return runPython(name,args,ocr||['picture','grid','entry','batch','packet','research','workflow','progress'].includes(name));
   }else if(name==='diff'){
     const {difference}=await import('./difference.mjs');
     print(await difference(args));

@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v34는 파일 저장 직후 담당 프로세스가 끊겨도 같은 창에서 검증된 저장을 이어받습니다.** [실제 세 앱 시험](bench/recovery-v34.md)에서 정상 실행 중앙값은 19.903초, 연속 장애 자동 완료 중앙값은 29.301초였습니다. 개발 중 멈춰 별도로 재개한 두 회차는 시간 비교에서 제외했습니다. [인계 조건](skills/jarvis-io/references/editor-handoff.md)
+**v35는 앱을 열지 않고 저장본과 진행 기록을 대조합니다.** [중단 지점 확인](skills/jarvis-io/references/progress.md)으로 파일에는 저장됐지만 진행 기록에서 누락된 값을 구분합니다. [실제 중단 기록과 첫 응답 시간](bench/progress-v35.md)
 
-**v33은 상위 항목과 세부 내역의 [중복 집계](skills/jarvis-io/references/study-sum.md)를 확인합니다.** 포함할 행을 지정하면 계산에 쓴 원래 위치와 제외한 항목을 보고서에 남깁니다. [실제 조사와 저장 결과](bench/aggregate-v33.md)
+**v34는 파일 저장 직후 담당 프로세스가 끊겨도 같은 창에서 검증된 저장을 이어받습니다.** [실제 세 앱 시험](bench/recovery-v34.md)에서 정상 실행 중앙값은 19.903초, 연속 장애 자동 완료 중앙값은 29.301초였습니다. 개발 중 멈춰 별도로 재개한 두 회차는 시간 비교에서 제외했습니다. [인계 조건](skills/jarvis-io/references/editor-handoff.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
@@ -18,6 +18,7 @@
 | 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
 | 조사부터 저장본 검증까지 | [한 폴더에서 조사와 문서 작업](skills/jarvis-io/references/workflow.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
+| 합계 검산과 중복 확인 | [합산할 항목을 원표에서 직접 선택](skills/jarvis-io/references/study-sum.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |

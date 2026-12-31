@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from http.server import BaseHTTPRequestHandler,HTTPServer
 import re
 import secrets
 import sys
@@ -76,6 +75,7 @@ def reject_post(handler,*,unread):
 
 
 def listen(extension,url,*,seconds=90):
+    from http.server import BaseHTTPRequestHandler,HTTPServer
     require(type(extension) is str and re.fullmatch('[a-p]{32}',extension),'CHECK_EXTENSION_ID')
     public_url(url)
     origin='chrome-extension://'+extension

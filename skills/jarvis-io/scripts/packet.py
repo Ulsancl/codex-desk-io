@@ -123,6 +123,14 @@ def editor_history(store):
     return history
 
 
+def receipt_fields(store,formulas):
+    """The store must already have been checked against the final file."""
+    s=store.state
+    return dict(app=store.plan.app,positions=store.count,sha256=s['sha'],
+                output=store.plan.app+'/'+store.final.name,formulas=formulas,
+                restarts=s['restarts'],exits=s.get('exits',0),uncommitted=s['lost'])
+
+
 def row(store):
     require(store.state['stage']=='complete','INCOMPLETE_DOCUMENT')
     # finish cannot publish a missing result in the complete phase.
@@ -132,9 +140,9 @@ def row(store):
     if name=='excel':
         f=record['formulas']
         require(f.get('unsupported')==0 and f.get('no_cache')==0,'INCOMPLETE_FORMULA_CHECK')
-    return dict(app=name,positions=record['positions'],sha256=record['sha256'],
-                output=name+'/'+record['output'],formulas=record['formulas'],
-                restarts=record['restarts'],exits=record['exits'],uncommitted=record['uncommitted'])
+    require(record['sha256']==store.state['sha'] and record['positions']==store.count
+            and record['output']==store.final.name,'PACKET_RESULT_CHANGED')
+    return receipt_fields(store,record['formulas'])
 
 
 def seal(folder,store,*,write=False):
