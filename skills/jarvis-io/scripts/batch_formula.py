@@ -1,15 +1,26 @@
 """Bounded arithmetic over selected worksheets only. Never invokes Excel formulas."""
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal,ROUND_HALF_UP,localcontext
 import math
 import re
 
 REF=r'\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}'
-TOKEN=re.compile(rf'SUM\({REF}:{REF}\)|{REF}|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|[()+*/-]')
 SHEET=r"(?:'(?:[^'!\\/\[\]:?*\x00-\x1f]|''){1,62}'|[^\W\d][\w.]{0,30})!"
 SCOPED=rf'(?:{SHEET})?{REF}'
-BOOK_TOKEN=re.compile(rf'SUM\({SCOPED}:{REF}\)|{SCOPED}|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|[()+*/-]')
+AGGREGATES=('SUM','AVERAGE','COUNT','MIN','MAX')
+SCALARS=('ABS(','ROUND(')
+
+
+def grammar(address):
+    # Commas are legal only within ROUND's bounded integer suffix or a quoted sheet name.
+    aggregate=rf"(?:{'|'.join(AGGREGATES)})\({address}:{REF}\)"
+    return re.compile(rf"{aggregate}|(?:ROUND|ABS)\(|, *[+-]?(?:[0-9]|1[0-2]) *\)|"
+                      rf"{address}|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)|[()+*/-]")
+
+
+TOKEN=grammar(REF)
+BOOK_TOKEN=grammar(SCOPED)
 
 
 class Unsupported(ValueError):
@@ -33,7 +44,7 @@ def translate(expression,dx,dy,*,allow_sheets=False):
     i=0
     count=0
     operand=True
-    depth=0
+    stack=[]
     while i<len(expression):
         if expression[i]==' ':
             output.append(' ')
@@ -42,12 +53,12 @@ def translate(expression,dx,dy,*,allow_sheets=False):
         token=(BOOK_TOKEN if allow_sheets else TOKEN).match(expression,i)
         require(token and count<128,'UNSUPPORTED_SHARED_FORMULA')
         value=token[0]
-        if value=='(':
+        if value=='(' or value in SCALARS:
             require(operand,'UNSUPPORTED_SHARED_FORMULA')
-            depth+=1
-        elif value==')':
-            require(not operand and depth>0,'UNSUPPORTED_SHARED_FORMULA')
-            depth-=1
+            stack.append(value)
+        elif value==')' or value.startswith(','):
+            require(not operand and stack,'UNSUPPORTED_SHARED_FORMULA')
+            require((stack.pop()=='ROUND(')==value.startswith(','),'UNSUPPORTED_SHARED_FORMULA')
         elif value in ('+','-','*','/'):
             require(not operand or value in ('+','-'),'UNSUPPORTED_SHARED_FORMULA')
             operand=True
@@ -59,7 +70,7 @@ def translate(expression,dx,dy,*,allow_sheets=False):
         output.append(prefix+sep+re.sub(r'(\$?)([A-Z]{1,3})(\$?)([1-9][0-9]{0,6})',move,body))
         i=token.end()
         count+=1
-    require(count>0 and not operand and depth==0,'UNSUPPORTED_SHARED_FORMULA')
+    require(count>0 and not operand and not stack,'UNSUPPORTED_SHARED_FORMULA')
     return ''.join(output)
 
 
@@ -118,11 +129,12 @@ def reference(token):
 
 
 class Formula:
-    def __init__(self,expression,values,available,resolve=None):
+    def __init__(self,expression,values,available,resolve=None,*,ranges=None):
         if not expression or len(expression)>512:raise Unsupported
         self.resolve=resolve
         self.values=values
         self.remaining=available
+        self.ranges=ranges
         self.tokens=[]
         expr=expression.strip().upper()
         i=0
@@ -148,11 +160,49 @@ class Formula:
         self.remaining[0]-=1
         if self.resolve:return self.resolve(sheet,addr,summed)
         if sheet is not None:raise Unsupported
-        if addr not in self.values:return 0.0
+        if addr not in self.values:return None if summed else 0.0
         value=self.values[addr]
         if isinstance(value,Decimal):return float(value)
-        if summed and type(value) is str:return 0.0
+        if summed and type(value) in (str,bool):return None
         raise Unsupported
+
+    def numeric_range(self,body):
+        import read_cached as wb
+        start,end=body.split(':')
+        sheet,start=reference(start)
+        end=end.replace('$','')
+        key=(sheet,start,end)
+        if self.ranges is not None and key in self.ranges:
+            cost,numbers=self.ranges[key]
+            # Reuse only immutable, fully resolved observations in this sheet
+            # and audit. Charge the same cost, including every skipped cell.
+            if cost>self.remaining[0]:raise Unsupported
+            self.remaining[0]-=cost
+            return numbers
+        a,b=wb.coordinates(start)
+        x,y=wb.coordinates(end)
+        area=(x-a+1)*(y-b+1)
+        if x<a or y<b or area>512 or area>self.remaining[0]:raise Unsupported
+        numbers=[]
+        for i in range(a,x+1):
+            for j in range(b,y+1):
+                value=self.lookup(wb.column(i)+str(j),summed=True,sheet=sheet)
+                if value is None:continue
+                if not math.isfinite(value):raise Unsupported
+                numbers.append(value)
+        complete=tuple(numbers)
+        if self.ranges is not None and len(self.ranges)<2048:
+            self.ranges[key]=(area,complete)
+        return complete
+
+    def aggregate(self,op,body):
+        numbers=self.numeric_range(body)
+        if op=='COUNT':return float(len(numbers))
+        if op=='MIN':return min(numbers,default=0.0)
+        if op=='MAX':return max(numbers,default=0.0)
+        if op=='SUM':return math.fsum(numbers)
+        if op!='AVERAGE' or not numbers:raise Unsupported
+        return math.fsum(numbers)/len(numbers)
 
     def atom(self):
         import read_cached as wb
@@ -162,17 +212,23 @@ class Formula:
             return v
         if self.accept('-'):return -self.atom()
         if self.accept('+'):return self.atom()
+        if self.accept('ABS('):
+            value=self.expression()
+            if not self.accept(')'):raise Unsupported
+            return abs(value)
+        if self.accept('ROUND('):
+            value=self.expression()
+            if self.index>=len(self.tokens) or not self.tokens[self.index].startswith(','):raise Unsupported
+            places=int(self.tokens[self.index][1:-1])
+            self.index+=1
+            return rounded(value,places)
         if self.index>=len(self.tokens):raise Unsupported
         token=self.tokens[self.index]
         self.index+=1
-        if token.startswith('SUM('):
-            start,end=token[4:-1].split(':')
-            sheet,start=reference(start)
-            a,b=wb.coordinates(start)
-            x,y=wb.coordinates(end.replace('$',''))
-            if x<a or y<b or (x-a+1)*(y-b+1)>512:raise Unsupported
-            return math.fsum(self.lookup(wb.column(i)+str(j),summed=True,sheet=sheet)
-                             for i in range(a,x+1) for j in range(b,y+1))
+        if token.endswith(')') and not token.startswith(','):
+            fn,_,body=token[:-1].partition('(')
+            if fn not in AGGREGATES:raise Unsupported
+            return self.aggregate(fn,body)
         sheet,token=reference(token)
         if token[0].isalpha():
             wb.coordinates(token)
@@ -199,11 +255,23 @@ class Formula:
         return value
 
 
+def rounded(value,places):
+    if not math.isfinite(value) or abs(value)>=1e15 or not -12<=places<=12:raise Unsupported
+    with localcontext() as ctx:
+        ctx.prec=48
+        unit=Decimal(1).scaleb(-places)
+        result=Decimal(str(value)).quantize(unit,rounding=ROUND_HALF_UP)
+        # Do not certify a half-step if 15 significant digits would change the decision.
+        if Decimal(format(value,'.15g')).quantize(unit,rounding=ROUND_HALF_UP)!=result:raise Unsupported
+        return float(result)
+
+
 def audit(formulas,values,problem):
     return audit_book([(None,formulas,values)],problem)
 
 
 def audit_book(sheets,problem):
+    from grid_check import _saved_decimal
     remaining=[65536]
     summary=dict(checked=0,unsupported=0,no_cache=0)
     # The whitelist is created by Plan.parse. Do not open additional XML parts
@@ -212,15 +280,16 @@ def audit_book(sheets,problem):
     if len(by_name)!=sum(name is not None for name,_,_ in sheets):raise Unsupported
     active=set()
     computed={}
+    ranges=[{} for _ in sheets]
     def lookup(i,sheet,addr,summed):
         j=i if sheet is None else by_name.get(sheet)
         if j is None:raise Unsupported
         _,formulas,values=sheets[j]
         if addr in formulas:return resolve(j,addr)
-        if addr not in values:return 0.0
+        if addr not in values:return None if summed else 0.0
         value=values[addr]
         if isinstance(value,Decimal):return float(value)
-        if summed and type(value) is str:return 0.0
+        if summed and type(value) in (str,bool):return None
         raise Unsupported
 
     def resolve(i,addr):
@@ -233,7 +302,7 @@ def audit_book(sheets,problem):
         active.add(key)
         try:
             value=Formula(expression,values,remaining,
-                          lambda name,ref,summed:lookup(i,name,ref,summed)).compute()
+                          lambda name,ref,summed:lookup(i,name,ref,summed),ranges=ranges[i]).compute()
             computed[key]=value
             return value
         finally:active.remove(key)
@@ -250,10 +319,12 @@ def audit_book(sheets,problem):
                 continue
             try:
                 expected=resolve(i,addr)
-                actual=float(cached)
             except (ValueError,ArithmeticError,RecursionError):
                 summary['unsupported']+=1
                 continue
+            try:actual=float(_saved_decimal(cached))
+            except (ValueError,ArithmeticError):
+                raise problem('FORMULA_CACHE_MISMATCH',label) from None
             if not math.isfinite(actual) or (actual!=expected and format(expected,'.15g')!=format(actual,'.15g')):
                 raise problem('FORMULA_CACHE_MISMATCH',label)
             summary['checked']+=1

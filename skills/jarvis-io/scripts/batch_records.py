@@ -2,7 +2,7 @@
 from __future__ import annotations
 from contextlib import closing
 from dataclasses import dataclass,field
-from decimal import Decimal
+from decimal import Decimal,localcontext
 from hashlib import sha256
 import re
 import unicodedata
@@ -38,6 +38,25 @@ def normal_number(value):
     require(n.is_finite() and -10<=n.adjusted()<=13 and len(n.as_tuple().digits)<=15,
             'CHECK_NUMERIC_PRECISION')
     return n
+
+
+def fixed_number(value):
+    """Keep fixed-cell fingerprints stable across Excel's 17-digit spelling.
+
+    Accept only the shortest decimal (at most 15 significant digits) and
+    its exact 17-digit binary64 serialization. No tolerance or rounding band.
+    Keep all other nonzero decimal digits when normalizing the identity.
+    """
+    with localcontext() as ctx:
+        ctx.prec=max(64,len(value.as_tuple().digits))
+        original=value.normalize()
+        if 15<len(original.as_tuple().digits)<=17 and -307<=value.adjusted()<=307:
+            n=float(value)
+            short=Decimal(str(n)).normalize()
+            if (len(short.as_tuple().digits)<=15 and Decimal(format(n,'.17g'))==value
+                    and float(short)==n):
+                return str(short)
+        return str(original)
 
 
 @dataclass(frozen=True)
@@ -270,12 +289,15 @@ def _cells(plan,p,doc,audit,common):
                     numbers[addr]=None
                 continue
             value,kind,_=_extract(cell,shared)
-            if audit and kind!='empty':numbers[addr]=value
+            if audit and kind!='empty':
+                if cell.get('t')=='b' and cell.findtext(wb.X+'v') in ('0','1'):
+                    numbers[addr]=cell.findtext(wb.X+'v')=='1'
+                else:numbers[addr]=value
             if addr in targets:
                 require(kind in ('number','empty','text'),'LITERAL_CELL_REQUIRED')
                 found[addr]=value
             elif kind!='empty':
-                before[addr]=[kind,str(value.normalize()) if isinstance(value,Decimal) else
+                before[addr]=[kind,fixed_number(value) if isinstance(value,Decimal) else
                               (value if value is not None else cell.findtext(wb.X+'v'))]
     identity=digest(encode(sorted(before.items())))
     checks={}
