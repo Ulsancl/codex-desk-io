@@ -29,7 +29,7 @@ from run_state import Progress,exclusive
 from phase_clock import Phases
 
 MODES=('plan','collect','resume','verify')
-ANALYSES=('analyze','verify-analysis')
+ANALYSES=('analyze','verify-analysis','resume-analysis')
 COMMANDS=MODES+ANALYSES+('index',)
 HEADER='scope.json'
 FINAL='complete.json'

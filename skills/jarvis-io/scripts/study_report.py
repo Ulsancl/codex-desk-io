@@ -187,9 +187,13 @@ def write(data,goal,ctx,step):
     ctx.check()
     target=ctx.journal.root/('study-'+goal.key)
     existing=ctx.resume and os.path.lexists(target)
+    held=getattr(ctx,'held_templates',None)
+    if held is not None:
+        require(not ctx.resume and goal.key=='draft' and callable(getattr(ctx,'stage_report',None)),
+                'REVIEW_INCOMPLETE_ANALYSIS')
     sealed=goal.key in ctx.journal.published
     if sealed:require(existing,'MISSING_VERIFIED_OUTPUT')
-    if existing:checked_path(target,directory=True)
+    if existing or held is not None and os.path.lexists(target):checked_path(target,directory=True)
     else:checked_path(target,directory=True,destination=True)
     assets={'evidence.json':encode(data)+b'\n','report.html':render(data)}
     completed=existing and os.path.lexists(target/'verified.json')
@@ -210,12 +214,22 @@ def write(data,goal,ctx,step):
                 require(sha256(payload).hexdigest()==manifest.get(filename),'STUDY_CHANGED')
                 assets[filename]=payload
             docs.verify(plans,assets)
+        elif held is not None:
+            import packet_guard
+            require(set(held)==set(docs.TEMPLATES),'ANALYSIS_PAYLOAD_CHANGED')
+            assets.update(held)
+            docs.verify(plans,assets)
+            for request in plans.values():
+                plan=docs.Plan.parse(request)
+                packet_guard.validate(model,plan,assets['template'+plan.ext])
         else:
             assets.update(docs.build(plans,model,lines,ctx.check,pending=getattr(ctx,'pending_sheet',None)))
     require(sum(map(len,assets.values()))<=20*MIB,'REDUCE_STUDY')
     proof={key:sha256(value).hexdigest() for key,value in assets.items()}
     assets['verified.json']=encode(proof)+b'\n'
-    if not existing:
+    if not existing and getattr(ctx,'stage_report',None):
+        ctx.stage_report(target,assets)
+    elif not existing:
         # Publish all linked outputs together. A stopped builder must never
         # expose half an input set as a completed result.
         with TemporaryDirectory(prefix='.compose-',dir=ctx.journal.root) as tmp:
