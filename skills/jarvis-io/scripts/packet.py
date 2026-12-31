@@ -57,10 +57,11 @@ class Packet:
             require(len(apps)>1 and args.close_copy and args.mode!='verify','WORKER_REQUIRES_CLOSED_COPIES')
         require(type(args.recover_editor_once) is bool,'CHECK_EDITOR_WATCH')
         if args.recover_editor_once:
-            require(args.recover_worker_once and not args.notepad_copy,'CHECK_EDITOR_WATCH')
+            require(args.recover_worker_once,'CHECK_EDITOR_WATCH')
         if args.notepad_copy is not None:
-            require('notepad' in apps and Path(args.notepad_copy).is_absolute(),'NOTEPAD_ONLY')
-            checked_path(args.notepad_copy,directory=True)
+            from batch_window import classic_test_path
+            require('notepad' in apps,'NOTEPAD_ONLY')
+            classic_test_path(args.notepad_copy)
         self.source=checked_path(args.source,directory=True)
         self.identity=self.source.stat()
         exists=os.path.lexists(args.out)
@@ -113,6 +114,13 @@ def validate_file(path,expected,code):
 
 def receipt(root,store):
     return root/(store.plan.app+'-saved.json')
+
+
+def editor_history(store):
+    s=store.state
+    history=dict(handoffs=s['editor_handoffs'],positions=s.get('retained',0))
+    if s.get('recovered_save'):history['recovered_save']=s['recovered_save']
+    return history
 
 
 def row(store):
@@ -270,6 +278,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                     window.stage='editor_verify'
                     report=rescue_store(worker,store,window,live_point)
                     retained=dict(app=app,from_position=report['resumed_at'],pending=report['live_retained'])
+                    if report.get('recovered_save'):retained['recovered_save']=report['recovered_save']
                     live_point=None
                 else:
                     if notify and args.recover_editor_once:
@@ -300,16 +309,20 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
             return dict(status='verified',documents=results,positions=packet.total,**measurements,
                         retained=retained,
                         interruptions={app:s.interruption_counts() for app,s in stores.items() if s.state['lost']},
-                        editor_history={app:dict(handoffs=s.state['editor_handoffs'],positions=s.state['retained'])
-                                        for app,s in stores.items() if s.state.get('editor_handoffs')},
+                        editor_history={app:editor_history(s) for app,s in stores.items()
+                                        if s.state.get('editor_handoffs')},
                         record_waits=sum(s.record.waits for s in stores.values()),
+                        opening_rechecks=sum(s.opening_rechecks for s in stores.values()),
                         marker_rechecks=sum(s.marker_rechecks for s in stores.values()),
                         reused=reused,app_ms=timings,receipt=digest(body),read_only=args.mode=='verify')
         except Exception as e:
             progress.stage='blocked'
             code=progress.reason or (str(e) if isinstance(e,Problem) else safe_error(e))
             extra=dict(position=e.position) if isinstance(e,Problem) else {}
-            if active:extra.update(verified_positions=stores[active].state['committed'])
+            if active:
+                store=stores[active]
+                extra.update(verified_positions=store.state['committed'],app_stage=store.state['stage'],
+                             opening_rechecks=store.opening_rechecks,app_restarts=store.state['restarts'])
             if args.timing and active and stores[active].clock.enabled:
                 profiles[active]=stores[active].clock.summary()
             return dict(status='stopped',reason=code,app=active,completed=[r['app'] for r in results],

@@ -24,7 +24,8 @@ NO_RESTART={'CANCELLED','ESC_STOPPED','REQUEST_CANCELLED','TIMEOUT','USER_ACTIVE
             'PROGRESS_CHANGED','PENDING_RECORD_CHANGED','PROGRESS_BUSY',
             'OTHER_CONTENT_CHANGED','TARGET_NOT_EMPTY','SHARED_OFFICE_PROCESS',
             'SHARED_OFFICE_WINDOW','OFFICE_NOT_ISOLATED','WORD_NOT_EDITABLE','PROTECTED_FIELD',
-            'REVISION_COUNT_UNAVAILABLE','WORD_REVISIONS_CHANGED','WORD_SCOPE_CHANGED','COMPLEX_WORD_TARGET'}
+            'REVISION_COUNT_UNAVAILABLE','WORD_REVISIONS_CHANGED','WORD_SCOPE_CHANGED','COMPLEX_WORD_TARGET',
+            'NOTEPAD_NOT_ISOLATED','NOTEPAD_BINARY_CHANGED','CHECK_NOTEPAD_COPY','NOTEPAD_TEST_FOLDER_REQUIRED'}
 
 
 def abnormal(code):
@@ -72,6 +73,29 @@ def observe_point(args,store,ctx):
     if witness:witness(store,ctx)
 
 
+def confirm_saved_editor(args,store,ctx,editor,handoff,progress):
+    """Reconcile the worker's verified bytes. Never issue a second Save or a replacement edit."""
+    from editor_watch import verify_attempt
+    ctx.check_handoff()
+    editor.confirm_saved()
+    raw=verify_attempt(store,handoff)
+    require(raw==ctx.initial,'WORKING_FILE_CHANGED')
+    ctx.check_handoff()
+    n=handoff['attempted']
+    if store.state['stage']=='saving':
+        store.clock.mark('checkpoint')
+        store.advance(raw,n)
+    require(digest(store.record.previous)==handoff['next_record'],'NO_VERIFIED_SAVE')
+    between(store,progress)
+    editor.confirm_saved()
+    ctx.check_handoff()
+    count=n-handoff['committed']
+    store.write('active',handoff_attempts=1,editor_handoffs=1,retained=0,recovered_save=count)
+    ctx.handoff=None
+    progress.done=n
+    event(args,store,'save_reconciled',locations=count)
+
+
 def edit(ctx,store,progress,args):
     import native
     s=store.state
@@ -85,8 +109,12 @@ def edit(ctx,store,progress,args):
             initial=handoff['attempted'] if handoff else s['committed']
             if initial==store.count or not getattr(editor,'whole',False):editor.verify(0,initial)
             editor.verify(initial,store.count,empty=True)
-            between(store,progress)
-            if handoff:
+            confirmed=bool(handoff and handoff['stage']=='verified_save')
+            if not confirmed:between(store,progress)
+            if confirmed:
+                profile.mark('recover_editor')
+                confirm_saved_editor(args,store,ctx,editor,handoff,progress)
+            elif handoff:
                 profile.mark('recover_editor')
                 from editor_watch import verify_attempt
                 verify_attempt(store,handoff)
@@ -165,6 +193,10 @@ def edit(ctx,store,progress,args):
                 editor.save()
                 profile.mark('read_back')
                 data=verify_written(ctx,store,end)
+                # Publish an in-memory proof only after the actual save has
+                # returned and the work file independently passed read-back.
+                on_saved=getattr(getattr(args,'witness',None),'saved',None)
+                if on_saved:on_saved(store,ctx,digest(data))
                 profile.mark('checkpoint')
                 store.advance(data,end)
                 event(args,store,'checkpoint')
@@ -298,6 +330,7 @@ def _run(args,*,cancelled=None):
                 return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
                             **store.clock.result(),
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
+                            opening_rechecks=store.opening_rechecks,
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
     formulas=result['formulas']
     return result|plan.dimensions()|store.clock.result()|dict(formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),

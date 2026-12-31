@@ -164,7 +164,7 @@ class Adapter:
                 self.plain=original.plain_blanks & now.plain_blanks
             with self.document() as (doc,_):
                 live=getattr(self.ctx,'handoff',None)
-                pending=bool(live and live['attempted']>live['committed'])
+                pending=bool(live and live.get('stage')!='verified_save' and live['attempted']>live['committed'])
                 require(self.client.scalar(doc,'Saved') is (not pending),'UNSAVED_WORK_COPY')
                 if not self.excel and not self.layout and body_expected(self.ctx.plan.items,0) is not None:
                     with self.client.child(doc,'Paragraphs') as group:
@@ -363,6 +363,11 @@ class Adapter:
         with self.document() as (doc,_):
             _invoke(doc,'Save',self.check)
             require(self.client.scalar(doc,'Saved') is True,'SAVE_UNCONFIRMED')
+        self.check()
+
+    def confirm_saved(self):
+        with self.document() as (doc,_):
+            require(self.client.scalar(doc,'Saved') is True,'UNSAVED_WORK_COPY')
         self.check()
 
     def close_copy(self):

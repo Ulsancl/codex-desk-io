@@ -194,7 +194,9 @@ class Job:
         return dict(status='stopped',phase=self.stage,reason=report.get('reason','WORKFLOW_INCOMPLETE'),
                     automatic_retry=False,completed=report.get('completed',[]),
                     completed_tables=report.get('completed_tables'),app=report.get('app'),
-                    position=report.get('position'),verified_positions=report.get('verified_positions'))
+                    position=report.get('position'),verified_positions=report.get('verified_positions'),
+                    app_stage=report.get('app_stage'),opening_rechecks=report.get('opening_rechecks'),
+                    app_restarts=report.get('app_restarts'))
 
     def execute(self):
         initial=self.operation in ('prepare','resume-prepare')

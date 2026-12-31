@@ -50,10 +50,17 @@ def launch_command(app,path,notepad_copy=None):
     return [str(executable),*switches[app],str(path)]
 
 
+def classic_test_path(folder):
+    """Local CLI isolation test only. Never accept an external program or a partial match."""
+    require(type(folder) is str and Path(folder).is_absolute(),'NOTEPAD_TEST_FOLDER_REQUIRED')
+    return checked_notepad_copy(folder,desktop_goal.installed_editor('notepad'))
+
+
 class Owner:
     """Wait on the verified process object, never its name. No termination rights."""
     def __init__(self,win,pid,expected_start):
         self.win=win
+        self.pid=pid
         k=c.WinDLL('kernel32',use_last_error=True)
         self.wait=api(k,'WaitForSingleObject',t.DWORD,t.HANDLE,t.DWORD)
         self.status=api(k,'GetExitCodeProcess',t.BOOL,t.HANDLE,c.POINTER(t.DWORD))
@@ -80,6 +87,14 @@ class Owner:
             self.win.close(self.handle)
             self.handle=None
 
+    def program(self):
+        require(self.handle and self.exit_code() is None,'APP_EXITED')
+        buf=c.create_unicode_buffer(32768)
+        length=t.DWORD(len(buf))
+        require(self.win.name(self.handle,0,buf,c.byref(length)) and
+                0<length.value<len(buf) and self.exit_code() is None,'CANNOT_OBSERVE_APP_LIFETIME')
+        return Path(buf.value)
+
 
 def marker_change(document,old,current):
     """Only the literal dirty asterisk can differ on the same Notepad caption."""
@@ -88,6 +103,37 @@ def marker_change(document,old,current):
         return False
     other=clean if current.startswith('*') else '*'+clean
     return sha256(other.encode('utf-8')).hexdigest()==old
+
+
+def observe_opening(ctx,hwnd,digest):
+    """A freshly launched editor can still be arranging its window after first focus.
+    Observe the same pin only, before any write or handoff. Never request focus twice.
+    """
+    try:return native.exact_binding(ctx.win,hwnd,ctx.plan.app,digest)
+    except ValueError as exc:
+        store=getattr(ctx,'store',None)
+        if (str(exc) not in ('GUI_BUSY','FOCUS_UNKNOWN') or not getattr(ctx,'proc',None)
+                or getattr(ctx,'handoff',None) is not None
+                or getattr(store,'state',{}).get('stage')!='opening'):raise
+        reason=str(exc)
+    for delay in (.016,.024,.04,.06,.08,.10,.14,.18,.22,.26):
+        ctx.check()
+        require(getattr(ctx,'busy_observations',0)<10,reason)
+        require(ctx.owner.exit_code() is None,'APP_EXITED')
+        require(ctx.win.active()==hwnd and ctx.win.owner(hwnd)[0]==ctx.pin['pid'],'TARGET_CHANGED')
+        time.sleep(delay)
+        ctx.check()
+        require(ctx.owner.exit_code() is None,'APP_EXITED')
+        require(ctx.win.active()==hwnd and ctx.win.owner(hwnd)[0]==ctx.pin['pid'],'TARGET_CHANGED')
+        _,current=native.named_target(ctx.win,ctx.plan.app,ctx.path.name,hwnd)
+        require(current==digest,'TARGET_CHANGED')
+        ctx.busy_observations=getattr(ctx,'busy_observations',0)+1
+        store.opening_rechecks+=1
+        try:return native.exact_binding(ctx.win,hwnd,ctx.plan.app,digest)
+        except ValueError as exc:
+            if str(exc) not in ('GUI_BUSY','FOCUS_UNKNOWN'):raise
+            reason=str(exc)
+    raise ValueError(reason)
 
 
 class Window:
@@ -105,6 +151,7 @@ class Window:
         self.initial=None
         self.notepad_copy=notepad_copy
         self.marker_rechecks=0
+        self.busy_observations=0
         self.handoff=None
 
     def check(self):
@@ -116,7 +163,7 @@ class Window:
         require(self.owner is not None and self.owner.exit_code() is None,'APP_EXITED')
         hwnd=self.pin['hwnd']
         _,title=native.named_target(self.win,self.plan.app,self.path.name,hwnd)
-        try:b=native.exact_binding(self.win,hwnd,self.plan.app,title)
+        try:b=observe_opening(self,hwnd,title)
         except ValueError as exc:
             # RichEdit can change the caption between named_target and inspect.
             # Re-observe identity once. Never retry a message or shortcut.
@@ -138,7 +185,7 @@ class Window:
         require(self.win.activity()[0]==self.handoff['activity'],'EDITOR_INTERACTION_CHANGED')
 
     def adopt(self,raw,ticket):
-        require(self.owner is None and self.pin is None and self.proc is None and not self.notepad_copy,
+        require(self.owner is None and self.pin is None and self.proc is None,
                 'BAD_LIVE_BINDING')
         self.handoff=ticket
         self.initial=raw
@@ -146,6 +193,18 @@ class Window:
         self.check()
         self.owner=Owner(self.win,self.pin['pid'],self.pin['started'])
         self.check_handoff()
+        if self.notepad_copy:self.confirm_classic()
+
+    def confirm_classic(self):
+        require(self.notepad_copy and self.plan.app=='notepad' and self.owner and self.pin,
+                'NOTEPAD_NOT_ISOLATED')
+        program=classic_test_path(self.notepad_copy)
+        require(self.owner.pid==self.pin['pid'] and self.owner.program()==program
+                and (self.proc is None or self.proc.pid==self.owner.pid and self.proc.poll() is None),
+                'NOTEPAD_NOT_ISOLATED')
+        b=self.binding()
+        require(b.focus_class=='edit' and self.win.owner(b.target.hwnd)[2]=='Notepad','NOTEPAD_NOT_ISOLATED')
+        return b
 
     def launch(self,spec,opening):
         require(self.proc is None and self.path==opening[0],'ALREADY_OPENED')
@@ -193,6 +252,7 @@ class Window:
             self.owner=Owner(win,b.target.pid,b.process_start)
             self.pin=dict(hwnd=hwnd,pid=b.target.pid,started=b.process_start,focus=b.focus)
             self.binding()
+            if self.notepad_copy:self.confirm_classic()
             win.control.finish()
         return self.pin
 
