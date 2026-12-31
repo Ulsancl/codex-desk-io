@@ -61,6 +61,8 @@ def make(data,model,main,meaning):
                 items.extend(dict(table=t,row=r,column=c,value=v) for c,v in enumerate(vals,1))
             height+=15+len(metric['rows'])*9.2
             if height>248:height=height%235+15
+    if any('sum_of' in s for m in data['metrics'] for s in m['series']):
+        para('Normal','합계에 포함한 항목과 제외한 항목은 함께 저장한 조사 보고서에서 확인할 수 있다.')
     if any('relative_to' in s for m in data['metrics'] for s in m['series']):
         para('Normal','표의 대괄호는 아래 원문 번호다. 나눗셈은 두 부피나 수량의 단위를 맞춘 뒤 계산했다. 백분율은 그 값에 100을 곱한 결과다.')
     if any(m['rounding'] for m in data['metrics']):para('Normal',meaning)

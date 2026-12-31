@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "title": "산책로 세 구간의 합계 비교",
+  "overview": "같은 길의 세 구간을 각각 한 번씩 지나갈 때 거리와 시간을 대조하는 가상 자료다.",
+  "sources": {
+    "a": {
+      "title": "서부 자료 예시",
+      "url": "https://example.org/west",
+      "origin": "west",
+      "accessed": "2026-12-01"
+    },
+    "b": {
+      "title": "동부 자료 예시",
+      "url": "https://example.com/east",
+      "origin": "east",
+      "accessed": "2026-12-01"
+    }
+  },
+  "metrics": [
+    {
+      "id": "length",
+      "title": "거리",
+      "unit": "m",
+      "subjects": [
+        "세 구간"
+      ],
+      "rounding": true,
+      "series": [
+        {
+          "page": "a",
+          "key": "산책로",
+          "field": "거리 (km)",
+          "unit": "km",
+          "basis": "전체 길이",
+          "sum_of": {
+            "세 구간": [
+              "노을길",
+              "솔숲길",
+              "바람길"
+            ]
+          }
+        },
+        {
+          "page": "b",
+          "axis": "columns",
+          "key": "측정 항목",
+          "field": "거리 (m)",
+          "unit": "m",
+          "basis": "전체 길이",
+          "sum_of": {
+            "세 구간": [
+              "노을길",
+              "솔숲길",
+              "바람길"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "title": "소요 시간",
+      "unit": "s",
+      "subjects": [
+        "세 구간"
+      ],
+      "series": [
+        {
+          "page": "a",
+          "key": "산책로",
+          "field": "소요 시간 (분)",
+          "unit": "min",
+          "basis": "출발점부터 도착점",
+          "sum_of": {
+            "세 구간": [
+              "노을길",
+              "솔숲길",
+              "바람길"
+            ]
+          }
+        },
+        {
+          "page": "b",
+          "axis": "columns",
+          "key": "측정 항목",
+          "field": "걸린 시간 (초)",
+          "unit": "s",
+          "basis": "출발점부터 도착점",
+          "sum_of": {
+            "세 구간": [
+              "노을길",
+              "솔숲길",
+              "바람길"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "word_layout": "tables"
+}

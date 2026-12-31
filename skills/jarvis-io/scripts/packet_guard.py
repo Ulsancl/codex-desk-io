@@ -84,15 +84,24 @@ def replay(data):
                 values=item['readings']
                 require(type(values) is list and len(values)==len(m['series']),'INCOMPLETE_MEASUREMENTS')
                 v=values[j]
-                subject=s.get('aliases',{}).get(item['subject'],item['subject'])
+                def amount(value,context):
+                    if 'sum_of' in s:
+                        from study_sum import replay as sum_replay
+                        return sum_replay(s,item['subject'],value,context['unit'],
+                              lambda cell,key:reading(cell,s,key,{'unit':s['unit']},used))
+                    subject=s.get('aliases',{}).get(item['subject'],item['subject'])
+                    return reading(value,s,subject,context,used)
                 if 'relative_to' not in s:
-                    group.append(reading(v,s,subject,m,used))
+                    group.append(amount(v,m))
                     continue
                 from study_ratio import calculate
                 spec=s['relative_to']
                 context={'unit':s['unit']}
-                part=reading(v['part'],s,subject,context,used)
+                part=amount(v['part'],context)
                 total=reading(v['total'],spec,spec['subject'],context,set())
+                if 'sum_of' in s:
+                    from study_sum import separate_total
+                    separate_total(s,part,total)
                 require(previous is None or total==previous,'DENOMINATOR_CHANGED')
                 previous=total
                 group.append(calculate(part,total,s['unit'],m['unit']))

@@ -22,6 +22,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 조사부터 실제 앱 저장까지 | [하나의 조사 작업](references/workflow.md)의 `study_workflow` 또는 `workflow` | 조사 범위와 문서 입력값을 각각 확인한다. `prepared`에서 자료를 검토한 뒤에만 앱을 연다. |
 | 처음 보는 표나 수집 후 추가 질문 | [원표 목록](references/catalog.md)의 `catalog` → `analyze` | 원문과 열람일을 확인한다. 기존 자료의 분석은 새 수집으로 표시하지 않는다. |
 | 단위와 기준, 분모가 다른 자료 | [자료 검산](references/study.md)의 `study` | 분자와 분모 위치를 보존한다. 재게시 자료는 동일한 근거로 묶는다. |
+| 합계 검산과 중복 집계 방지 | [합산 범위](references/study-sum.md)의 `sum_of` | 한 표의 상위 항목과 세부 내역이 겹치는지 확인하고 한쪽만 명시한다. |
 | 비교 결과를 여러 앱에서 저장 | [여러 문서](references/document-set.md)의 `document_set` 또는 `packet` | `prepare_documents: true`로 준비한 서식과 입력값을 검토한다. 승인된 앱만 순서대로 실행한다. |
 | Excel 여러 셀·시트, Word 본문, 메모장 여러 줄 | [여러 위치 입력](references/document-batch.md)의 `document_batch` 또는 `batch` | 먼저 `plan`으로 비어 있는 위치를 확인한다. 여러 시트는 `schema: 2`를 쓴다. |
 | Word 본문과 표 | [표 위치](references/word-tables.md)의 `schema: 2` | 표 안과 바깥 문단을 따로 센다. 조사에서는 `word_layout: "tables"`를 지정한다. |
