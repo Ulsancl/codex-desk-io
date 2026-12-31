@@ -63,7 +63,8 @@ class Book(Sheet):
 
 
 class Doc(Paragraph):
-    properties=Paragraph.properties|{'Documents','Windows','StoryType','Revisions','ProtectionType','Content'}
+    properties=Paragraph.properties|{'Documents','Windows','StoryType','Revisions','ProtectionType','Content',
+                                     'Rows','Columns','Uniform','RowIndex','ColumnIndex','Cells'}
 
     @contextmanager
     def resolved_names(self,*objects):
@@ -138,6 +139,7 @@ class Adapter:
         self.excel=ctx.plan.app=='excel'
         self.whole=False
         self.plain=frozenset()
+        self.layout=()
 
     def __enter__(self):
         b=self.ctx.binding()
@@ -148,6 +150,10 @@ class Adapter:
             if self.excel:
                 from excel_runs import Cells
                 self.matrix=Cells(self.client)
+            elif self.ctx.plan.word_cells:
+                from batch_records import snapshot
+                self.layout=snapshot(self.ctx.plan,self.ctx.initial).word_layout
+                require(self.layout,'WORD_LAYOUT_CHANGED')
             elif hasattr(self.ctx.store,'inputs'):
                 from batch_records import snapshot
                 original=self.ctx.store.inputs.context
@@ -157,7 +163,7 @@ class Adapter:
                 live=getattr(self.ctx,'handoff',None)
                 pending=bool(live and live['attempted']>live['committed'])
                 require(self.client.scalar(doc,'Saved') is (not pending),'UNSAVED_WORK_COPY')
-                if not self.excel and body_expected(self.ctx.plan.items,0) is not None:
+                if not self.excel and not self.layout and body_expected(self.ctx.plan.items,0) is not None:
                     with self.client.child(doc,'Paragraphs') as group:
                         self.whole=self.client.scalar(group,'Count')==len(self.ctx.plan.items)
             return self
@@ -254,7 +260,9 @@ class Adapter:
 
     def groups(self,start,end):
         items=self.ctx.plan.items[start:end]
-        if self.excel:
+        if self.layout:
+            for item in items:yield item,None
+        elif self.excel:
             from excel_runs import runs
             for run in runs(items):
                 yield run.items[0],run if len(run.items)>1 else None
@@ -264,6 +272,10 @@ class Adapter:
 
     @contextmanager
     def writing(self,start,end):
+        if self.layout:
+            from word_grid import scope
+            with scope(self) as targets:yield targets.write
+            return
         if self.excel or end-start<2:
             yield self.write
             return
@@ -272,6 +284,10 @@ class Adapter:
 
     def verify(self,start,end,*,empty=False):
         if start==end:return
+        if self.layout:
+            from word_grid import scope
+            with scope(self) as targets:targets.verify_many(self.ctx.plan.items[start:end],empty)
+            return
         if self.excel:
             from itertools import groupby
             for worksheet,values in groupby(self.groups(start,end),key=lambda p:p[0].worksheet):
@@ -308,6 +324,7 @@ class Adapter:
             self.check()
 
     def write(self,item,run=None):
+        require(not self.layout,'WORD_GRID_SCOPE_REQUIRED')
         client=self.client
         with self.document(item.worksheet) as (doc,sheet):
             with self.position(doc,sheet,item,run) as r:

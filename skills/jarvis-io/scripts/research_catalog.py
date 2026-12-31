@@ -110,7 +110,7 @@ def write(session):
 
 
 def selected(questions,meta):
-    schema(questions,('schema','title','evidence','metrics'),('overview','prepare_documents','require_agreement'))
+    schema(questions,('schema','title','evidence','metrics'),('overview','word_layout','prepare_documents','require_agreement'))
     require(type(questions['schema']) is int and questions['schema']==1 and
             type(questions['metrics']) is list and 1<=len(questions['metrics'])<=32,'CHECK_QUESTIONS')
     require(questions['evidence']==digest(packed(meta)),'WRONG_CATALOG')
@@ -127,7 +127,7 @@ def selected(questions,meta):
                 require(type(ref) is dict and type(ref.get('page')) is str and
                         ref['page'] in meta['sources'],'UNKNOWN_PAGE')
                 used.add(ref['page'])
-    plan={k:v for k,v in questions.items() if k in ('schema','title','metrics','overview')}
+    plan={k:v for k,v in questions.items() if k in ('schema','title','metrics','overview','word_layout')}
     plan['sources']={k:v for k,v in meta['sources'].items() if k in used}
     study.validate(plan,{k:v['url'] for k,v in plan['sources'].items()})
     return plan

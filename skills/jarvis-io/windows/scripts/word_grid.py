@@ -1,0 +1,236 @@
+"""Word main-story body and table coordinates. Never use the user's selection."""
+from __future__ import annotations
+from contextlib import contextmanager,ExitStack
+import ctypes as c
+from ctypes import wintypes as t
+import ntpath
+
+from batch_records import Problem
+from entry_readback import field
+from office_window import _call,_Params,_Variant
+from uia_point import Guid,V
+from window_frame import require
+from word_cells import cell_pos,parse_position,segment
+
+
+def rows(items,sizes):
+    """Partition into ordered full rows or individual positions. Never widen a partial row."""
+    i=0
+    while i<len(items):
+        item=items[i]
+        if type(item.position) is str:
+            table,row,col=parse_position(item.position)
+            require(1<=table<=len(sizes),'MISSING_WORD_POSITION')
+            height,width=sizes[table-1]
+            require(1<=row<=height and 1<=col<=width,'MISSING_WORD_POSITION')
+            start=i
+            count=0
+            while (col==1 and count<32 and row+count<=height and i+width<=len(items)
+                   and all(items[i+j-1].position==cell_pos(table,row+count,j) for j in range(1,width+1))):
+                i+=width
+                count+=1
+            if i-start>=4:
+                yield (table,row,count,width),items[start:i]
+                continue
+            i=start
+        yield None,(item,)
+        i+=1
+
+
+def row_text(group,width,empty):
+    require(len(group)>0 and 1<=width<=63 and not len(group)%width,'WORD_TABLE_DIMENSIONS_CHANGED')
+    mark='\r\x07'
+    return ''.join(('' if empty else v.value)+mark+(mark if i%width==0 else '')
+                   for i,v in enumerate(group,1))
+
+
+@contextmanager
+def _item(client,tables,n,check,limit):
+    from batch_office import _arg,_invoke
+    require(type(n) is int and 1<=n<=limit,'BAD_WORD_TABLE')
+    result=_Variant()
+    try:
+        with _arg(client,n) as index:_invoke(tables,'Item',check,argument=index,ret=result)
+        require(result.vt==9 and result.value.pointer,'WORD_TABLE_UNAVAILABLE')
+        yield V(result.value.pointer)
+    finally:client.clear(c.byref(result))
+
+
+def _table(client,tables,n,check):
+    return _item(client,tables,n,check,64)
+
+
+def geometry(client,table,size,check):
+    height,width=size
+    uniform=client.scalar(table,'Uniform')
+    require(type(uniform) is bool,'SIMPLE_TABLE_REQUIRED')
+    with client.child(table,'Columns') as columns:
+        require(client.scalar(columns,'Count')==width,'WORD_TABLE_DIMENSIONS_CHANGED')
+    with client.child(table,'Range') as span,client.child(span,'Cells') as cells:
+        require(client.scalar(span,'StoryType')==1 and client.scalar(cells,'Count')==height*width,
+                'WORD_TABLE_DIMENSIONS_CHANGED')
+    with client.child(table,'Rows') as rows:
+        require(client.scalar(rows,'Count')==height,'WORD_TABLE_DIMENSIONS_CHANGED')
+        # Some builds report Uniform=False even on a rectangular table. In
+        # this case inspect every row. The OOXML pass separately rejects
+        # merged cells and the live target must match both indices.
+        if not uniform:
+            for n in range(1,height+1):
+                with _item(client,rows,n,check,500) as row,client.child(row,'Cells') as cells:
+                    require(client.scalar(cells,'Count')==width,'WORD_TABLE_DIMENSIONS_CHANGED')
+    check()
+
+
+@contextmanager
+def _cell(client,table,row,col,check):
+    require(type(row) is int and type(col) is int and 1<=row<=500 and 1<=col<=63,'BAD_WORD_CELL')
+    null=Guid()
+    name=t.LPWSTR('Cell')
+    member=c.c_long()
+    _call(table,5,(c.POINTER(Guid),c.POINTER(t.LPWSTR),t.UINT,t.DWORD,c.POINTER(c.c_long)),
+          c.byref(null),c.byref(name),1,0x0409,c.byref(member))
+    pair=(_Variant*2)()
+    for arg,value in zip(pair,(col,row)):
+        arg.vt=3
+        arg.value.number=value
+    parameters=_Params(c.cast(pair,V),None,2,0)
+    out=_Variant()
+    try:
+        check()
+        _call(table,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),V,V,V),
+              member.value,c.byref(null),0x0409,1,c.byref(parameters),c.byref(out),None,None)
+        require(out.vt==9 and out.value.pointer,'WORD_CELL_UNAVAILABLE')
+        point=V(out.value.pointer)
+        require(client.scalar(point,'RowIndex')==row and client.scalar(point,'ColumnIndex')==col,
+                'WORD_CELL_CHANGED')
+        with client.child(point,'Range') as r:
+            require(client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
+            for area in ('Fields','ContentControls','Revisions','Paragraphs','Cells'):
+                with client.child(r,area) as group:
+                    require(client.scalar(group,'Count')==(1 if area in ('Paragraphs','Cells') else 0),
+                            'COMPLEX_WORD_TARGET')
+            yield r
+    finally:client.clear(c.byref(out))
+
+
+class Locations:
+    def __init__(self,editor,doc,stack):
+        self.editor=editor
+        self.client=client=editor.client
+        self.doc=doc
+        self.stack=stack
+        self.layout=editor.layout
+        self.gaps,self.sizes=self.layout
+        self.tables=stack.enter_context(client.child(doc,'Tables'))
+        require(client.scalar(self.tables,'Count')==len(self.sizes),'WORD_TABLE_COUNT_CHANGED')
+        self.loaded={}
+        self.path=ntpath.normcase(str(editor.ctx.path))
+
+    def table(self,index):
+        require(1<=index<=len(self.sizes),'MISSING_WORD_POSITION')
+        if index not in self.loaded:
+            obj=self.stack.enter_context(_table(self.client,self.tables,index,self.editor.check))
+            geometry(self.client,obj,self.sizes[index-1],self.editor.check)
+            self.loaded[index]=obj
+        return self.loaded[index]
+
+    def edge(self,n,member):
+        with self.client.child(self.table(n),'Range') as r:
+            require(self.client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
+            return self.client.scalar(r,member)
+
+    @contextmanager
+    def point(self,item):
+        from word_runs import _range
+        from batch_office import _at
+        client=self.client
+        self.editor.check()
+        if type(item.position) is str:
+            t,y,x=parse_position(item.position)
+            table=self.table(t)
+            rows,cols=self.sizes[t-1]
+            require(y<=rows and x<=cols,'MISSING_WORD_POSITION')
+            with _cell(client,table,y,x,self.editor.check) as r:yield r,'\r\x07'
+        else:
+            # Main-story Paragraphs also contains the paragraphs in cells.
+            # Recompute the segment between two tables each time text shifts.
+            i,count,local=segment(self.layout,item.position)
+            a=self.edge(i,'End') if i else 0
+            if i<len(self.sizes):b=self.edge(i+1,'Start')
+            else:
+                with client.child(self.doc,'Content') as content:b=client.scalar(content,'End')
+            with _range(client,self.doc,a,b,self.editor.check) as span,client.child(span,'Paragraphs') as group:
+                require(client.scalar(group,'Count')==count,'PARAGRAPH_COUNT_CHANGED')
+                with _at(client,group,local,self.editor.check) as r:
+                    require(a<=client.scalar(r,'Start')<client.scalar(r,'End')<=b,'WORD_RANGE_CHANGED')
+                    yield r,'\r'
+
+    def verify(self,item,empty):
+        with self.point(item) as (r,end):
+            self.editor.check()
+            if field(self.client,r,'Text',('' if empty else item.value)+end)!='match':
+                raise Problem('LIVE_BATCH_MISMATCH',item.position)
+            self.editor.check()
+
+    def verify_span(self,info,group,empty):
+        from word_runs import _range
+        n,start,height,width=info
+        client=self.client
+        check=self.editor.check
+        reference=row_text(group,width,empty)
+        check()
+        with client.child(self.table(n),'Rows') as selected,ExitStack() as stack:
+            def select(i):
+                row=stack.enter_context(_item(client,selected,i,check,500))
+                return stack.enter_context(client.child(row,'Range'))
+            first=select(start)
+            last=first if height==1 else select(start+height-1)
+            a,b=client.scalar(first,'Start'),client.scalar(last,'End')
+            # Range offsets count a CR+cell marker as one unit. Text returns
+            # both characters and one extra marker after every complete row.
+            if b-a!=len(reference.encode('utf-16-le'))//2-height*(width+1):
+                for item in group:self.verify(item,empty)
+                raise ValueError('WORD_RANGE_CHANGED')
+            with _range(client,self.doc,a,b,check) as block:
+                for k,count in (('Rows',height),('Cells',height*width),('Tables',1),('Fields',0),
+                                 ('ContentControls',0),('Revisions',0),('Paragraphs',height*(width+1))):
+                    with client.child(block,k) as members:
+                        require(client.scalar(members,'Count')==count,'WORD_TABLE_DIMENSIONS_CHANGED')
+                check()
+                require(client.scalar(first,'Start')==a and client.scalar(last,'End')==b,'WORD_RANGE_CHANGED')
+                if field(client,block,'Text',reference)!='match':
+                    for item in group:self.verify(item,empty)
+                    raise ValueError('WORD_RANGE_CHANGED')
+                check()
+
+    def verify_many(self,items,empty):
+        for info,group in rows(items,self.sizes):
+            if info is None:self.verify(group[0],empty)
+            else:self.verify_span(info,group,empty)
+
+    def write(self,item):
+        from batch_office import _arg,_invoke
+        client=self.client
+        with self.point(item) as (r,end),_arg(client,item.value) as value:
+            def blank():
+                self.editor.check()
+                require(client.scalar(self.tables,'Count')==len(self.sizes) and
+                        ntpath.normcase(client.scalar(self.doc,'FullName'))==self.path and
+                        client.scalar(self.doc,'ReadOnly') is False and client.scalar(self.doc,'ProtectionType')==-1
+                        and client.scalar(self.doc,'TrackRevisions') is False,'WORD_NOT_EDITABLE')
+                if field(client,r,'Text',end)!='match':raise Problem('TARGET_NOT_EMPTY',item.position)
+                self.editor.check()
+            _invoke(r,'InsertBefore',blank,argument=value)
+            self.editor.check()
+            if field(client,r,'Text',item.value+end)!='match':raise Problem('WRITE_UNCONFIRMED',item.position)
+            self.editor.check()
+
+
+@contextmanager
+def scope(editor):
+    with editor.document() as (doc,_),ExitStack() as stack:
+        points=Locations(editor,doc,stack)
+        stack.enter_context(editor.client.resolved_names(editor.client.obj,doc,points.tables))
+        yield points
+        require(editor.client.scalar(points.tables,'Count')==len(points.sizes),'WORD_TABLE_COUNT_CHANGED')
+        editor.check()

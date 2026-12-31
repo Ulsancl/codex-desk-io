@@ -116,6 +116,15 @@ def edit(ctx,store,progress,args):
                     for item,run in editor.groups(start,end):
                         ctx.check()
                         location={}
+                        if plan.word_cells:
+                            if type(item.position) is str:
+                                from word_cells import parse_position
+                                table,row,col=parse_position(item.position)
+                                progress.stage=f'word_grid_{table}_{row}_{col}'
+                                location=dict(table=table,row=row,column=col)
+                            else:
+                                progress.stage='batch_write'
+                                location=dict(paragraph=item.position)
                         if plan.sheets:
                             ordinal=plan.sheets.index(item.worksheet)+1
                             progress.stage=f'sheet_write_{ordinal}_{len(plan.sheets)}'

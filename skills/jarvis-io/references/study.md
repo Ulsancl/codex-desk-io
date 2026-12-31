@@ -27,6 +27,8 @@ node jarvis.mjs run examples/study-goals.json --input mapping examples/study-map
 
 ## 해석과 저장
 
+Word 출력은 기본적으로 본문 문단을 사용한다. 수치와 판정을 [편집 가능한 표](word-tables.md)로 정리하려면 대조 계획에 `"word_layout": "tables"`를 지정한 뒤 문서 준비 옵션을 켠다.
+
 부분을 전체로 나눠 원표의 백분율과 비교하는 경우에는 [비율과 분모 지정](catalog.md)의 `relative_to`를 사용한다. 위아래 항목 이름이 겹치면 `after`에 바로 앞의 여러 행을 지정한다.
 
 출처 이름, 주소, 표 해시 중 하나라도 겹치면 하나의 근거로 묶는다. 묶음의 연결 관계도 이어서 반영한다. `exact`는 적어도 두 묶음에서 기준과 환산값이 모두 같은 경우다. 같은 묶음 안에서만 맞으면 `one_origin`으로 구분한다. `different_basis`일 때는 차이를 계산하지 않는다. 누락, 중복, 읽을 수 없는 값은 각각 `missing`, `ambiguous`, `invalid`로 남긴다. `rounding: true`인 지표는 각 값의 마지막 표시 자리에서 반 단위씩 넓힌 구간들이 겹치는지 확인한다. `rounding`은 표기 차이를 검토하라는 뜻이다. 통계적 불확실성이나 값의 동일성을 보장하지 않는다. 나머지 수치 차이는 `different`다.

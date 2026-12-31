@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "app": "word",
+  "checkpoint_every": 3,
+  "items": [
+    {
+      "paragraph": 1,
+      "value": "산책로 거리 비교"
+    },
+    {
+      "table": 1,
+      "row": 2,
+      "column": 1,
+      "value": "산책로 A"
+    },
+    {
+      "table": 1,
+      "row": 2,
+      "column": 2,
+      "value": "420m"
+    },
+    {
+      "paragraph": 2,
+      "value": "첫 번째 표는 전체 길이를 기준으로 한다."
+    }
+  ]
+}

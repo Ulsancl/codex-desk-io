@@ -28,6 +28,8 @@ node jarvis.mjs research verify @inputs
 
 ## 후속 질문
 
+Word에 대조 결과를 [편집 가능한 표](word-tables.md)로 넣으려면 질문 파일에 `"word_layout": "tables"`와 `"prepare_documents": true`를 추가한다. 본문 문단 중심의 기존 형식은 `word_layout`을 생략한다.
+
 [질문 파일](https://github.com/Ulsancl/jarvis-io/blob/v25.0.0/examples/catalog-questions.json)의 `evidence`를 방금 확인한 값으로 바꾸고 [대조할 지표](study.md)를 작성한다. 출처는 수집 목록에서 가져온다. 질문 파일에서 URL, 원출처, 열람일을 새로 지정할 수 없다. `metrics`에서 선택한 표만 사용하고 `sources_used`와 `skipped`를 반환한다. 사용자에게 확인받아야 하는 차이가 있으면 계산 결과와 구분해 보고한다.
 
 ```powershell
