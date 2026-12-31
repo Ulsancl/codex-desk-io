@@ -19,8 +19,12 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint'},
             'CHECK_DESKTOP_GOAL')
+    if 'checkpoint' in args:
+        from desktop_progress import checkpoint
+        require(args.get('goal'),'GOAL_REQUIRED')
+        checkpoint(args['checkpoint'])
     wait=args.get('return_wait_ms',2000)
     require(type(wait) is int and 0<=wait<=3000,'CHECK_RETURN_WAIT')
     require(type(args.get('use_scan',False)) is bool,'BAD_ARGUMENT')
@@ -214,6 +218,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     started=now()
     cutoff=started+18
     gate=ReturnGate(driver,now,cutoff,pause)
+    journal=getattr(driver,'journal',None)
     used=set()
     history=[]
     predictions=list(proposed)
@@ -223,6 +228,13 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     recheck_until=None
     screen={}
     def result(status,**fields):
+        if journal is not None:
+            try:journal.save(history,status)
+            except ValueError:
+                status='stopped'
+                fields.setdefault('reason','DESKTOP_RECORD_UNAVAILABLE')
+                fields['needs_recheck']=True
+            fields['checkpoint']=journal.summary()
         return dict(status=status,verified=status=='verified',state=values(screen),
                     confirmed=sum(1 for event in history if event['verified']),steps=history,
                     clicks=sum(1 for event in history if event['delivery']=='sent'),
@@ -232,6 +244,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                     interruptions=gate.events,return_ms=round(1000*gate.waited,3),
                     ms=round((now()-started)*1000,3),**fields)
     try:
+        if journal is not None:journal.save(history)
         screen=gate.read('start',full=True)
         while True:
             require(now()<cutoff,'GOAL_TIMEOUT')
@@ -260,6 +273,11 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                 continue
             require(now()<cutoff,'GOAL_TIMEOUT')
             event=dict(action=action.name,target=action.press,verified=False,delivery='unknown')
+            if journal is not None:
+                # If the controller exits at any subsequent instruction, the
+                # previous controller's input cannot be assumed safe to retry.
+                journal.save(history+[event])
+                require(now()<cutoff,'GOAL_TIMEOUT')
             history.append(event)
             sent_at=now()
             try:
@@ -268,12 +286,14 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
             except ValueError as error:
                 if type(error) is ValueError and str(error) in TRANSIENT and event['delivery']=='not_sent':
                     history.pop()
+                    if journal is not None:journal.save(history)
                     screen=gate.restore(error,'before')
                     continue
                 # A preflight may see the tail of a window animation. Never skip
                 # the pixel comparison or reuse the old ticket or hit point.
                 if str(error)!='SCENE_CHANGED' or event['delivery']!='not_sent':raise
                 history.pop()
+                if journal is not None:journal.save(history)
                 reorganized+=1
                 consecutive+=1
                 if recheck_until is None:recheck_until=now()+2.8
@@ -282,9 +302,11 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                 except ValueError as error:screen=gate.restore(error,'before')
                 continue
             require(event['delivery']=='sent','UNKNOWN_CLICK_RESULT')
+            if journal is not None:journal.save(history)
             used.add(action.press)
             after=confirm(gate,model,action.expect,cutoff,now,pause)
             event.update(verified=True,ms=round(1000*(now()-sent_at),3),**delta(screen,after))
+            if journal is not None:journal.save(history)
             # A newly exposed duplicate must not inherit an earlier action.
             # The next decision starts from a complete query of the declared controls.
             screen=after if satisfies(values(after),model.goals) else gate.read('before',full=True)
@@ -297,9 +319,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                                          history[-1]['delivery']!='not_sent'))
 
 
-def plan(win,args,scope=None):
-    from secrets import token_hex
-    target,model=parse(deepcopy(args))
+def bind(win,args,target,model):
     selected=native.locate(win,dict(op='locate',**target))
     require(selected['hwnd']==args['hwnd'] and selected['foreground'],'TARGET_NOT_FOREGROUND')
     h=args['hwnd']
@@ -309,6 +329,13 @@ def plan(win,args,scope=None):
     b=native.exact_binding(win,h,target['app'],title)
     driver=Desktop(win,b,model)
     driver.return_wait_ms=args.get('return_wait_ms',2000)
+    return driver
+
+
+def plan(win,args,scope=None):
+    from secrets import token_hex
+    target,model=parse(deepcopy(args))
+    driver=bind(win,args,target,model)
     if args.get('use_scan'):
         require(scope is not None,'FRESH_SCAN_REQUIRED')
         driver.chosen=scope.select(model)
@@ -335,6 +362,11 @@ def plan(win,args,scope=None):
         result.update(status='stopped',reason='NO_VERIFIED_ROUTE',automatic_retry=False)
         return None,result
     if not route:return None,result
+    if 'checkpoint' in args:
+        from desktop_progress import Journal
+        driver.journal=Journal(args['checkpoint'],target,driver)
+        result['receipt_key']=driver.journal.key.hex()
+        if driver.source is not None:result['checkpoint_within']=list(driver.source.area)
     token=token_hex(16)
     driver.deadline=driver.source.created if driver.source is not None else stamp(win)
     result.update(plan_id=token,ttl_ms=remaining(win,driver.deadline),

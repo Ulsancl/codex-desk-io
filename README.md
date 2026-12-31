@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v51은 [창 전환 뒤 다시 화면을 확인](skills/jarvis-io/windows/references/desktop-goal.md)합니다.** 클릭을 보내기 전이면 다음 행동을 다시 정하고, 보낸 뒤에는 결과를 먼저 확인합니다. [동적 시험 창에서 전환 12회와 실제 클릭 20회 확인](bench/return-v51.md)
+**v52는 [클릭 후 응답을 받지 못했을 때](skills/jarvis-io/windows/references/desktop-progress.md) 새 연결에서 진행 기록과 현재 화면을 대조합니다.** 클릭이 전달됐는지 불분명하면 자동으로 반복하지 않습니다. [제어기 종료 다섯 시점과 실제 Word·Excel 새 연결 시험](bench/checkpoint-v52.md)
 
-**v50은 [처음 보는 화면의 도구를 찾아](skills/jarvis-io/windows/references/control-map.md) 현재 상태와 이름을 확인합니다.** 필요한 경우 컨트롤의 실제 픽셀과 접근성 이름을 대조합니다. [한글 Word·Excel의 탭 40개 확인 및 왕복](bench/discovery-v50.md)
+**v51은 [창 전환 뒤 다시 화면을 확인](skills/jarvis-io/windows/references/desktop-goal.md)합니다.** 클릭을 보내기 전이면 다음 행동을 다시 정하고, 보낸 뒤에는 결과를 먼저 확인합니다. [동적 시험 창에서 전환 12회와 실제 클릭 20회 확인](bench/return-v51.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
