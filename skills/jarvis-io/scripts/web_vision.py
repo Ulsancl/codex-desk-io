@@ -52,7 +52,7 @@ def reconcile(a,b):
                 unmatched_second=sum(not any(similar(item,t) for t in a) for item in b))
 
 
-def _isolate(image,box):
+def _isolate(image,box,*,isolated=False):
     """Two local readings at different scales. Reject cropped/compound words."""
     import local_ocr
     from PIL import Image,ImageOps
@@ -65,7 +65,8 @@ def _isolate(image,box):
     def make(factor,method):
         zoom=patch.resize((patch.width*factor,patch.height*factor),method)
         return ImageOps.expand(zoom,border=20,fill=patch.getpixel((0,0)))
-    a,b=local_ocr.paired_words(make(2,Image.Resampling.BICUBIC),make(3,Image.Resampling.LANCZOS),None)
+    a,b=local_ocr.paired_words(make(2,Image.Resampling.BICUBIC),make(3,Image.Resampling.LANCZOS),None,
+                              isolated=isolated)
     def one(lines):
         words=[word['text'] for line in lines for word in line['words']]
         return _clean(words[0]) if len(words)==1 else None
@@ -73,7 +74,7 @@ def _isolate(image,box):
     return first if first and first==second and _NUMBER.fullmatch(first) else None
 
 
-def refine(result,second,image):
+def refine(result,second,image,*,isolated=False):
     """A numeric disagreement stays unresolved unless exactly one whole-page
     candidate and both isolated readings agree. No substitution or rounding."""
     reviewed=resolved=0
@@ -87,17 +88,17 @@ def refine(result,second,image):
         numeric={s for s in (item['text'],peer['text']) if _NUMBER.fullmatch(s)}
         if len(numeric)!=1:continue
         reviewed+=1
-        try:isolated=_isolate(image,item['box'])
+        try:candidate=_isolate(image,item['box'],isolated=isolated)
         except (OSError,ValueError,RuntimeError):continue
-        if isolated not in numeric:continue
-        item.update(text=isolated,numeric=True,agreement=True,confirmed_by_crop=True)
+        if candidate not in numeric:continue
+        item.update(text=candidate,numeric=True,agreement=True,confirmed_by_crop=True)
         resolved+=1
     result['agreeing_numbers']+=resolved
     result['numeric_review']={'checked':reviewed,'confirmed':resolved}
     return result
 
 
-def recognize(raw):
+def recognize(raw,*,isolated=False):
     from PIL import Image
     import local_ocr
     try:
@@ -110,14 +111,63 @@ def recognize(raw):
         large,small=(4,3) if w*h*25<=8_000_000 else (3,2)
         first=image.resize((w*large,h*large),Image.Resampling.BICUBIC)
         second=image.resize((w*small,h*small),Image.Resampling.LANCZOS)
-        left,right=local_ocr.paired_words(first,second,None)
+        left,right=local_ocr.paired_words(first,second,None,isolated=isolated)
         a,b=list(tokens(left,large,(w,h))),list(tokens(right,small,(w,h)))
         # Keep the result compact. Never call a truncated match unique.
         if len(a)>240 or len(b)>240:
             return {'status':'too_dense','words':[],'agreeing_numbers':0}
-        return refine(reconcile(a,b),b,image)|{'scales':[large,small],'width':w,'height':h}
+        return refine(reconcile(a,b),b,image,isolated=isolated)|{'scales':[large,small],'width':w,'height':h}
     except (OSError,ImportError,ValueError,RuntimeError):
         return {'status':'unavailable','words':[],'agreeing_numbers':0}
+
+
+def recognize_many(frames,*,cancelled=None,workers=2):
+    """OCR only this signed response. Bound native memory and never share a
+    WinRT engine between simultaneous calls. No URLs, tabs or disk cache."""
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import deepcopy
+    from local_files import require
+    from PIL import Image
+
+    require(type(frames) is list and len(frames)<=3 and
+            type(workers) is int and workers in (1,2),'CHECK_IMAGE_BATCH')
+    def check():
+        require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
+    check()
+    indexes=[]
+    unique=[]
+    for raw in frames:
+        require(type(raw) is bytes and 0<len(raw)<=720000,'CHECK_IMAGE')
+        with Image.open(BytesIO(raw)) as im:
+            require(im.format=='PNG' and im.width<=880 and im.height<=700 and
+                    not getattr(im,'is_animated',False),'CHECK_IMAGE')
+        # Equal images still need independent page and permission proofs.
+        # Only their local character readings can be reused, within this call.
+        if raw not in unique:unique.append(raw)
+        indexes.append(unique.index(raw))
+    lanes=min(workers,len(unique))
+    fallback=0
+    def read(raw):
+        check()
+        value=recognize(raw,isolated=lanes>1)
+        check()
+        return value
+    if lanes<2:
+        results=[read(raw) for raw in unique]
+    else:
+        # Each pair stays within eight million scaled pixels. At most two
+        # pairs and four native operations are in flight in this request.
+        with ThreadPoolExecutor(max_workers=lanes,thread_name_prefix='Jarvis-OCR') as pool:
+            results=list(pool.map(read,unique))
+        check()
+        for i,result in enumerate(results):
+            if result.get('status')=='unavailable':
+                check()
+                fallback+=1
+                results[i]=recognize(unique[i])
+    check()
+    return [deepcopy(results[i]) for i in indexes],dict(images=len(frames),distinct=len(unique),
+             max_workers=lanes,local_fallbacks=fallback,within_request_reuse=len(frames)-len(unique))
 
 
 def rendered(raw):

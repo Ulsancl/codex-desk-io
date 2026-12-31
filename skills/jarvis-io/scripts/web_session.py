@@ -163,6 +163,8 @@ def run(op,args,cancelled=None):
             'UNVERIFIED_RESPONSE')
     if op=='login':return dict(status='returned',**result)
     previews=[]
+    ocr_jobs=[]
+    details={}
     incomplete=False
     for n,(scene,task) in enumerate(zip(result['scenes'],payload['tasks']),1):
         if scene.get('problem'):
@@ -183,12 +185,21 @@ def run(op,args,cancelled=None):
                     incomplete=True
                     continue
                 item['source']=next((im['kind'] for im in scene['images'] if im['index']==item['index']),'unknown')
-                if task.get('ocr'):
-                    item['ocr']=web_vision.recognize(raw)
-                    if item['ocr']['status']!='read':incomplete=True
+                if task.get('ocr'):ocr_jobs.append((item,raw))
                 item['preview_id']=f"page{n}.image{item['index']}"
                 previews.append(dict(id=item['preview_id'],png=item.pop('png')))
             else:incomplete=True
         if any('problem' in item or item['truncated'] or not item['rows'] for item in scene['data']):incomplete=True
+    if ocr_jobs:
+        from request_metrics import phase
+        phase('image_ocr')
+        readings,details['image_processing']=web_vision.recognize_many(
+            [raw for _,raw in ocr_jobs],cancelled=cancelled)
+        require(len(readings)==len(ocr_jobs),'CHECK_IMAGE_BATCH')
+        for (item,_),reading in zip(ocr_jobs,readings):
+            item['ocr']=reading
+            if reading['status']!='read':incomplete=True
+        phase('verify')
+    require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
     return dict(status='review' if incomplete else 'observed',untrusted_content=True,automatic_retry=False,
-                previews=previews,preview_ids=[p['id'] for p in previews],**result)
+                previews=previews,preview_ids=[p['id'] for p in previews],**details,**result)
