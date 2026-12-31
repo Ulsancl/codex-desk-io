@@ -11,7 +11,7 @@ from controls import _contains,_hit
 from desktop_control import owner,safe_code,select_binding
 from control_return import ReturnGate,TRANSIENT,wait_for_return
 from freshness import remaining,stamp
-from viewport_words import agree,canonical,decode,locate,markers,movement,padded,row_count
+from viewport_words import agree,canonical,decode_pair,locate,markers,movement,padded,row_count
 from window_frame import require
 import native
 
@@ -90,6 +90,42 @@ class Scene:
     image:object=None
     activity:object=None
     frame:object=None
+    proof:dict|None=None
+
+
+@dataclass(frozen=True)
+class Review:
+    digest:str
+    raw:str
+    caret:tuple
+
+
+def starting_scene(driver,gate,review,pause):
+    """Accommodate a blinking cursor only through exact pixel matches.
+    Keep fingerprints across review, never a document bitmap or an input ticket.
+    """
+    current=gate.read('start',full=True)
+    expected=review.digest if isinstance(review,Review) else review
+    if current.digest==expected:return current,'editor'
+    require(isinstance(review,Review) and driver.binding.target.app=='word','VIEW_CHANGED')
+    for attempt in range(3):
+        if current.digest==expected:return current,'editor'
+        if native.framehash(current.frame)==review.raw:return current,'pixels'
+        if review.caret:
+            x,y,w,h=review.caret
+            x-=driver.area[0]
+            y-=driver.area[1]
+            bounds=(0,0,*current.frame.size)
+            if w==1 and 5<=h<=160 and _contains(bounds,(x,y,x+w,y+h)):
+                digest=native.editor_hash(current.frame,[bounds,[x,y,w,h]],'word')
+                if digest==expected:return current,'reviewed_caret'
+        if attempt<2:
+            require(current.activity==driver.win.activity(),'USER_ACTIVE')
+            pause(.05)
+            fresh=gate.read('start',full=True)
+            require(fresh.activity==current.activity,'USER_ACTIVE')
+            current=fresh
+    raise ValueError('VIEW_CHANGED')
 
 
 def same_observation(driver,first,current,history):
@@ -121,8 +157,7 @@ def same_observation(driver,first,current,history):
 def analyze(first,second,text,lang):
     """Neither recognized strings nor unrequested image data leave this call."""
     require(first.size==second.size,'VIEW_CHANGED')
-    a=decode(first,lang)
-    b=decode(second,lang,second=True)
+    a,b=decode_pair(first,second,lang)
     one=locate(a,text)
     two=locate(b,text)
     hit=agree(one,two) if one or two else None
@@ -160,6 +195,8 @@ class Viewer:
         self.caret=None
         self.origin_caret=None
         self.caret_replans=0
+        self.preparing=False
+        self.captures=0
 
     def current(self):
         win=self.win
@@ -176,12 +213,24 @@ class Viewer:
         self.caret=caret
         return caret
 
-    def pixels(self):
+    def pixels(self,*,prepare=False):
         caret=self.current()
         b=self.binding
-        frame=native.stable_frame(self.win,b,self.area)
+        self.captures+=1
+        proof=None
+        if prepare:
+            t=b.target
+            try:
+                proof,frame=native.observe(self.win,t.app,t.title_digest,t.hwnd,prepare=True,editor=True,
+                                           wait_for_input=False,clip_editor=True)
+            except ValueError as error:
+                if str(error)=='CARET_CHANGED':raise ValueError('VIEW_MOVING') from None
+                raise
+            require(native.digest(b)==proof['window'],'TARGET_CHANGED')
+        else:
+            frame=native.stable_frame(self.win,b,self.area)
         require(self.current()==caret,'VIEW_MOVING')
-        return frame.crop(self.area),native.editor_hash(frame,[self.area,caret],b.target.app)
+        return frame.crop(self.area),native.editor_hash(frame,[self.area,caret],b.target.app),proof
 
     def read(self,*,full=False):
         activity=self.win.activity()
@@ -197,10 +246,17 @@ class Viewer:
         w=self.win
         native.indicate(w,self.binding,'observe')
         before=w.activity()
-        first,digest=self.pixels()
-        time.sleep(.035)
-        second,check=self.pixels()
-        require(check==digest,'VIEW_MOVING')
+        first,digest,_=self.pixels()
+        # Keep the newest sample for the following pair during scrolling.
+        # Only the second member of a matching pair can supply a one-use proof.
+        for attempt in range(3):
+            time.sleep(.035)
+            second,check,proof=self.pixels(prepare=self.preparing)
+            if check==digest:break
+            self.repaints+=1
+            require(w.activity()==before,'USER_ACTIVE')
+            first,digest=second,check
+        else:raise ValueError('VIEW_MOVING')
         start=time.perf_counter()
         rows,box=analyze(first,second,self.text,self.lang)
         self.ocr_ms+=(time.perf_counter()-start)*1000
@@ -217,7 +273,7 @@ class Viewer:
             if self.preview:
                 require(width*height<=180000,'CONTROL_PREVIEW_TOO_LARGE')
                 preview=original
-        return Scene(digest,rows,box,preview,before,second)
+        return Scene(digest,rows,box,preview,before,second,proof if box is None else None)
 
     def scroll(self,scene):
         w=self.win
@@ -226,10 +282,11 @@ class Viewer:
         self.delivery='not_sent'
         self.current()
         require(scene.box is None and w.activity()==scene.activity,'USER_ACTIVE')
-        proof,image=native.observe(w,t.app,t.title_digest,t.hwnd,prepare=True,editor=True,wait_for_input=False)
+        proof,scene.proof=scene.proof,None
+        require(self.preparing and proof and proof.get('editor') and proof.get('v')==1,'FRESH_VIEW_REQUIRED')
         caret=self.current()
         require(native.digest(b)==proof['window'],'TARGET_CHANGED')
-        require(native.editor_hash(image,[self.area,caret],t.app)==scene.digest,'SCENE_CHANGED')
+        require(native.same_editor(b,proof['editor'],w.editor(b)),'SCENE_CHANGED')
         require(tuple(proof['activity'])==scene.activity==w.activity(),'USER_ACTIVE')
         x,y,r,d=self.area
         action=dict(op='scroll',steps=-self.wheel if self.direction=='down' else self.wheel,
@@ -241,7 +298,8 @@ class Viewer:
         w.control.delivery='not_sent'
         try:
             result,_=native.apply_once(w,proof,action,timeout=85)
-            require(result.get('dispatched') is True and result.get('events')==2,'UNKNOWN_SCROLL_RESULT')
+            require(result.get('dispatched') is True and result.get('events')==2 and
+                    result.get('status')=='AWAITING_VIEWPORT','UNKNOWN_SCROLL_RESULT')
         finally:self.delivery=w.control.delivery
         require(self.delivery=='sent','UNKNOWN_SCROLL_RESULT')
 
@@ -253,6 +311,7 @@ def result(driver,history,scene,elapsed,**levels):
                 area=[x,y,r-x,d-y],automatic_retry=False,direction=driver.direction,
                 max_scrolls=driver.maximum,observations=driver.samples,ocr_ms=round(driver.ocr_ms,3),
                 repaints=getattr(driver,'repaints',0),
+                observation_captures=getattr(driver,'captures',0),
                 caret_replans=getattr(driver,'caret_replans',0),
                 wheel_steps=getattr(driver,'wheel',1),
                 ms=round(elapsed*1000,3),**levels)
@@ -272,18 +331,19 @@ def execute(driver,expected,*,now=time.monotonic,pause=time.sleep):
     deadline=start+18
     gate=ReturnGate(driver,now,deadline,pause)
     driver.samples=driver.repaints=0
+    driver.captures=0
+    driver.preparing=True
     driver.ocr_ms=0.
     history=[]
     refreshed=0
     screen=None
     seen=set()
     try:
-        screen=gate.read('start',full=True)
-        require(screen.digest==expected,'VIEW_CHANGED')
+        screen,basis=starting_scene(driver,gate,expected,pause)
         while True:
             require(now()<deadline,'SEARCH_TIMEOUT')
             if screen.box:
-                return result(driver,history,screen,now()-start,preflight_refreshes=refreshed,
+                return result(driver,history,screen,now()-start,preflight_refreshes=refreshed,start_match=basis,
                               interruptions=gate.events,return_ms=round(gate.waited*1000,3))
             require(len(history)<driver.maximum,'SCROLL_LIMIT')
             require(row_count(screen.rows.values())>=(6 if getattr(driver,'wheel',1)==2 else 2),'INSUFFICIENT_TEXT_ANCHORS')
@@ -307,12 +367,22 @@ def execute(driver,expected,*,now=time.monotonic,pause=time.sleep):
                 history.pop()
                 refreshed+=1
                 fresh=gate.read('before',full=True)
-                require(same_observation(driver,screen,fresh,history),'VIEW_CHANGED')
+                if not same_observation(driver,screen,fresh,history):
+                    # Word can clear and then expose the native insertion bar.
+                    # A second full read is useful only with the same activity
+                    # and the very same registered anchor positions.
+                    require(getattr(driver,'binding',None) and driver.binding.target.app=='word' and
+                            fresh.activity==screen.activity and fresh.rows==screen.rows and not fresh.box,
+                            'VIEW_CHANGED')
+                    pause(.07)
+                    fresh=gate.read('before',full=True)
+                    require(fresh.digest==screen.digest and fresh.activity==screen.activity and not fresh.box,
+                            'VIEW_CHANGED')
                 screen=fresh
                 continue
             require(event['delivery']=='sent','UNKNOWN_SCROLL_RESULT')
             seen.add(screen.digest)
-            for lag in (.05,.08,.12):
+            for lag in (.12,.08,.12):
                 pause(lag)
                 require(now()<deadline,'SEARCH_TIMEOUT')
                 try:after=gate.read('after',full=True)
@@ -343,7 +413,8 @@ def plan(win,args):
         return None,result(viewer,[],scene,time.monotonic()-start,read_only=True,reason='INSUFFICIENT_TEXT_ANCHORS')
     token=secrets.token_hex(16)
     x,y,r,d=viewer.area
-    return (token,viewer,scene.digest),dict(status='planned',read_only=True,already_met=False,plan_id=token,
+    review=Review(scene.digest,native.framehash(scene.frame) if target['app']=='word' else '',tuple(viewer.caret or ()))
+    return (token,viewer,review),dict(status='planned',read_only=True,already_met=False,plan_id=token,
             ttl_ms=remaining(win,viewer.deadline),direction=viewer.direction,max_scrolls=viewer.maximum,
             return_wait_ms=viewer.return_wait_ms,
             area=[x,y,r-x,d-y],anchor_count=row_count(scene.rows.values()),wheel_steps=viewer.wheel,

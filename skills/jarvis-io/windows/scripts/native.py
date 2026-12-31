@@ -343,8 +343,10 @@ def _editor(win,binding,guarded):
 
 
 def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None,compare=False,
-            wait_for_input=True):
+            wait_for_input=True,clip_editor=False):
     require(not compare or not prepare,'REGIONS_READ_ONLY')
+    if clip_editor:
+        require(prepare and editor and not read_plan and app in ('excel','word'),'CHECK_SCROLL_SURFACE')
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
     control=getattr(win,'control',None)
@@ -360,6 +362,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
             if compare:
                 compare.check_target(digest((b,scope[0] if scope else None)),win.tick64())
             box=selected_box(b,scope,read_plan) if not prepare and read_plan else None
+            if clip_editor:box=tuple(scope[0])
             at=stamp(win) if prepare else None
             image=stable_frame(win,b,box)
             check(win)
@@ -538,19 +541,20 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         # A Word caret can remain lit for a whole blink cycle. Keep checking
         # the same content, offset, window, activity and original deadline.
         word_review='finish_only' in proof and b.target.app=='word'
+        word_scroll='viewport_guard' in proof and b.target.app=='word'
         semantic=click_guard is not None and 'control_state' in proof
-        deadline=time.perf_counter()+(.46 if semantic else 1.2 if word_review else .75 if b.target.app=='hwp' else .48)
+        deadline=time.perf_counter()+(.46 if semantic else 1.2 if word_review else .72 if word_scroll else .75 if b.target.app=='hwp' else .48)
         refreshed=False
         previous_mismatch=None
         while True:
             valid()
-            current=stable_frame(win,b)
+            current=stable_frame(win,b,tuple(scope[0])) if 'viewport_guard' in proof else stable_frame(win,b)
             if scope:
                 require(same_editor(b,scope,_editor(win,b,caret_request is not None or 'finish_only' in proof)),'CARET_CHANGED')
                 if editor_hash(current,scope,b.target.app)!=proof['content']:
                     # Wait for the exact previously reviewed pixels. A late
                     # redraw must not silently change the approved selection.
-                    if (b.target.app=='hwp' or 'finish_only' in proof) and time.perf_counter()<deadline:
+                    if (b.target.app=='hwp' or 'finish_only' in proof or word_scroll) and time.perf_counter()<deadline:
                         # The caret in this app can be reported as a single
                         # pixel. Wait for an exact match, never widen the mask.
                         time.sleep(.03)
@@ -654,6 +658,11 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
         baseline=control.settle(proof['hwnd'],deadline)
     # Once dispatched, any error is an unknown outcome. Never send again.
     result={'dispatched':True,'events':count,'changed':False,'verified':False}
+    if 'viewport_guard' in proof:
+        # A just-sent wheel has no verified outcome yet. The viewport reader
+        # observes a stable pair and independently proves text displacement.
+        result.update(status='AWAITING_VIEWPORT',changed=None)
+        return result,None
     dragging=action['op']=='drag'
     if dragging:
         result.update(vertices=len(action['path']),release_sent=True,drag_area_changed=None)

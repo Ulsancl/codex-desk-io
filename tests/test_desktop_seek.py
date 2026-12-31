@@ -272,13 +272,13 @@ class Matching(unittest.TestCase):
         picture=Image.new('RGB',(200,70),'white')
         exact=[[words.Span('서울',(11,12,30,16))]]
         other=[[words.Span('서을',(11,12,30,16))]]
-        with patch.object(seek,'decode',side_effect=[exact,other]),self.assertRaisesRegex(ValueError,'TEXT_NEEDS_REVIEW'):
+        with patch.object(seek,'decode_pair',return_value=(exact,other)),self.assertRaisesRegex(ValueError,'TEXT_NEEDS_REVIEW'):
             seek.analyze(picture,picture,'서울','ko')
 
     def test_only_anchor_fingerprints_leave_matching(self):
         picture=Image.new('RGB',(220,80),'white')
         raw=[[words.Span('samplelabel',(40,10,86,18))]]
-        with patch.object(seek,'decode',return_value=raw):
+        with patch.object(seek,'decode_pair',return_value=(raw,raw)):
             anchors,answer=seek.analyze(picture,picture,'other','ko')
         self.assertEqual(len(anchors),1)
         self.assertTrue(all(type(k) is bytes and len(k)==32 for k in anchors))

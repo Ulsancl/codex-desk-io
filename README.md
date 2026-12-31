@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v57은 [Word와 Excel에서 화면 밖의 문구를 찾습니다](skills/jarvis-io/windows/references/desktop-seek.md).** 실제 휠로 이동한 방향을 본문에서 확인하고 두 방식으로 읽은 문구와 위치를 대조합니다. [한국어 화면과 이동 실측](bench/viewport-v57.md)
+**v58은 [문서 화면의 변화와 문자 인식을 함께 처리](bench/viewport-v58.md)합니다.** 두 버전을 번갈아 실행한 시험에서 문구를 찾고 돌아오는 전체 시간 중앙값이 Word에서 14.6%, Excel에서 16.5% 줄었습니다. 같은 단계의 글자 이미지와 위치는 모두 일치했습니다.
 
-**v56은 [비정상 종료 뒤 남은 선택만 이어갑니다](skills/jarvis-io/windows/references/desktop-resume.md).** 원래 실행에서 복구를 선택하고 같은 창의 상태를 확인한 뒤 새 계획을 검토합니다. [Word·Excel에서 제어기를 종료한 여섯 건](bench/continuation-v56.md)
+**v57은 [Word와 Excel에서 화면 밖의 문구를 찾습니다](skills/jarvis-io/windows/references/desktop-seek.md).** 실제 휠로 이동한 방향을 본문에서 확인하고 두 방식으로 읽은 문구와 위치를 대조합니다. [한국어 화면과 이동 실측](bench/viewport-v57.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
