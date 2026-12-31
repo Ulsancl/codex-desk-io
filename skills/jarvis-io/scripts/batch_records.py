@@ -60,6 +60,7 @@ class Plan:
     items:tuple[Item,...]
     every:int
     sheets:tuple[str,...]=()
+    word_cells:bool=False
 
     @property
     def ext(self):return APPS[self.app][0]
@@ -69,6 +70,10 @@ class Plan:
         return f'{self.sheets.index(item.worksheet)+1}!{item.position}'
 
     def dimensions(self):
+        if self.word_cells:
+            cells=[item.position for item in self.items if type(item.position) is str]
+            return dict(table_count=len({v.split('R')[0] for v in cells}),table_cells=len(cells),
+                        body_paragraphs=len(self.items)-len(cells))
         if not self.sheets:return {}
         return dict(sheet_count=len(self.sheets),
                     sheet_positions=[sum(i.worksheet==name for i in self.items) for name in self.sheets])
@@ -98,6 +103,9 @@ class Plan:
     @classmethod
     def parse(cls,raw):
         if type(raw) is dict and type(raw.get('schema')) is int and raw['schema']==2:
+            if raw.get('app')=='word':
+                from word_cells import plan
+                return plan(raw)
             return cls.multi(raw)
         require(type(raw) is dict and type(raw.get('schema')) is int and raw['schema']==1 and
                 type(raw.get('app')) is str and raw['app'] in APPS,'CHECK_BATCH_SCHEMA')
@@ -147,6 +155,7 @@ class Snapshot:
     formula_problem:Problem|None=None
     paragraph_styles:tuple=()
     plain_blanks:frozenset=field(default_factory=frozenset)
+    word_layout:tuple=()
 
     def prefix(self,plan):
         require(len(self.values)==len(plan.items),'INVALID_FIELD_COUNT')
@@ -353,6 +362,9 @@ def note_lines(raw):
 
 
 def snapshot(plan,raw,*,audit=False):
+    if plan.word_cells:
+        from word_cells import table_snapshot
+        return table_snapshot(plan,raw)
     if plan.app=='excel':return _sheet(plan,raw,audit=audit)
     if plan.app=='word':return _word(plan,raw)
     lines=note_lines(raw)
@@ -368,6 +380,7 @@ def compare(plan,raw,context,*,minimum=0,maximum=None,formula_report=None):
     actual=snapshot(plan,raw,audit=formula_report is not None)
     if formula_report is not None:formula_report.update(actual.formulas)
     if isinstance(context,Snapshot):
+        require(context.word_layout==actual.word_layout,'WORD_LAYOUT_CHANGED')
         if context.paragraph_styles and context.paragraph_styles!=actual.paragraph_styles:
             for k,(before,after) in enumerate(zip(context.paragraph_styles,actual.paragraph_styles),1):
                 if before!=after:raise Problem('PARAGRAPH_STYLE_CHANGED',k)

@@ -7,6 +7,8 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 ## Codex에서 목표를 실행할 때
 
+Word에서 표와 본문을 함께 다룰 때는 [본문과 표의 주소](references/word-tables.md)를 구분한다. 일반 문단은 표 안을 제외하고 센다. 웹 조사에서 Word 표를 작성해 달라고 요청받으면 `word_layout: "tables"`와 `prepare_documents: true`로 서식과 위치를 준비한 후 실제 저장 결과를 검증한다.
+
 입력 중 담당 프로세스가 끊겨도 계속하는 작업에는 [편집창 인계](references/editor-handoff.md)의 `recover_editor_once`를 사전에 검토한다. 앱이 종료된 경우, 담당 프로세스만 종료된 경우, 사용자가 중지한 경우를 구분한다. 전달 시도와 앱에서 확인한 값, 파일에서 검증된 값을 나누어 보고한다.
 
 Excel 한 파일의 여러 시트를 작성할 때는 [여러 위치 입력](references/document-batch.md)의 `schema: 2`로 허용한 시트와 셀을 명시한다. 저장된 전체 입력 위치와 수식 검산의 범위를 나누어 확인한다.

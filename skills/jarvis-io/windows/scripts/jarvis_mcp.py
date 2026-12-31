@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='28.0.0'
+VERSION='29.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -142,7 +142,7 @@ TOOLS=[
               'expected':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},['evidence']),True),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
-    tool('document_batch','Plan, write, resume or verify authorized entries on a private Excel, Word or Notepad copy. Excel schema 2 supports 2-16 visible sheets with one active anchor and 512 total targets. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
+    tool('document_batch','Plan, write, resume or verify authorized entries in a private Excel, Word or Notepad copy, up to 512 positions. Excel schema 2 supports 2-16 visible sheets with one active anchor. Word schema 2 supports body paragraphs and simple table cells, numbered independently. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
          obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'request':STR,'source':STR,'result':STR,
               'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
@@ -188,7 +188,7 @@ def capabilities():
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
                             'verified_boundary_recovery':True,'live_editor_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
-                              'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,
+                              'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,'word_table_cells':True,
                               'live_editor_handoff':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,

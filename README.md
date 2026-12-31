@@ -8,13 +8,7 @@
 
 ## 시작하기
 
-**v28은 앱이 열려 있는 상태에서 실행 담당 프로세스가 끊겼을 때 미저장 입력을 확인해 이어 씁니다.** [이어 쓸 수 있는 조건](skills/jarvis-io/references/editor-handoff.md)과 [Chrome 수집 뒤 두 장애를 연이어 시험한 결과](bench/editor-v28.md)를 확인하세요.
-
-**v27은 Excel의 여러 시트를 한 통합 문서에 저장합니다.** 같은 셀 주소를 시트별로 구분하고 이미 확인한 저장 위치에서 재개합니다. [시트 입력 계획](skills/jarvis-io/references/document-batch.md) · [시트 경계에서 강제 종료한 실측](bench/sheets-v27.md)
-
-**v26에서는 경로나 이름이 바뀐 문서를 앱 없이 검산합니다.** [실제 연결 상태와 저장본 대조](skills/jarvis-io/references/check-results.md)에서 사용법을 확인하세요. [실측 결과](bench/review-v26.md)에는 파일 내용과 바이트 단위의 차이를 각각 확인한 기록이 있습니다.
-
-**v25에서는 처음 보는 표부터 살펴보고, 같은 원문에 여러 질문을 할 수 있습니다.** 분모와 분자의 위치를 남기고 저장한 Excel의 공유 수식도 셀마다 검산합니다. [표를 읽은 뒤 질문하기](skills/jarvis-io/references/catalog.md) · [실제 앱에서 측정한 결과](bench/catalog-v25.md)
+**v29는 Word 본문과 표를 한 문서에서 작성하고, 중단되면 저장된 위치부터 이어갑니다.** [표를 포함한 문서 작성](skills/jarvis-io/references/word-tables.md) · [실제 Word에서 복구한 결과](bench/word-tables-v29.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
@@ -22,6 +16,7 @@
 | 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
+| Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
 | 제어기는 중단됐지만 편집창은 남은 경우 | [미저장 입력 보존](skills/jarvis-io/references/editor-handoff.md) |
@@ -29,6 +24,14 @@
 
 <details>
 <summary>이전 버전에 추가된 기능</summary>
+
+**v28은 앱이 열려 있는 상태에서 실행 담당 프로세스가 끊겼을 때 미저장 입력을 확인해 이어 씁니다.** [이어 쓸 수 있는 조건](skills/jarvis-io/references/editor-handoff.md)과 [Chrome 수집 뒤 두 장애를 연이어 시험한 결과](bench/editor-v28.md)를 확인하세요.
+
+**v27은 Excel의 여러 시트를 한 통합 문서에 저장합니다.** 같은 셀 주소를 시트별로 구분하고 이미 확인한 저장 위치에서 재개합니다. [시트 입력 계획](skills/jarvis-io/references/document-batch.md) · [시트 경계에서 강제 종료한 실측](bench/sheets-v27.md)
+
+**v26에서는 경로나 이름이 바뀐 문서를 앱 없이 검산합니다.** [실제 연결 상태와 저장본 대조](skills/jarvis-io/references/check-results.md)에서 사용법을 확인하세요. [실측 결과](bench/review-v26.md)에는 파일 내용과 바이트 단위의 차이를 각각 확인한 기록이 있습니다.
+
+**v25에서는 처음 보는 표부터 살펴보고, 같은 원문에 여러 질문을 할 수 있습니다.** 분모와 분자의 위치를 남기고 저장한 Excel의 공유 수식도 셀마다 검산합니다. [표를 읽은 뒤 질문하기](skills/jarvis-io/references/catalog.md) · [실제 앱에서 측정한 결과](bench/catalog-v25.md)
 
 **v24는 Chrome에서 승인한 표를 수집하고 근거 자료와 문서 준비 결과를 함께 확인합니다.** [조사 범위와 사용법](skills/jarvis-io/references/research-set.md) · [새 수집부터 앱 저장까지의 실측](bench/research-v24.md)
 

@@ -98,6 +98,10 @@ def badge(stage,done,total,elapsed):
           'verify':'원문 위치 확인','locate':'대상 창 확인','validate':'웹 자료 검증',
           'stop':'중지 중','complete':'검증 완료','blocked':'확인 필요'}.get(stage,'처리 중')
     prefix={'word':'Word','excel':'Excel','notepad':'메모장'}.get(app)
+    if stage.startswith('word_grid_'):
+        _,_,table,row,col=stage.split('_')
+        prefix='Word'
+        text=f'표 {table} · {row}행 {col}열 대조'
     if stage.startswith('sheet_write_'):
         _,_,ordinal,count=stage.split('_')
         prefix='Excel'

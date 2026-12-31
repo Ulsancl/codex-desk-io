@@ -39,12 +39,12 @@ def decimals(inputs,unit):
     return min(8,digits)
 
 
-def _word(lines,sources):
+def _word(lines,sources,tables=None):
     from docx import Document
     from report_word import _style,_link
     doc=Document()
     _style(doc)
-    detail=any(style=='Caption' for style,_ in lines)
+    detail=bool(tables) or any(style=='Caption' for style,_ in lines)
     if detail:
         from docx.shared import Mm,Pt,RGBColor
         page=doc.sections[0]
@@ -61,8 +61,11 @@ def _word(lines,sources):
             if name=='Caption':item.paragraph_format.keep_with_next=True
     doc.core_properties.author='Jarvis IO'
     doc.core_properties.title='공개 자료 비교'
-    for style,_ in lines:
-        doc.add_paragraph(style=style)
+    if tables:
+        from study_word_tables import insert
+        insert(doc,tables)
+    else:
+        for style,_ in lines:doc.add_paragraph(style=style)
     doc.add_heading('원문과 열람일',level=1)
     for num,title,origin,date,url in sources:
         p=doc.add_paragraph()
@@ -173,6 +176,10 @@ def prepare(data):
                     checkpoint_every=8),
         'notepad':dict(schema=1,app='notepad',items=[dict(line=i,value=t) for i,t in enumerate(memo,1)],
                        checkpoint_every=16)}
+    if data.get('word_layout')=='tables':
+        from study_word_tables import make
+        plans['word'],model['word_tables']=make(data,model,main,meaning)
+        require(len(encode(model))<2*MIB,'REDUCE_STUDY_EXPORT')
     for plan in plans.values():Plan.parse(plan)
     return plans,model,lines
 
@@ -181,7 +188,7 @@ def build(plans,model,lines,check):
     check()
     with ThreadPoolExecutor(max_workers=1) as pool:
         book=pool.submit(_sheet,model)
-        doc=_word(lines,model['sources'])
+        doc=_word(lines,model['sources'],model.get('word_tables'))
         check()
         text=b'\r\n'*(len(plans['notepad']['items'])-1)
         assets=dict(zip(TEMPLATES,(book.result(),doc,text)))

@@ -17,12 +17,13 @@ REL='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
 
 def unpack(data):
     """Recover only the typed source selectors and original measurement rows."""
-    schema(data,('schema','title','overview','summary','sources','metrics'))
+    schema(data,('schema','title','overview','summary','sources','metrics'),('word_layout',))
     sources=data['sources']
     require(type(sources) is dict and 1<=len(sources)<=12 and type(data['metrics']) is list
             and 1<=len(data['metrics'])<=32,'CHECK_STUDY_SIZE')
     spec=dict(schema=data['schema'],title=data['title'],sources={},metrics=[])
     if data['overview'] is not None:spec['overview']=data['overview']
+    if 'word_layout' in data:spec['word_layout']=data['word_layout']
     for key,src in sources.items():
         schema(src,('title','origin','accessed','url','sha256','layout'),('heading',))
         require(type(src['layout']) is list and len(src['layout'])<=3 and all(
@@ -181,12 +182,29 @@ def citations(p,model,plan):
     body=p.xml('word/document.xml').find(W+'body')
     require(body is not None and not any(tag(t) in ('fldChar','fldSimple','instrText','object','altChunk',
         'del','ins','txbxContent','sdt','vanish','webHidden','drawing') for t in body.iter()),'SIMPLE_BODY_REQUIRED')
-    rest=body.findall(W+'p')[len(plan.items):]
+    n=sum(type(v.position) is int for v in plan.items)
+    rest=body.findall(W+'p')[n:]
     text=lambda p:''.join(t.text or '' for t in p.iter(W+'t'))
+    if plan.word_cells:
+        expected=model['word_tables']
+        body_items=list(body)
+        require(len(body_items)>=len(expected),'WORD_LAYOUT_CHANGED')
+        for spec,item in zip(expected,body_items):
+            if 'style' in spec:
+                require(item.tag==W+'p','WORD_LAYOUT_CHANGED')
+                continue
+            require(item.tag==W+'tbl','WORD_LAYOUT_CHANGED')
+            rows=item.findall(W+'tr')
+            require(len(rows)==spec['rows'] and
+                    all(len(row.findall(W+'tc'))==len(spec['headers']) for row in rows),
+                    'WORD_TABLE_DIMENSIONS_CHANGED')
+            for col,(head,val) in enumerate(zip(rows[0].findall(W+'tc'),spec['headers']),1):
+                if text(head)!=val:raise Problem('STUDY_LABELS_CHANGED',f"T{spec['table']}R1C{col}")
+        require(not any(e.tag==W+'tbl' for e in body_items[len(expected):]),'WORD_LAYOUT_CHANGED')
     require(len(rest)==len(sources)+1 and text(rest[0])=='원문과 열람일','STUDY_LABELS_CHANGED')
     require(len(list(body.iter(W+'hyperlink')))==len(sources)
             and set(rels.values())=={s[4] for s in sources},'STUDY_LINK_CHANGED')
-    for pos,(p,(num,title,origin,date,url)) in enumerate(zip(rest[1:],sources),len(plan.items)+2):
+    for pos,(p,(num,title,origin,date,url)) in enumerate(zip(rest[1:],sources),n+2):
         links=list(p.iter(W+'hyperlink'))
         if len(links)!=1 or rels.get(links[0].get(REL))!=url or text(links[0])!=title:
             raise Problem('STUDY_LINK_CHANGED',pos)

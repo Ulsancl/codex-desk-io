@@ -88,7 +88,8 @@ def validate_sources(sources,urls):
 
 
 def validate(plan,urls):
-    schema(plan,('schema','title','sources','metrics'),('overview',))
+    schema(plan,('schema','title','sources','metrics'),('overview','word_layout'))
+    require(plan.get('word_layout','paragraphs') in ('paragraphs','tables'),'BAD_WORD_LAYOUT')
     require(type(plan['schema']) is int and plan['schema']==1,'BAD_STUDY_SCHEMA')
     label(plan['title'],140)
     if 'overview' in plan:label(plan['overview'],300)
@@ -252,5 +253,6 @@ def assemble(plan,sources,read_series,check):
     summary=dict(metrics=len(result),sources=len(sources),comparisons=total,review=total-tally['exact'],
                  counts={k:tally[k] for k in STATES})
     data=dict(schema=1,title=plan['title'],overview=plan.get('overview'),summary=summary,sources=sources,metrics=result)
+    if plan.get('word_layout')=='tables':data['word_layout']='tables'
     require(len(encode(data))<=6*MIB,'REDUCE_STUDY')
     return data
