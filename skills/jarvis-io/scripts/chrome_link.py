@@ -110,6 +110,7 @@ class Exchange:
         else:self.requests=validate_requests(requests,config['sites'])
         self.secret=bytes.fromhex(config['key'])
         self.extension=config['id']
+        self.origins=tuple(config['sites'])
         self.path='/jarvis-io/'+secrets.token_hex(24)
         self.challenge=None
         self.result=None
@@ -241,15 +242,31 @@ def chrome():
     raise ValueError('CHROME_NOT_INSTALLED')
 
 
+def installation(exchange):
+    """Do not launch a new handoff against mixed or unrecognized extension files."""
+    from connection_check import local
+    root=home()
+    config=load_config(root)
+    require(config['id']==exchange.extension and tuple(config['sites'])==exchange.origins and
+            hmac.compare_digest(bytes.fromhex(config['key']),exchange.secret),'CHROME_CONFIGURATION_CHANGED')
+    result=local(root,config)
+    require(result['files_verified'],'EXTENSION_FILES_DIFFER')
+    return result['disk_version']
+
+
 def _exchange(exchange,timeout,cancelled):
+    require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    original=installation(exchange)
     with receiver(exchange,timeout,cancelled) as server:
         program=chrome()
+        require(installation(exchange)==original,'CHROME_CONFIGURATION_CHANGED')
         require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
         # No debugging flags, profile switching, browser restart or resident process.
         subprocess.Popen([str(program),exchange.endpoint],cwd=program.parent,close_fds=True,shell=False,
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         pages=server.receive()
     require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    require(installation(exchange)==original,'CHROME_CONFIGURATION_CHANGED')
     return pages
 
 
@@ -290,6 +307,13 @@ def main():
     init=sub.add_parser('pair',allow_abbrev=False)
     init.add_argument('--extension',required=True)
     init.add_argument('--site',action='append',required=True)
+    update=sub.add_parser('update',allow_abbrev=False)
+    action=update.add_mutually_exclusive_group()
+    action.add_argument('--backups',action='store_true')
+    action.add_argument('--restore')
+    action.add_argument('--resume')
+    update.add_argument('--apply',action='store_true')
+    update.add_argument('--reviewed')
     probe=sub.add_parser('status',allow_abbrev=False)
     probe.add_argument('--live',action='store_true')
     probe.add_argument('--diagnose',action='store_true')
@@ -300,6 +324,9 @@ def main():
     args=cli.parse_args()
     try:
         if args.op=='pair':answer=setup(home(),args.extension,args.site)
+        elif args.op=='update':
+            from chrome_update import run
+            answer=run(home(),args)
         elif args.op=='status':
             if args.diagnose:
                 from connection_check import diagnostic

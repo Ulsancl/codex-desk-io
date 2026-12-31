@@ -44,6 +44,7 @@ CAPTURE_ADVICE={
     'SITE_PERMISSION_REQUIRED':'접근 권한을 확인하지 못한 사이트가 있습니다. 승인 범위를 확인하세요.',
     'TAB_CHANGED':'작업용 탭이 선택되거나 다른 곳으로 이동했습니다. 사용자가 선택한 탭은 닫지 않습니다.',
     'TAB_GUARD_UNAVAILABLE':'작업용 탭의 전환을 확인할 수 없어 열기 전에 중단했습니다.',
+    'EXTENSION_FILES_DIFFER':'Chrome 확장의 등록 범위와 파일 조합을 확인하세요. 업데이트 중이라면 먼저 완료하거나 이전 버전으로 복원하세요.',
     'TAB_CLEANUP_UNCONFIRMED':'작업용 탭이 닫혔는지 확인할 수 없습니다. 자료를 완료로 처리하지 않습니다.',
     'DOCUMENT_CHANGED':'같은 주소의 문서가 바뀌었습니다. 앞선 판독과 섞지 않고 중단했습니다.',
     'DOCUMENT_UNAVAILABLE':'브라우저에서 대상 문서를 식별할 수 없습니다.',

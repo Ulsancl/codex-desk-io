@@ -28,7 +28,7 @@ const commands={
   packet:'plan|create|resume|verify STUDY --out FOLDER --app APP [--app APP] [--step-app APP] [--reviewed SHA256] [--recover-app 1] [--close-copy] [--recover-worker-once] [--recover-editor-once] [--timing]  선택한 앱을 차례로 실행하고 저장본을 함께 검증',
   batch:'plan|create|resume|verify PLAN.json SOURCE [--out FOLDER] [--result FILE] [--recover-app 1] [--recover-editor-once] [--close-copy] [--timing] [--events]  셀·문단·줄을 저장하고 확인 지점에서 재개',
   entry:'review|execute|recover PLAN.json FILE JOURNAL [--open] [--recover-once] [--events]  한 곳 입력 후 저장과 중단 복구',
-  chrome:'pair --extension ID --site ORIGIN | status [--diagnose] [--live] [--site ORIGIN] | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
+  chrome:'pair --extension ID --site ORIGIN | status [--diagnose] [--live] [--site ORIGIN] | update [--backups|--restore ID|--resume ID] [--apply --reviewed SHA256] | read --table URL NUMBER --out NEW_FOLDER  사전 승인한 공개 표 자동 연결',
   run:'PLAN.json [--plan | --out NEW_FOLDER] [--input ID FILE ...] [--resume | --recover-once] [--jobs 1..4] [--events] [--show]  목표별 실행, 저장과 재검증',
   receive:'--extension ID --url URL --out NEW.json  선택한 Chrome 표를 한 번만 수신',
   confirm:'PLAN.json BOOK.xlsx TEXT.docx NOTE.txt  세 파일의 지정 위치에 같은 문장이 저장됐는지 확인',
