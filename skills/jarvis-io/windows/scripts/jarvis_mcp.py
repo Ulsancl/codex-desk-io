@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='48.0.0'
+VERSION='49.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -124,6 +124,22 @@ GOAL_PLAN=obj({'schema':{'type':'integer','enum':[1]},
 RUN=obj({'plan':GOAL_PLAN,'out':STR,'resume':BOOL,'timing':TIMING,'jobs':{'type':'integer','minimum':1,'maximum':4},
          'inputs':{'type':'array','minItems':1,'maxItems':64,
                    'items':obj({'id':STR,'path':STR},['id','path'])}},['plan','inputs','out'])
+DESK_ID={'type':'string','pattern':'^[A-Za-z][A-Za-z0-9_-]{0,35}$'}
+DESK_FACTS={'type':'object','minProperties':1,'maxProperties':12,
+            'additionalProperties':{'type':'string','enum':['on','off','selected','clear','enabled','disabled','shown']}}
+DESK_SELECTOR=obj({'id':DESK_ID,'role':{'type':'string','enum':['button','radio','checkbox','tab_item','text']},
+                   'name_is':{'type':'string','minLength':1,'maxLength':128},
+                   'within':vec(4)},['id','role','name_is'])
+DESK_RULE=obj({'id':DESK_ID,'press':DESK_ID,'when':DESK_FACTS,'expect':DESK_FACTS},
+              ['id','press','when','expect'])
+DESK_PLAN=obj({'app':{'type':'string','enum':sorted(k for k,v in PROFILES.items() if 'click' in v.actions)},
+               'hwnd':{'type':'integer','minimum':1,'maximum':4294967295},'document':STR,'folder':STR,
+               'selectors':{'type':'array','items':DESK_SELECTOR,'minItems':1,'maxItems':12},
+               'goal':DESK_FACTS,'actions':{'type':'array','items':DESK_RULE,'minItems':1,'maxItems':12},
+               'max_steps':{'type':'integer','minimum':1,'maximum':8},
+               'settle_ms':{'type':'integer','minimum':250,'maximum':2500},
+               'preview':BOOL,'timing':TIMING},['app','hwnd','selectors'])
+
 TOOLS=[
     tool('health','Local server and OCR availability only. Never reads a window or sends input.',obj({}),True),
     tool('chrome_tables','Fetch 1 to 3 public tables with the locally paired Chrome extension. Only approved HTTPS origins, no account, private or query URLs. Opens a transient connection page and temporary tabs. Writes one verified JSON per table to a new absolute local folder. Does not install or grant permissions.',
@@ -184,7 +200,10 @@ TOOLS=[
     tool('run_goals','Run approved local files (study, compare, report, web snapshot, scene, percentages, confirm, find). Supply absolute input paths and a new absolute output directory. Study compares selected public table captures offline and records source positions. Resume only after checking the stop reason. No desktop input or web connection.',RUN,False),
     tool('locate','Find a single authorized visible window using app and exact filename. Omit document only for calculator. Hancom apps need folder, the known local parent directory, on both locate and observe. Returns an ID, size and foreground flag without screenshots or input.',obj({'app':VIEW['properties']['app'],'document':STR,'folder':STR,'timing':TIMING},['app']),True),
     tool('observe','Inspect one approved foreground window. Supply document with exact extension. Check health.applications for editor_only, folder and input support. For read-only tasks set regions (id, optional crop [x,y,w,h], preview or OCR, palette or local points) and optional masks. Do not combine regions with prepare or top-level preview. For one requested input use preview:true and prepare:true. wait_for_target_ms needs hwnd and document. Resume after Escape only at explicit user request. Never send credentials.',VIEW,True),
-    tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. LibreOffice clicks need click_guard on both calls. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False)
+    tool('act','Use the last ticket once for one authorized action. On editor previews include preview:true without OCR or crop. LibreOffice clicks need click_guard on both calls. type sends literal text. commit_cell (Excel Tab) and save (Ctrl+S) require the same document filename. HWPX type and save require an editor preview with caret, save also needs the same folder. Verify the file after saving. prepare_next:true optionally returns a new ticket. Inspect the result before any further input. Never retry uncertain delivery.',ACT,False),
+    tool('desktop_plan','Read the exact named visible controls in one approved foreground window. Pass approved selectors, never coordinates from another tool. Without goal this only observes. Optional preview returns matched control crops. Goal uses checkbox on/off, radio or tab_item selected/clear, button enabled/disabled, text shown. Only explicitly approved effects. Review all actions before running. No automatic activation, arbitrary text, shell, password or third-party tabs.',DESK_PLAN,True),
+    tool('desktop_run','Execute an explicitly authorized desktop_plan in the same session once. Up to eight guarded clicks, observing outcomes and replanning each time. All candidate actions need authorization, including alternatives. Do not use for purchases, deletion, sending, credentials, approvals or security settings. Never replay uncertain delivery.',
+         obj({'plan_id':{'type':'string','pattern':'^[0-9a-f]{32}$'},'timing':TIMING},['plan_id']),False)
 ]
 
 
@@ -224,6 +243,8 @@ def capabilities():
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
                     'button':'left','requires_area':True,'cross_window':False}
+    result['desktop_goal']={'read_only_plan':True,'requires_foreground':True,'max_selectors':12,
+                            'max_steps':8,'replans':True,'exact_names':True,'coordinate_input':False}
     result['control_probe']={'experimental':True,'max_points':8,'reads_values':False,'names_returned':False,
                              'click_guard':True}
     result['excel_cell_guard']={'experimental':True,'scope':'one_empty_cell','returns_value':False}
@@ -251,6 +272,7 @@ class Session:
     def __init__(self,desktop=None):
         self.win=desktop
         self.pending=None
+        self.desktop_pending=None
         self.baseline=None
         self.state='new'
         self.cancelled=None
@@ -260,6 +282,7 @@ class Session:
     def discard(self):
         self.workflow_clock=None
         self.pending=None
+        self.desktop_pending=None
         self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.discard()
@@ -267,12 +290,14 @@ class Session:
     def close(self):
         self.workflow_clock=None
         self.pending=None
+        self.desktop_pending=None
         self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','run_goals','document_progress','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        if name!='desktop_run':self.desktop_pending=None
+        tracked=name in ('desktop_plan','desktop_run','chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','run_goals','document_progress','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         preceding,self.workflow_clock=self.workflow_clock,None
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
@@ -305,6 +330,27 @@ class Session:
 
     def _call(self,name,args):
         require(isinstance(args,dict) and 'op' not in args,'INVALID_REQUEST')
+        if name in ('desktop_plan','desktop_run'):
+            import desktop_control,native
+            previous=self.desktop_pending
+            self.discard()
+            if name=='desktop_run':require(previous is not None,'EXPIRED_OR_USED')
+            else:desktop_control.parse(args)
+            if self.win is None:self.win=native.Desktop()
+            w=self.win
+            if getattr(w,'control',None):w.control.cancelled=self.cancelled
+            with native.active_request(w):
+                if name=='desktop_plan':
+                    pending,result=desktop_control.plan(w,args)
+                    if pending:self.desktop_pending=(pending,time.perf_counter_ns())
+                else:
+                    pending,at=previous
+                    self.metrics.reviewed(at)
+                    result=desktop_control.run(w,args,pending)
+                if getattr(w,'control',None):
+                    if result.get('status')=='stopped':w.control.discard()
+                    else:w.control.finish(result.get('ttl_ms',0))
+                return result
         if name=='health':
             require(not args,'UNEXPECTED_FIELDS')
             result=capabilities()
@@ -566,7 +612,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('desktop_plan','desktop_run','locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -592,7 +638,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('desktop_plan','desktop_run','run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

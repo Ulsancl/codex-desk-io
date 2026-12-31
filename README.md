@@ -8,12 +8,13 @@
 
 ## 시작하기
 
-**v48에서는 [등록된 Chrome 확장의 파일 업데이트](skills/jarvis-io/references/extension-update.md)를 먼저 미리 볼 수 있습니다.** 연결 키와 사이트 권한을 그대로 유지하며 사용자가 승인한 경우에만 파일을 교체합니다. [격리된 설치 폴더 12개 시험](bench/extension-v48.md)
+**v49는 [현재 화면에서 목표 상태까지 경로를 계산](skills/jarvis-io/windows/references/desktop-goal.md)합니다.** 허용한 창 안에서 버튼, 탭과 체크박스를 이름으로 찾고 한 번 누른 뒤 결과를 확인합니다. 배치나 상태가 바뀌면 다음 동작을 다시 정합니다. [Word·Excel과 배치가 달라지는 실제 시험 창](bench/desktop-v49.md)
 
-**v47은 기존 원표로 보고서를 준비할 때 [한 번 자동 복구](skills/jarvis-io/references/prepare-watch.md)를 선택할 수 있습니다.** 처음 요청이 살아 있는 동안 중단된 준비 실행기의 진행 상황을 대조합니다. [한 요청 안의 18회 복구와 추가 비용](bench/supervisor-v47.md)
+**v48에서는 [등록된 Chrome 확장의 파일 업데이트](skills/jarvis-io/references/extension-update.md)를 먼저 미리 볼 수 있습니다.** 연결 키와 사이트 권한을 그대로 유지하며 사용자가 승인한 경우에만 파일을 교체합니다. [격리된 설치 폴더 12개 시험](bench/extension-v48.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 위치가 바뀐 탭이나 버튼 찾기 | [이름과 목표 상태 검토](skills/jarvis-io/windows/references/desktop-goal.md) · `desktop_plan`, `desktop_run` |
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
 | 여러 페이지의 수집 상태 확인 | [페이지별 묶음](skills/jarvis-io/references/capture-groups.md) |
 | 서로 독립적인 근거의 수 확인 | [반복 게시와 공통 분모](skills/jarvis-io/references/source-coverage.md) |

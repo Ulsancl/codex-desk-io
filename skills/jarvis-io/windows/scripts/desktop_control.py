@@ -1,0 +1,313 @@
+"""Closed-loop control for one foreground window. The only action is a reviewed, guarded click."""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+import time
+
+from control_model import Model,delta,satisfies,values
+from freshness import remaining,stamp
+from window_frame import require,PROFILES
+import native
+import semantic_controls
+
+
+def safe_code(error):
+    return str(error) if type(error) is ValueError and re.fullmatch('[A-Z_]{2,68}',str(error)) else 'CONTROL_UNAVAILABLE'
+
+
+def parse(args):
+    required={'app','hwnd','selectors'}
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview'},
+            'CHECK_DESKTOP_GOAL')
+    require(type(args.get('preview',False)) is bool,'BAD_ARGUMENT')
+    target={k:args[k] for k in ('app','document','folder') if k in args}
+    require(type(target['app']) is str and target['app'] in PROFILES and
+            'click' in PROFILES[target['app']].actions,'ACTION_UNAVAILABLE_FOR_APP')
+    native.parse(dict(op='locate',**target),False)
+    require(type(args['hwnd']) is int and 0<args['hwnd']<=0xffffffff,'EXACT_DOCUMENT_REQUIRED')
+    for field in ('goal','actions'):
+        require(field not in args or args[field] is not None,'CHECK_DESKTOP_GOAL')
+    model=Model(args['selectors'],args.get('goal'),args.get('actions'),args.get('max_steps',6),args.get('settle_ms',2200))
+    return target,model
+
+
+def owner(b):
+    t=b.target
+    return t.hwnd,t.pid,b.process_start,t.app,t.kind,t.title_digest,b.calculator_content
+
+
+class Desktop:
+    """A Windows adapter. No provider actions, clipboard, activation or arbitrary key sequences."""
+    def __init__(self,win,b,model):
+        self.win=win
+        self.identity=owner(b)
+        self.model=model
+        self.delivery='not_sent'
+        self.deadline=None
+        self.final_step=False
+        self.sent_button=None
+        self.read_only_end=False
+        self.stats={'searches':0,'point_checks':0,'rediscoveries':0}
+        self.previous=None
+
+    def current(self):
+        w=self.win
+        native.check(w)
+        if self.deadline:remaining(w,self.deadline)
+        h,_,_,app,_,title,_=self.identity
+        require(w.active()==h,'FOREGROUND_CHANGED')
+        b=native.exact_binding(w,h,app,title)
+        require(owner(b)==self.identity,'TARGET_CHANGED')
+        return b
+
+    def read(self,*,full=False):
+        try:b=self.current()
+        except ValueError as exc:
+            if str(exc)!='FOCUS_UNKNOWN' or self.delivery!='sent' or not self.sent_button or not self.final_step:raise
+            return self.terminal_result()
+        native.indicate(self.win,b,'observe')
+        if self.previous and not full:
+            current=semantic_controls.refresh(self.win,b,self.model.targets,self.previous)
+            if current is not None:
+                self.stats['point_checks']+=1
+                self.previous=current
+                return current
+            self.stats['rediscoveries']+=1
+        self.stats['searches']+=1
+        screen=semantic_controls.search(self.win,b,list(self.model.targets.values()))
+        self.previous=screen
+        return screen
+
+    def terminal_result(self):
+        """A just-clicked Win32 button can disable itself. Never create a new input binding here."""
+        import ctypes as c
+        from native_api import Gui
+        from batch_window import Owner
+        self.read_only_end=True
+        b,hit,key,box=self.sent_button
+        t=b.target
+        w=self.win
+        require(hit!=t.hwnd and not b.calculator_content,'FOCUS_UNKNOWN')
+        pin=Owner(w,t.pid,b.process_start)
+        def check():
+            native.check(w)
+            if self.deadline:remaining(w,self.deadline)
+            require(pin.exit_code() is None and w.active()==t.hwnd and w.enabled(t.hwnd)
+                    and w.root(t.hwnd,3)==t.hwnd and w.inspect(t.hwnd,t.app,t.title_digest)==t,
+                    'TARGET_CHANGED')
+            require(w.valid(hit) and w.visible(hit) and not w.enabled(hit) and w.root(hit,2)==t.hwnd,
+                    'FOCUS_UNKNOWN')
+            pid,_,kind=w.owner(hit)
+            require(pid==t.pid and kind.casefold()=='button','CONTROL_OWNER_CHANGED')
+            gui=Gui()
+            gui.size=c.sizeof(gui)
+            require(w.get_gui(0,c.byref(gui)) and gui.active==t.hwnd and gui.focus in (None,0,hit)
+                    and not (gui.capture or gui.menu or gui.move or gui.flags & 0x1e),'FOCUS_UNKNOWN')
+        try:
+            screen=semantic_controls.search(w,b,list(self.model.targets.values()),terminal_check=check)
+            current=screen.get(key)
+            require(current and current['role']=='button' and not current['enabled'] and current['box']==box,
+                    'CONTROL_CHANGED')
+            return screen
+        finally:pin.close()
+
+    def settle(self):
+        # The next input must still pass two identical full frames. Collecting
+        # extra frames first can align each attempt with a blinking Word caret.
+        self.current()
+        time.sleep(.02)
+        return self.read()
+
+    def prepare(self,action,screen):
+        from controls import confirm_click
+        require(not self.read_only_end,'FINAL_READ_ONLY')
+        self.sent_button=None
+        self.delivery='not_sent'
+        b=self.current()
+        w=self.win
+        target=self.model.targets[action.press]
+        info=screen[action.press]
+        require(info['role']==target['role'] and info['enabled'] and
+                info['state']!='unknown','CHECK_CONTROL_STATE')
+        # Resolve the complete state before taking the short-lived visual proof.
+        # A different layout must produce a fresh plan, never a previous point.
+        activity=w.activity()
+        actual=self.read()
+        if actual!=screen:return None,actual
+        guard=dict(name_is=target['name_is'],role=target['role'],point=info['point'],box=info['box'])
+        hit=confirm_click(w,b,guard,semantic=True)
+        require(w.activity()==activity and self.current()==b,'USER_ACTIVE')
+        proof,image=native.observe(w,b.target.app,b.target.title_digest,b.target.hwnd,prepare=True)
+        require(native.digest(b)==proof['window'] and self.current()==b,'TARGET_CHANGED')
+        x,y,width,height=info['box']
+        require(width>=5 and height>=5 and image.crop((x,y,x+width,y+height)).getbbox() is not None,
+                'UNRENDERED_TARGET')
+        require(tuple(proof['activity'])==w.activity()==activity and self.current()==b,'USER_ACTIVE')
+        proof.update(guard=native._guard_digest(guard,semantic=True),guard_hit=hit,control_state=info['state'])
+        if self.deadline:
+            # A fresh frame must not extend the lifetime of the approved plan.
+            remaining(w,self.deadline)
+            proof.update(self.deadline)
+        remaining(w,proof)
+        if info['role']=='button':self.sent_button=(b,hit,action.press,info['box'])
+        return (proof,guard),screen
+
+    def dispatch(self,prepared):
+        require(not self.read_only_end,'FINAL_READ_ONLY')
+        proof,guard=prepared
+        self.current()
+        self.delivery='unknown'
+        ctrl=getattr(self.win,'control',None)
+        if ctrl:ctrl.delivery='not_sent'
+        try:
+            result,after=native.apply_once(self.win,proof,dict(op='click',point=guard['point']),
+                                       timeout=90,click_guard=guard)
+            require(result.get('dispatched') is True and result.get('guarded_click') is True,
+                    'UNKNOWN_CLICK_RESULT')
+        except Exception:
+            if ctrl:self.delivery=ctrl.delivery
+            raise
+        self.delivery='sent'
+        return bool(result.get('changed')) if after is not None else None
+
+
+def confirm(driver,model,effects,cutoff,now,pause):
+    until=min(cutoff,now()+model.settle/1000)
+    first=None
+    while True:
+        require(now()<until,'EFFECT_UNCONFIRMED')
+        current=driver.read()
+        if satisfies(values(current),effects):
+            if first==current and now()<until:return current
+            first=current
+        else:first=None
+        pause(.03)
+
+
+def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
+    """Only trust observed states. The search predicts a route, never the outcome."""
+    require(model.goals,'GOAL_REQUIRED')
+    started=now()
+    cutoff=started+18
+    used=set()
+    history=[]
+    predictions=list(proposed)
+    replans=0
+    reorganized=0
+    consecutive=0
+    recheck_until=None
+    screen={}
+    def result(status,**fields):
+        return dict(status=status,verified=status=='verified',state=values(screen),
+                    confirmed=sum(1 for event in history if event['verified']),steps=history,
+                    clicks=sum(1 for event in history if event['delivery']=='sent'),
+                    replans=replans,layout_rechecks=reorganized,automatic_retry=False,
+                    terminal_read_only=bool(getattr(driver,'read_only_end',False)),
+                    perception=dict(getattr(driver,'stats',{})),
+                    ms=round((now()-started)*1000,3),**fields)
+    try:
+        screen=driver.read(full=True)
+        while True:
+            require(now()<cutoff,'GOAL_TIMEOUT')
+            route=model.route(screen,used)
+            require(route is not None,'NO_VERIFIED_ROUTE')
+            ids=[x.name for x in route]
+            if ids!=predictions:replans+=1
+            predictions=ids
+            if not route:
+                final=driver.read(full=True)
+                require(final==screen and satisfies(values(final),model.goals),'GOAL_CHANGED')
+                return result('verified')
+            action=route[0]
+            driver.final_step=len(route)==1
+            require(action.press not in used and len(used)<model.limit,'GOAL_SEARCH_LIMIT')
+            proof,observed=driver.prepare(action,screen)
+            if proof is None:
+                reorganized+=1
+                consecutive+=1
+                if recheck_until is None:recheck_until=now()+2.8
+                require(consecutive<=5 and now()<recheck_until,'UNSTABLE_LAYOUT')
+                screen=observed
+                continue
+            require(now()<cutoff,'GOAL_TIMEOUT')
+            event=dict(action=action.name,target=action.press,verified=False,delivery='unknown')
+            history.append(event)
+            sent_at=now()
+            try:
+                try:event['frame_changed']=driver.dispatch(proof)
+                finally:event['delivery']=driver.delivery
+            except ValueError as error:
+                # A preflight may see the tail of a window animation. Never skip
+                # the pixel comparison or reuse the old ticket or hit point.
+                if str(error)!='SCENE_CHANGED' or event['delivery']!='not_sent':raise
+                history.pop()
+                reorganized+=1
+                consecutive+=1
+                if recheck_until is None:recheck_until=now()+2.8
+                require(consecutive<=5 and now()<recheck_until,'UNSTABLE_LAYOUT')
+                screen=driver.settle()
+                continue
+            require(event['delivery']=='sent','UNKNOWN_CLICK_RESULT')
+            used.add(action.press)
+            after=confirm(driver,model,action.expect,cutoff,now,pause)
+            event.update(verified=True,ms=round(1000*(now()-sent_at),3),**delta(screen,after))
+            # A newly exposed duplicate must not inherit an earlier action.
+            # The next decision starts from a complete query of the declared controls.
+            screen=after if satisfies(values(after),model.goals) else driver.read(full=True)
+            consecutive=0
+            recheck_until=None
+            predictions=predictions[1:]
+    except Exception as error:
+        return result('stopped',reason=safe_code(error),
+                      needs_recheck=bool(history and not history[-1]['verified'] and
+                                         history[-1]['delivery']!='not_sent'))
+
+
+def plan(win,args):
+    from secrets import token_hex
+    target,model=parse(deepcopy(args))
+    selected=native.locate(win,dict(op='locate',**target))
+    require(selected['hwnd']==args['hwnd'] and selected['foreground'],'TARGET_NOT_FOREGROUND')
+    h=args['hwnd']
+    title=None
+    if target['app']!='calculator':
+        _,title=native.named_target(win,target['app'],target['document'],h,target.get('folder'))
+    b=native.exact_binding(win,h,target['app'],title)
+    driver=Desktop(win,b,model)
+    screen=driver.read()
+    route=model.route(screen)
+    result=dict(status='observed' if not model.goals else 'planned',read_only=True,
+                controls=screen,unresolved=sorted(model.targets.keys()-screen.keys()),
+                predicted=[] if not route else [step.name for step in route],
+                already_met=bool(model.goals and route==[]),max_steps=model.limit)
+    if args.get('preview') and screen:
+        b=driver.current()
+        frame=native.stable_frame(win,b)
+        require(driver.read()==screen and driver.current()==b,'SCENE_CHANGED')
+        images=[]
+        for key,record in screen.items():
+            box=record['box']
+            require(box[2]*box[3]<=180000,'CONTROL_PREVIEW_TOO_LARGE')
+            images.append(dict(id=key,png=native.details(frame,dict(crop=box,preview=True))['png']))
+        require(sum(len(im['png']) for im in images)<=6*1024*1024,'IMAGE_TOO_LARGE')
+        result.update(preview_ids=list(screen),previews=images)
+    if route is None:
+        result.update(status='stopped',reason='NO_VERIFIED_ROUTE',automatic_retry=False)
+        return None,result
+    if not route:return None,result
+    token=token_hex(16)
+    driver.deadline=stamp(win)
+    result.update(plan_id=token,ttl_ms=remaining(win,driver.deadline),
+                  allowed_actions=[a.name for a in model.actions])
+    return (token,driver,tuple(result['predicted'])),result
+
+
+def run(win,args,pending):
+    from secrets import compare_digest
+    require(type(args) is dict and set(args)=={'plan_id'} and type(args['plan_id']) is str and
+            args['plan_id'].isascii() and pending and compare_digest(args['plan_id'],pending[0]),'EXPIRED_OR_USED')
+    _,driver,proposed=pending
+    require(win is driver.win,'TARGET_CHANGED')
+    remaining(win,driver.deadline)
+    return execute(driver.model,driver,proposed=proposed)

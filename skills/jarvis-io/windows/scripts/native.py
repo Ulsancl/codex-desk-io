@@ -395,9 +395,9 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
     return proof,image
 
 
-def _guard_digest(guard):
+def _guard_digest(guard,*,semantic=False):
     from controls import click_spec
-    click_spec(guard)
+    click_spec(guard,semantic=semantic)
     return digest([guard[k] for k in ('role','point','box','name_is')])
 
 
@@ -454,7 +454,7 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
                 'SAVE_ONLY_TICKET')
     if 'guard' in proof or click_guard is not None:
         require(click_guard is not None and 'guard' in proof and not handoff and
-                secrets.compare_digest(_guard_digest(click_guard),proof['guard']) and
+                secrets.compare_digest(_guard_digest(click_guard,semantic='control_state' in proof),proof['guard']) and
                 action=={'op':'click','point':click_guard['point']},'GUARDED_CLICK_REQUIRED')
     if 'cell_guard' in proof or cell_guard is not None:
         require(cell_guard is not None and 'cell_guard' in proof and proof.get('editor') and not handoff
@@ -481,13 +481,17 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
     b=exact_binding(win,proof['hwnd'],proof['app'],proof['title'])
     require(digest(b)==proof['window'],'TARGET_CHANGED')
     check_action(b,action)
-    if click_guard is not None:
+    def verify_control():
         from controls import confirm_click
         phase('controls')
-        hit=confirm_click(win,b,click_guard)
+        hit=confirm_click(win,b,click_guard,**({'semantic':True} if 'control_state' in proof else {}))
         require(hit==proof['guard_hit'],'HIT_CHANGED')
+        if 'control_state' in proof:
+            from semantic_controls import confirm_state
+            confirm_state(win,b,click_guard,proof['control_state'])
         phase('preflight')
         valid()
+    if click_guard is not None:verify_control()
     if action['op']=='drag':
         drag.rectangle(proof['drag_area'],b)
         indicate(win,b,'drag',action['path'][0])
@@ -525,7 +529,10 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         # A Word caret can remain lit for a whole blink cycle. Keep checking
         # the same content, offset, window, activity and original deadline.
         word_review='finish_only' in proof and b.target.app=='word'
-        deadline=time.perf_counter()+(1.2 if word_review else .75 if b.target.app=='hwp' else .48)
+        semantic=click_guard is not None and 'control_state' in proof
+        deadline=time.perf_counter()+(.46 if semantic else 1.2 if word_review else .75 if b.target.app=='hwp' else .48)
+        refreshed=False
+        previous_mismatch=None
         while True:
             valid()
             current=stable_frame(win,b)
@@ -541,8 +548,20 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
                         continue
                     raise ValueError('SCENE_CHANGED')
                 return current
-            if framehash(current)==proof['image']:
+            latest=framehash(current)
+            if latest==proof['image']:
+                if refreshed:verify_control()
                 return current
+            if semantic and time.perf_counter()<deadline:
+                # Two equal, different frames suggest the new scene has settled.
+                # Return without dispatch so the planner can inspect it anew.
+                if previous_mismatch==latest:raise ValueError('SCENE_CHANGED')
+                previous_mismatch=latest
+                # A ribbon or caret can repaint outside the control. Wait only for
+                # the exact original pixels and repeat all semantic and hit checks.
+                refreshed=True
+                time.sleep(.018)
+                continue
             if (b.target.app not in DOC_EXT or action['op'] not in ('save','commit_cell','type')
                     or time.perf_counter()>=deadline):
                 raise ValueError('SCENE_CHANGED')
