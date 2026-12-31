@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import nullcontext
 import re
 import time
 
@@ -10,9 +11,9 @@ from controls import _hit
 from desktop_control import select_binding
 from desktop_seek import EDITORS,viewport
 from office_visible import PointReader
-from row_cells import checked_labels,checked_values,selection
+from row_cells import checked_labels,checked_values,optical_lane,selection
 from viewport_words import agree,canonical,decode_pair,locate
-from visible_grid import grid
+from visible_grid import grid,header_column
 from window_frame import require
 
 
@@ -72,7 +73,7 @@ class Guard:
     def screen(self):
         self.exact()
         frame=native.stable_frame(self.win,self.binding,self.area)
-        self.exact()
+        self.last_caret=tuple(self.exact())
         pixels=frame.crop(self.area)
         return pixels,native.framehash(pixels)
 
@@ -105,6 +106,7 @@ class Guard:
 def addresses(guard,client,identity,layout,args):
     """Resolve approved names at live, visible centers. Do not return any other cell text."""
     anchor=guard.read(client,identity,layout,0,0)
+    guard.anchor_cell=anchor
     require(canonical(anchor.text)==canonical(args['key_header']),'TABLE_KEY_CHANGED')
     confirmed={(0,0):anchor}
     def identify(names,row):
@@ -131,31 +133,31 @@ def verify_address(cell,anchor,row,column):
             'TABLE_ADDRESS_CHANGED')
 
 
-def measure(guard,client,identity,layout,frames,captions,args):
+def measure(guard,client,identity,layout,frames,captions,args,*,lane=None):
     anchor,confirmed,rows,cols=addresses(guard,client,identity,layout,args)
     labels={addr:(layout.cell(*addr),cell.text) for addr,cell in confirmed.items()}
     accepted=checked_labels(frames,captions,labels,guard)
     require(set(labels)==accepted,'TABLE_LABEL_UNCONFIRMED')
-    fields=[]
-    boxes=[]
+    selections=[(row,i,column,j) for row,i in rows for column,j in cols]
+    fields=[(row['id'],column['id']) for row,_,column,_ in selections]
+    boxes=[layout.cell(i,j) for _,i,_,j in selections]
+    kinds=[column['kind'] for _,_,column,_ in selections]
     expected=[]
-    kinds=[]
-    for row,i in rows:
-        for column,j in cols:
+    work=lane(frames,boxes,guard) if lane is not None else nullcontext(None)
+    with work as optical:
+        for _,i,_,j in selections:
             cell=guard.read(client,identity,layout,i,j)
             verify_address(cell,anchor,i,j)
             confirmed[i,j]=cell
-            fields.append((row['id'],column['id']))
-            boxes.append(layout.cell(i,j))
             expected.append(cell.text)
-            kinds.append(column['kind'])
-    verified=checked_values(frames,boxes,expected,kinds,guard)
-    guard.exact()
-    require(guard.identity(client)==identity,'OFFICE_DOCUMENT_CHANGED')
-    # Even silent recalculation or a sheet switch invalidates the entire read.
-    for (i,j),prior in confirmed.items():
-        require(prior==guard.read(client,identity,layout,i,j),'OFFICE_CELL_CHANGED')
-    require(guard.identity(client)==identity,'OFFICE_DOCUMENT_CHANGED')
+        guard.exact()
+        require(guard.identity(client)==identity,'OFFICE_DOCUMENT_CHANGED')
+        # Recheck the same cells while their images are being read independently.
+        for (i,j),prior in confirmed.items():
+            require(prior==guard.read(client,identity,layout,i,j),'OFFICE_CELL_CHANGED')
+        require(guard.identity(client)==identity,'OFFICE_DOCUMENT_CHANGED')
+        verified=checked_values(frames,boxes,expected,kinds,guard,optical=optical)
+        guard.parallel=optical is not None
     return fields,boxes,expected,verified
 
 def output(guard,layout,frames,data,preview):
@@ -185,41 +187,131 @@ def output(guard,layout,frames,data,preview):
     return result
 
 
+def title_cursor(first,current,layout,area,caret,opening=()):
+    """The only tolerated difference is a complete OS-reported cursor in the key heading.
+    No amount cell or row caption is eligible. Never change an image or an input check.
+    """
+    from PIL import ImageChops
+    if opening and caret:
+        if (tuple(opening[2:])!=tuple(caret[2:]) or opening[0]!=caret[0] or
+                abs(opening[1]-caret[1])>1):return False
+    caret=caret or opening
+    if not caret or first.size!=current.size:return False
+    x,y,width,height=caret
+    x-=area[0]
+    y-=area[1]
+    if width!=1 or not 5<=height<=160:return False
+    changed=ImageChops.difference(first,current)
+    box=changed.getbbox()
+    if not box:return False
+    l,t,r,b=box
+    a,u,c,d=layout.cell(0,0)
+    if not (a+3<l and u+3<t and r<c-3 and b<d-3 and l==x and r==x+1
+            and b-t==height and abs(t-y)<=min(12,height//5)):return False
+    # Reject sparse stroke edits. An intact blinking column changes every pixel.
+    diff=changed.crop(box).convert('L')
+    return diff.getextrema()[0]>=32
+
+
+def from_headings(captions,columns,first,second):
+    """Require two exact requested headings, in distinct columns of one closed top row."""
+    headings=[]
+    for spec in columns:
+        both=[locate(text,spec['name_is']) for text in captions]
+        if all(both):headings.append(agree(*both))
+    if len(headings)<2:return None
+    top=max(box[1] for box in headings)
+    bottom=min(box[1]+box[3] for box in headings)
+    require(bottom-top>=.4*min(box[3] for box in headings),'TABLE_HEADERS_MISALIGNED')
+    origin=min(headings)
+    layout=grid(first,origin,include_left=True)
+    require(grid(second,origin,include_left=True)==layout,'TABLE_GRID_CHANGED')
+    require(len({header_column(layout,box) for box in headings})==len(headings),'TABLE_HEADERS_MISALIGNED')
+    return origin,layout
+
+
+def discover(guard,key_header,columns):
+    """A fresh stable pair is required after a missing Word title. Never use partial matches."""
+    first,opening=guard.screen()
+    for scan in range(3):
+        for _ in range(4):
+            time.sleep(.04)
+            second,marker=guard.screen()
+            if opening==marker:break
+            first,opening=second,marker
+        else:raise ValueError('VIEW_MOVING')
+        caret=guard.last_caret
+        captions=decode_pair(first,second,guard.lang)
+        guard.exact()
+        anchors=[locate(group,key_header) for group in captions]
+        if all(anchors):
+            bounds=agree(*anchors)
+            layout=grid(first,bounds)
+            require(grid(second,bounds)==layout,'TABLE_GRID_CHANGED')
+            return (first,second),opening,caret,captions,bounds,layout,scan,False
+        # An insertion mark can interfere with a full-image title reading.
+        # Do not infer the title. Two other names can locate the first cell
+        # for a cropped read. Its native name is still checked before data.
+        other=from_headings(captions,columns,first,second)
+        if other:
+            bounds,layout=other
+            key={(0,0):(layout.cell(0,0),key_header)}
+            if checked_labels((first,second),captions,key,guard)=={(0,0)}:
+                return (first,second),opening,caret,captions,bounds,layout,scan,True
+        if scan==2 or guard.binding.target.app!='word':break
+        # Re-reading unchanged pixels cannot add evidence. A title may be
+        # partially obscured by a blinking insertion bar on a newly opened page.
+        for _ in range(5):
+            time.sleep(.055)
+            current,digest=guard.screen()
+            if digest!=opening:
+                first,opening=current,digest
+                break
+        else:break
+    raise ValueError('TABLE_KEY_NOT_FOUND')
+
+
 def run(win,args):
     target=parse(args)
     begin=time.perf_counter()
     b=select_binding(win,args,target)
     guard=Guard(win,b,args)
     native.indicate(win,b,'observe')
-    first,opening=guard.screen()
-    for _ in range(4):
-        time.sleep(.04)
-        second,marker=guard.screen()
-        if opening==marker:break
-        first,opening=second,marker
-    else:raise ValueError('VIEW_MOVING')
-    frames=(first,second)
-    captions=decode_pair(first,second,guard.lang)
-    guard.exact()
-    anchors=[locate(group,args['key_header']) for group in captions]
-    require(all(anchors),'TABLE_KEY_NOT_FOUND')
-    bounds=agree(*anchors)
-    layout=grid(first,bounds)
-    require(grid(second,bounds)==layout,'TABLE_GRID_CHANGED')
+    frames,opening,opening_caret,captions,bounds,layout,scans,alternate=discover(
+        guard,args['key_header'],args['columns'])
+    first=frames[0]
     with PointReader(b.focus) as client:
         identity=guard.identity(client)
-        data=measure(guard,client,identity,layout,frames,captions,args)
+        data=measure(guard,client,identity,layout,frames,captions,args,lane=optical_lane)
         result=output(guard,layout,frames,data,args.get('preview',False))
-        # Read-only and bounded. A blinking insertion mark can change pixels
-        # or disappear from the OS caret report. Require exact unmasked pixels.
+        # Numeric cells always require byte-identical pixels. A verified title
+        # caret needs a further unchanged frame and another Office header lookup.
+        prior=None
+        extra=False
         for attempts in range(8):
             image,closing=guard.screen()
             if opening==closing:break
+            if b.target.app=='word' and title_cursor(first,image,layout,guard.area,guard.last_caret,opening_caret):
+                if prior==closing:
+                    require(guard.read(client,identity,layout,0,0)==guard.anchor_cell,'TABLE_KEY_CHANGED')
+                    image,final=guard.screen()
+                    require(final in (opening,closing),'TABLE_VIEW_CHANGED')
+                    extra=True
+                    break
+                prior=closing
+            else:prior=None
             if b.target.app!='word' or attempts==7:raise ValueError('TABLE_VIEW_CHANGED')
             time.sleep(.06)
-        require(grid(image,bounds)==layout,'TABLE_GRID_CHANGED')
-        result['final_rechecks']=attempts
+        require(grid(image,bounds,include_left=alternate)==layout,'TABLE_GRID_CHANGED')
+        result.update(final_rechecks=attempts,header_rechecks=scans,
+                      header_search='adjacent_columns' if alternate else 'key')
         require(guard.identity(client)==identity,'OFFICE_DOCUMENT_CHANGED')
+        result.update(office_points=guard.hits,title_caret_rechecked=extra,parallel_ocr=guard.parallel)
+        if b.target.app=='word':
+            require(client.structure.full_checks==2+int(extra),'TABLE_STRUCTURE_UNCONFIRMED')
+            result.update(table_checks=client.structure.full_checks,row_checks=client.structure.row_checks,
+                          revision_groups=client.structure.revisions.checks,
+                          individual_revisions=client.structure.revisions.individual)
     guard.exact()
     result['ms']=round((time.perf_counter()-begin)*1000,3)
     return result

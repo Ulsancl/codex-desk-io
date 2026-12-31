@@ -1,6 +1,7 @@
 """Match a named row and columns to visible grid structure, Office points and real glyphs."""
 from __future__ import annotations
 import re
+from contextlib import contextmanager
 from control_model import key,label
 from viewport_words import canonical
 from window_frame import require
@@ -143,9 +144,35 @@ def checked_labels(frames,captions,targets,check):
     return accepted
 
 
-def checked_values(frames,boxes,expected,kinds,check):
+@contextmanager
+def optical_lane(frames,boxes,check):
+    """Run only local OCR in a temporary worker. Office objects stay on their owner thread."""
+    if len(boxes)<4:
+        yield None
+        return
+    from concurrent.futures import ThreadPoolExecutor,wait
+    from local_ocr import paired_words
+    require(4<=len(boxes)<=32,'CHECK_TABLE_SIZE')
+    left,a=_sheet(frames[0],boxes,'binary',1.,1.,7,16,check)
+    right,b=_sheet(frames[1],boxes,'binary',1.5,1.5,7,16,check)
+    check()
+    with ThreadPoolExecutor(max_workers=1,thread_name_prefix='jarvis-ocr') as pool:
+        pending=pool.submit(paired_words,left,right,check.lang,isolated=True)
+        def finish():
+            while not pending.done():
+                check()
+                wait([pending],timeout=.035)
+            check()
+            first,second=pending.result()
+            return list(zip(allocation(a,first),allocation(b,second)))
+        try:yield finish
+        finally:pending.cancel()
+
+
+def checked_values(frames,boxes,expected,kinds,check,*,optical=None):
     require(len(boxes)==len(expected)==len(kinds),'CHECK_TABLE_SIZE')
-    lines=dual(frames,boxes,('binary',1.,1.,7,16),('binary',1.5,1.5,7,16),check)
+    lines=optical() if optical else dual(frames,boxes,('binary',1.,1.,7,16),('binary',1.5,1.5,7,16),check)
+    require(len(lines)==len(boxes),'TABLE_VALUE_COUNT_CHANGED')
     accepted=[]
     for (a,b),value,kind in zip(lines,expected,kinds):
         ok=numeric(value,kind) and a==b==value
