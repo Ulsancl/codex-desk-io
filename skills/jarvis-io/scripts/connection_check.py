@@ -3,8 +3,17 @@ from __future__ import annotations
 
 import re
 import time
+from hashlib import sha256
 
 from local_files import decode,require,safe_error
+
+# Release v44 shipped these exact assets. Detect older installations
+# without claiming that a running extension has the newer read behavior.
+_PRIOR={
+    'selection.mjs':'4cbe76a253970906197672cadd0698cd34ac112c09cd948767e8d6fb2c1ed907',
+    'auto-worker.mjs':'d585a9a49441de1246369e55493a9b4ae76e184aa0ed89972f6f2deec1373063',
+    'popup.mjs':'de4954edad191de334525bd4beef63cba1cfa26e5b932ac4fb8b7873f426b0dd',
+}
 
 
 def local(folder,config):
@@ -23,10 +32,15 @@ def local(folder,config):
     tree={k:v for k,v in expected.items() if k!='version'}
     background=target.get('background')==dict(service_worker=link.AUTO,type='module')
     local_only=target.get('externally_connectable')==dict(matches=['http://127.0.0.1/jarvis-io/*'])
-    code=all(link.asset(folder/n)==link.asset(source/n) for n in (*link.ASSETS,link.AUTO))
-    ready=hosts and background and local_only and code and base==tree
+    files={n:link.asset(folder/n) for n in (*link.ASSETS,link.AUTO)}
+    current={n:link.asset(source/n) for n in files}
+    code=files==current
+    prior=version in ('20.0.0','20.1.0') and all(
+        sha256(raw).hexdigest()==_PRIOR[n] if n in _PRIOR else raw==current[n] for n,raw in files.items())
+    ready=hosts and background and local_only and base==tree and ((code and version==expected['version']) or prior)
     return dict(disk_version=version,packaged_version=expected['version'],code_matches=code,scope_matches=hosts,
                 local_receiver_matches=local_only,worker_declared=background,manifest_matches=base==tree,
+                previous_release=prior,extension_update_available=prior and ready,
                 files_verified=ready)
 
 

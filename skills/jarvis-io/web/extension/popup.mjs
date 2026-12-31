@@ -25,12 +25,17 @@ ui('read').onclick=async()=>{
   ui('read').disabled=true;
   try{
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    if(!Number.isInteger(tab?.id)||!tab.active||tab.incognito||tab.pendingUrl||
+       typeof tab.url!=='string'||!tab.url.startsWith('https://'))return say(errors.address);
     const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readTable,
-      args:[ui('index').valueAsNumber,ui('figures').checked,ui('whole').checked,true]});
+      args:[ui('index').valueAsNumber,ui('figures').checked,ui('whole').checked,true,tab.url]});
     const page=frame?.result;
     if(frame?.frameId!==0||!page)return say(errors.unsupported);
     if(page.problem)return say(errors[page.problem]||errors.unsupported);
-    if(page.url!==tab.url)return say('탭 주소가 바뀌었습니다. 원하는 탭에서 다시 열어 주세요.');
+    const current=await chrome.tabs.get(tab.id);
+    if(page.url!==tab.url||current.url!==tab.url||current.pendingUrl||!current.active||
+       current.incognito||current.windowId!==tab.windowId)
+      return say('대상 탭이 바뀌었습니다. 원하는 탭에서 다시 열어 주세요.');
     const raw=JSON.stringify(page);
     if(new Blob([raw]).size>1048576)throw Error();
     ui('preview').textContent=JSON.stringify(page,null,2);

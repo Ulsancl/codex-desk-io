@@ -16,6 +16,20 @@ node jarvis.mjs chrome pair --extension $id --site https://www.usgs.gov
 
 키가 든 `jarvis-pair.json`은 설치한 PC에만 보관한다. 폴더를 통째로 복사하거나 Git에 올리지 않는다. 다른 컴퓨터에는 배포본을 설치하고 별도로 연결한다. 이전 판을 업데이트할 때는 먼저 확장 폴더를 보호된 곳에 백업하고 배포본의 팝업 파일들을 현재 폴더에 맞춘다. 경로와 프로필을 바꾸지 않는다. 연결을 중단하려면 Chrome에서 이 확장을 사용 중지한다.
 
+## 설치 파일과 실행 상태 구분
+
+`node jarvis.mjs chrome status --diagnose`는 Chrome을 열지 않는다. `local.disk_version`은 확장 폴더에 있는 판본, `packaged_version`은 현재 스킬에 포함된 판본이다. `files_verified`는 확인된 배포 파일과 지정한 권한 범위가 일치한다는 뜻이다. `previous_release`와 `extension_update_available`이 참이면 이전 판본의 파일을 확인한 것이다. 버전 문자열만으로 이전 판본을 인정하지 않는다. `code_matches`가 참인지 따로 확인한다.
+
+`connected`, `running_version`, `granted`와 `ready`는 로컬 파일만 확인하면 미확인 상태다. 같은 기기와 프로필에서 사용자에게 허용된 경우에만 `--live`로 실제 응답을 확인한다. 20.2.0 기능은 해당 파일을 확장 폴더에 설치하고 사용자가 Chrome에서 새로고침한 후 실제 실행 판본을 확인한 경우에만 사용했다고 설명한다. 일반 스킬 업그레이드는 사용 중인 확장을 자동으로 바꾸지 않는다.
+
+## 표 여러 개와 임시 탭 · 확장 20.2.0
+
+같은 주소에서 표를 1~3개 지정하면 한 번의 확인에서 함께 읽는다. 주소와 표 번호가 같은 중복 요청은 거절한다. 다른 주소는 별도 백그라운드 탭을 사용한다. 해당 요청에 속한 사이트 권한을 모두 확인하기 전에 수집 탭을 열지 않는다. 여러 주소에 걸쳐 같은 시각의 자료임을 보장하지 않는다.
+
+화면에 보일 수 있는 표만 읽는다. 페이지 로딩 뒤 늦게 표시되는 표는 최대 약 3.5초 동안 다시 관찰한다. 클릭이나 스크롤로 본문을 열지 않는다. 같은 주소라도 다시 관찰한 문서가 바뀌면 `DOCUMENT_CHANGED`로 중단한다. 한 묶음의 결과가 완전하지 않으면 수집된 일부 표만 분석하지 않는다.
+
+열린 시험용 탭을 사용자가 선택하거나 옮기거나 다른 주소로 이동하면 수집을 중단하고 해당 탭을 유지한다. `TAB_CLEANUP_UNCONFIRMED`는 임시 탭의 정리 완료를 확인하지 못했다는 뜻이다. 탭을 추측해 닫지 않는다.
+
 ## Codex에서 사용하기
 
 등록과 브라우저의 실제 상태를 나눠 확인한다. `node jarvis.mjs chrome status`는 로컬 설정의 사이트 개수만 알려 주고 Chrome을 열지 않는다. `node jarvis.mjs chrome status --live --site https://www.usgs.gov`는 같은 PC에서 일시적인 연결 화면을 열어 현재 확장 버전과 해당 원본에 대한 권한만 물어본다. 접근할 사이트의 페이지나 기존 탭은 열지 않는다. 여러 `--site`를 지정하면 `granted`는 지정 순서와 같다. `ready`가 참이어도 표의 존재나 정확성은 따로 확인한다. 권한을 자동 요청하거나 추가하지 않는다. 이 검사에는 상태 확인을 지원하는 확장이 필요하다. 기존 판독은 되지만 `CHROME_WORKER_DISCONNECTED`가 나오면 확장 파일과 Chrome에 적용된 버전을 확인한다.
@@ -37,4 +51,4 @@ node jarvis.mjs chrome read --table https://www.usgs.gov/water-science-school/sc
 - Chrome이 짧은 로컬 연결 페이지를 열면 [외부 메시지 연결](https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable)을 통해 해당 확장과 통신한다. 임시 수신기는 요청 중에만 이 PC의 127.0.0.1에서 동작한다. 확장이 생성한 일회성 값과 이번 연결 주소를 이용해 양쪽에서 메시지를 확인한다. 연결 키는 페이지에 전달하지 않는다.
 - 브라우저의 임시 탭에서 [승인한 사이트의 판독 코드](https://developer.chrome.com/docs/extensions/reference/api/scripting)를 실행한다. 기존 탭을 나열하지 않는다. 사용자가 선택했거나 다른 주소로 이동한 탭은 자동으로 닫지 않는다. 연결 중 다른 프로필로 바꾸거나 탭을 직접 전환하지 않는다.
 - 주소에 쿼리, 조각 식별자, 포트 또는 인증 정보가 있으면 중단한다. 표 번호는 펼쳐진 표 중 1번부터 시작한다. 긴 표는 화면 밖에 있는 행까지 포함한다. 숨은 행, 병합 셀, 입력란과 접힌 본문은 처리하지 않는다. 이미지는 이 표 판독과 별개로 원본 픽셀을 확인한다.
-- `CHROME_NO_RESPONSE`이면 연결한 프로필과 버전, 확장 활성 여부를 점검한다. `CHROME_WORKER_DISCONNECTED`이면 연결 키와 허용된 주소가 유지되는지 확인한다. `TABLE_OVERVIEW`는 접힌 본문, `TAB_CHANGED`는 탭 전환이나 이동을 나타낸다. 권한을 넓히거나 브라우저를 강제 재시작하지 않는다.
+- `CHROME_NO_RESPONSE`이면 연결한 프로필과 버전, 확장 활성 여부를 점검한다. `CHROME_WORKER_DISCONNECTED`이면 연결 키와 허용된 주소가 유지되는지 확인한다. `TABLE_OVERVIEW`는 표가 있으나 화면에 보이지 않는 상태, `TAB_CHANGED`는 탭 전환이나 이동을 나타낸다. 권한을 넓히거나 브라우저를 강제 재시작하지 않는다.

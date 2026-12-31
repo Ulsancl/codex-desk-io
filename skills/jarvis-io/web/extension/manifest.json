@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Jarvis IO · 표 보내기",
   "description": "선택한 공개 페이지의 표와 그림 설명을 미리 보고 로컬 작업에 전달합니다.",
-  "version": "20.1.0",
+  "version": "20.2.0",
   "permissions": ["activeTab", "scripting"],
   "optional_host_permissions": ["http://127.0.0.1/*"],
   "action": {"default_popup": "popup.html", "default_title": "Jarvis IO · 표 확인"}
