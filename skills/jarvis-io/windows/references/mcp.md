@@ -1,5 +1,7 @@
 # CLI 전용 Windows MCP
 
+v49부터는 지원하는 앱에서 [조작 대상 이름과 목표 상태](desktop-goal.md)를 확인한 경우 `desktop_plan`과 `desktop_run`을 사용할 수 있다. 대상 위치만 아는 경우에는 기존 `observe`와 `act`가 적합하다. 두 방식의 실행 번호는 공유하지 않는다.
+
 v20의 `document_batch`는 [복구 가능한 일괄 작업](../../references/document-batch.md)을 지원한다. `plan`과 `verify`는 파일만 읽는다. `create`와 `resume`은 승인받은 새 작업 사본으로만 앱을 조작한다. 이전 버전을 사용 중인 세션은 새 도구가 보이지 않을 수 있다.
 
 v17의 `plan_goals`와 `run_goals`는 [통합 실행 엔진](../../references/engine.md)의 계획 검토와 파일 처리를 제공한다. `run_goals`는 지정한 로컬 입력을 읽고 새 작업 폴더에 기록한다. 두 도구 모두 다른 창을 제어하지 않으며 호출 시 대기하던 입력 표를 폐기한다. 새 도구에는 기존 기본 승인 절차가 적용된다. 기존 서버가 실행 중이면 다음에 새 세션을 시작한 뒤 `tools/list`에서 확인한다.

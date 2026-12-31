@@ -11,7 +11,7 @@ from uia_point import Automation,LABEL_ROLES,ROLES
 from window_frame import require
 
 
-def validate(items,size=(65536,65536)):
+def validate(items,size=(65536,65536),*,semantic=False):
     require(type(items) is list and 1<=len(items)<=8,'BAD_CONTROL_COUNT')
     seen=set()
     for item in items:
@@ -29,7 +29,8 @@ def validate(items,size=(65536,65536)):
         if 'role' in item:require(item['role'] in ROLES.values(),'BAD_CONTROL_ROLE')
         if 'name_is' in item:
             q=item['name_is']
-            require(item.get('role') in LABEL_ROLES and type(q) is str and q.strip() and
+            require((item.get('role') in LABEL_ROLES or semantic and item.get('role')=='tab_item')
+                    and type(q) is str and q.strip() and
                     len(q)<=128 and not any(unicodedata.category(c) in ('Cc','Cf','Cs','Zl','Zp') for c in q),
                     'CHECK_CONTROL_NAME_SCOPE')
 
@@ -44,26 +45,28 @@ def _contains(parent,child):
     return l<=child[0]<child[2]<=r and t<=child[1]<child[3]<=b
 
 
-def click_spec(guard,size=(65536,65536)):
+def click_spec(guard,size=(65536,65536),*,semantic=False):
     """A label comparison, not a UIA action. Accept only a fully bounded client button."""
     require(type(guard) is dict and set(guard)=={'role','point','box','name_is'} and
-            type(guard['role']) is str and guard['role'] in LABEL_ROLES,'BAD_CLICK_GUARD')
+            type(guard['role']) is str and (guard['role'] in LABEL_ROLES or
+            semantic and guard['role']=='tab_item'),'BAD_CLICK_GUARD')
     item=dict(id='expected',role=guard['role'],point=guard['point'],
               within=guard['box'],name_is=guard['name_is'])
-    validate([item],size)
+    validate([item],size,semantic=semantic)
     require(guard['name_is']==guard['name_is'].strip(),'BAD_CLICK_GUARD')
     return item
 
 
-def confirm_click(win,binding,guard):
+def confirm_click(win,binding,guard,*,semantic=False):
     l,t,r,b=binding.target.bounds
-    item=click_spec(guard,(r-l,b-t))
+    item=click_spec(guard,(r-l,b-t),semantic=semantic)
     x,y,w,h=guard['box']
     require(_contains(binding.client,(l+x,t+y,l+x+w,t+y+h)),'OUTSIDE_CLIENT')
     px,py=guard['point']
     hit=_hit(win,binding,l+px,t+py)
     require(win.enabled(hit),'CONTROL_GUARD_FAILED')
-    record=inspect(win,binding,[item])['controls'][0]
+    extra={'semantic':True} if semantic and item['role']=='tab_item' else {}
+    record=inspect(win,binding,[item],**extra)['controls'][0]
     require(record.get('status')=='observed' and record.get('box')==guard['box'] and
             record.get('name_matches') is True and record.get('role_matches') is True and
             record.get('enabled') is True,'CONTROL_GUARD_FAILED')
@@ -82,12 +85,12 @@ def _hit(win,binding,x,y):
     return child
 
 
-def inspect(win,binding,items,*,provider=Automation):
+def inspect(win,binding,items,*,provider=Automation,semantic=False):
     """No names or values in the result. No approval token is created."""
     target=binding.target
     x0,y0,r,b=target.bounds
     size=r-x0,b-y0
-    validate(items,size)
+    validate(items,size,semantic=semantic)
     deadline=time.monotonic()+5
     def fresh():
         check(win)
@@ -126,10 +129,11 @@ def inspect(win,binding,items,*,provider=Automation):
                                       focused=info.focused,box=[box[0],box[1],box[2]-box[0],box[3]-box[1]])
                         if 'role' in item:result['role_matches']=item['role']==info.role
                         if 'name_is' in item:
-                            if info.role in LABEL_ROLES and result['role_matches']:
+                            if result['role_matches'] and (info.role in LABEL_ROLES or semantic and info.role=='tab_item'):
                                 fresh()
                                 require(_hit(win,binding,x,y)==child,'HIT_CHANGED')
-                                result['name_matches']=client.matches(element,info,item['name_is'])
+                                extra={'allow_tab':True} if semantic and info.role=='tab_item' else {}
+                                result['name_matches']=client.matches(element,info,item['name_is'],**extra)
                             else:result['name_matches']=None
                     results.append(result)
             fresh()

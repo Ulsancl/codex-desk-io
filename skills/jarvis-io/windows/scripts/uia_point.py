@@ -144,8 +144,9 @@ class Automation:
             return self.read(refreshed,owner)
         finally:_release(refreshed)
 
-    def matches(self,item,info,expected):
-        require(info.role in LABEL_ROLES and self.refresh(item,info.pid)==info,
+    def matches(self,item,info,expected,*,allow_tab=False):
+        require((info.role in LABEL_ROLES or allow_tab and info.role=='tab_item')
+                and self.refresh(item,info.pid)==info,
                 'CONTROL_CHANGED')
         name=V()
         try:
