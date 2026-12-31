@@ -86,10 +86,10 @@ def load_config(folder,*,raw=False):
             re.fullmatch('[a-p]{32}',config['id']) and re.fullmatch('[0-9a-f]{64}',config['key'])
             and type(config['sites']) is list and 1<=len(config['sites'])<=8 and
             list(map(origin,config['sites']))==config['sites'],'CHECK_PAIR')
-    if not raw and decode(asset(folder/'manifest.json')).get('version')==access.VERSION:
+    if not raw and decode(asset(folder/'manifest.json')).get('version') in access.OPTIONAL:
         from connection_check import local
         require(local(folder,config)['files_verified'],'EXTENSION_FILES_DIFFER')
-        return config|dict(optional_https=True)
+        return config|dict(optional_https=True,interactive_web=decode(asset(folder/'manifest.json'))['version']==access.VERSION)
     return config
 
 
@@ -111,7 +111,13 @@ class Exchange:
         self.probe=type(requests) is dict and requests.get('op')=='status'
         self.access=type(requests) is dict and requests.get('op')=='access'
         self.pages=type(requests) is dict and requests.get('op')=='pages'
-        if self.access or self.pages:
+        self.web=type(requests) is dict and requests.get('op') in ('explore','login')
+        if self.web:
+            import web_session
+            require(self.optional and config.get('interactive_web'),'WEB_EXTENSION_22_REQUIRED')
+            web_session.validate(requests)
+            self.requests=requests
+        elif self.access or self.pages:
             require(self.optional,'OPTIONAL_EXTENSION_REQUIRED')
             if self.pages:
                 urls=requests.get('urls')
@@ -159,8 +165,11 @@ class Exchange:
             error=response['error']
             require(type(error) is str and re.fullmatch('[A-Z_]{2,50}',error),'CHECK_RESPONSE')
             self.error=error
+        elif self.web:
+            import web_session
+            self.result=web_session.check(response,self.requests)
         elif self.access:
-            require(set(response)=={'version','https'} and response['version']==access.VERSION and
+            require(set(response)=={'version','https'} and response['version'] in access.OPTIONAL and
                     type(response['https']) is bool,'CHECK_RESPONSE')
             self.result=response
         elif self.pages:
@@ -186,6 +195,7 @@ class Exchange:
 def receiver(exchange,timeout,cancelled=None):
     from http.server import BaseHTTPRequestHandler,HTTPServer
     js=asset(WEB/'auto'/'handoff.js').decode()
+    trial=getattr(exchange,'trial',None)
     deadline=time.monotonic()+timeout
 
     class Handler(BaseHTTPRequestHandler):
@@ -210,6 +220,9 @@ def receiver(exchange,timeout,cancelled=None):
             if not self.valid() or self.path!=exchange.path or exchange.challenge:
                 self.send_error(404);return
             nonce=secrets.token_hex(20)
+            if trial is not None:
+                self.respond(trial.page(exchange,nonce,js).encode(),'text/html',nonce)
+                return
             page=('<!doctype html><html lang="ko"><meta charset="utf-8"><title>Jarvis IO</title>'
                   '<body data-extension="'+exchange.extension+'" data-status="'+str(exchange.probe or exchange.access).lower()+'"><h1>Jarvis IO</h1>'
                   '<p>이 컴퓨터의 Chrome 확장과 연결하고 있습니다.</p><script nonce="'+nonce+'">'+js+'</script></body></html>')
@@ -226,7 +239,13 @@ def receiver(exchange,timeout,cancelled=None):
                 raw=self.rfile.read(length)
                 unread=False
                 require(len(raw)==length and self.valid(),'EXPIRED')
-                if self.path==exchange.path+'/start':response=exchange.start(decode(raw))
+                if trial is not None and self.path==exchange.path+'/trial-login':
+                    response=trial.authenticate(decode(raw))
+                elif trial is not None and self.path==exchange.path+'/trial-return':
+                    response=trial.resume(decode(raw))
+                elif self.path==exchange.path+'/start':
+                    require(trial is None or trial.stage=='returned','TRIAL_SESSION_REQUIRED')
+                    response=exchange.start(decode(raw))
                 elif self.path==exchange.path+'/finish':response=exchange.finish(decode(raw))
                 elif self.path==exchange.path+'/closed' and decode(raw)=={'reason':'no_reply'}:
                     # An unsigned local message can only fail this exchange.
@@ -281,6 +300,7 @@ def installation(exchange):
             hmac.compare_digest(bytes.fromhex(config['key']),exchange.secret),'CHROME_CONFIGURATION_CHANGED')
     result=local(root,config)
     require(result['files_verified'],'EXTENSION_FILES_DIFFER')
+    if exchange.web:require(result['disk_version']==access.VERSION,'WEB_EXTENSION_22_REQUIRED')
     return result['disk_version']
 
 
@@ -343,6 +363,7 @@ def main():
     access_status.add_argument('--live',action='store_true',required=True)
     pages=sub.add_parser('pages',allow_abbrev=False)
     pages.add_argument('--url',action='append',required=True)
+    sub.add_parser('login-test',allow_abbrev=False)
     action=update.add_mutually_exclusive_group()
     action.add_argument('--backups',action='store_true')
     action.add_argument('--restore')
@@ -362,6 +383,9 @@ def main():
         elif args.op=='update':
             from chrome_update import run
             answer=run(home(),args)
+        elif args.op=='login-test':
+            import chrome_trial
+            answer=chrome_trial.run()
         elif args.op in ('access','pages'):
             answer=access.request(load_config(home()),None if args.op=='access' else args.url)
         elif args.op=='status':

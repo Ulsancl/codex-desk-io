@@ -34,7 +34,7 @@ def mark(data):return sha256(data).hexdigest()
 
 
 def tag(raw,value):
-    if value==access.VERSION or decode(raw).get('version')==access.VERSION:
+    if value in access.OPTIONAL or decode(raw).get('version') in access.OPTIONAL:
         return access.manifest(raw,value)
     found=list(VERSION.finditer(raw))
     require(len(found)==1,'CHECK_EXTENSION_VERSION')
@@ -63,7 +63,7 @@ def current(folder):
 def versions(kit,raw,config):
     template=decode(kit[MANIFEST])
     live=decode(raw)
-    require(type(live) is dict and live.get('version') in (*OLD,access.BASE,template['version']),'BAD_EXTENSION_VERSION')
+    require(type(live) is dict and live.get('version') in (*OLD,access.BASE,access.PREVIOUS,template['version']),'BAD_EXTENSION_VERSION')
     hosts=live.get('host_permissions')
     allowed=[s+'/*' for s in config['sites']]
     require(type(hosts) is list and all(type(v) is str for v in hosts) and
@@ -71,13 +71,14 @@ def versions(kit,raw,config):
     expected=template|dict(version=live['version'],host_permissions=hosts,
           background={'service_worker':link.AUTO,'type':'module'},
           externally_connectable={'matches':['http://127.0.0.1/jarvis-io/*']})
-    if template['version']==access.VERSION and live['version']!=access.VERSION:
+    if template['version']==access.VERSION and live['version'] not in access.OPTIONAL:
         expected['optional_host_permissions']=['http://127.0.0.1/*']
     require(live==expected,'CHECK_EXTENSION_SCOPE')
     return live['version'],template['version']
 
 
 def fingerprints(version):
+    if version==access.PREVIOUS:return access.V21
     return KIT if version==access.BASE else connection_check._PRIOR
 
 
@@ -103,13 +104,13 @@ def identity(folder,pair,manifest,prior,kit,latest):
 def backups(folder,optional=False):
     """Probe only the two exact names derivable from the current pairing. Never search other folders."""
     start=current(folder)
-    optional=optional or decode(start[MANIFEST]).get('version')==access.VERSION
+    optional=optional or decode(start[MANIFEST]).get('version') in access.OPTIONAL
     kit=release(optional)
     config=link.load_config(folder,raw=True)
     require(config==decode(start[link.PAIR]),'CHROME_CONFIGURATION_CHANGED')
     live,latest=versions(kit,start[MANIFEST],config)
     items=[]
-    for prior in (*OLD,access.BASE) if optional else OLD:
+    for prior in (*OLD,access.BASE,access.PREVIOUS) if optional else OLD:
         ref=identity(folder,start[link.PAIR],start[MANIFEST],prior,kit,latest)[:32]
         if not os.path.lexists(backup(folder,ref)):continue
         forward=Change(folder,resume=ref,optional=optional)
@@ -128,7 +129,7 @@ def previous(folder,ref):
     require(read_local(root/LOCK,{'.lock'},1)==b'1','CHECK_EXTENSION_BACKUP')
     info=decode(link.asset(root/RECEIPT))
     require(type(info) is dict and set(info)=={'schema','prior','identity'} and type(info['schema']) is int
-            and info['schema']==1 and info['prior'] in (*OLD,access.BASE) and type(info['identity']) is str
+            and info['schema']==1 and info['prior'] in (*OLD,access.BASE,access.PREVIOUS) and type(info['identity']) is str
             and info['identity'][:32]==ref,'CHECK_EXTENSION_BACKUP')
     scripts={k:link.asset(root/k) for k in ORDER}
     require(known(scripts,info['prior']),'CHECK_EXTENSION_BACKUP')
@@ -149,7 +150,8 @@ class Change:
         self.identity=self.folder.stat()
         self.start=current(self.folder)
         require(type(optional) is bool,'CHECK_EXTENSION_SCOPE')
-        self.optional=optional or decode(self.start[MANIFEST]).get('version')==access.VERSION
+        self.optional=optional or decode(self.start[MANIFEST]).get('version') in access.OPTIONAL
+        self.scope_change=self.optional and decode(self.start[MANIFEST]).get('version') not in access.OPTIONAL
         self.kit=release(self.optional)
         config=link.load_config(self.folder,raw=True)
         require(config==decode(self.start[link.PAIR]),'CHROME_CONFIGURATION_CHANGED')
@@ -188,6 +190,7 @@ class Change:
             else:break
         require(all(self.start[n]==self.before[n] for n in ORDER[prefix:]),'CHECK_EXTENSION_FILES')
         self.target=self.before if self.direction=='restore' else self.after
+        self.scope_change=(self.version in access.OPTIONAL)!=(decode(self.target[MANIFEST])['version'] in access.OPTIONAL)
         ordering=tuple(reversed(ORDER)) if self.direction=='restore' else ORDER
         self.files=[k for k in (*ordering,MANIFEST) if self.start[k]!=self.target[k]]
         self.noop=not self.files
@@ -220,8 +223,8 @@ class Change:
 
     def describe(self):
         status=dict(action=self.direction,current_version=self.version,site_count=self.sites,
-                    changes_permissions=self.optional and not self.noop,changes_pairing=False,opens_browser=False,
-                    optional_https=self.optional and self.direction!='restore',grants_requested=False,
+                    changes_permissions=self.scope_change and not self.noop,changes_pairing=False,opens_browser=False,
+                    optional_https=self.optional and (self.direction!='restore' or self.prior in access.OPTIONAL),grants_requested=False,
                     active_version=None,approved_sites_checked=False,read_only=True)
         if self.noop:
             self.check(self.start)
@@ -272,8 +275,8 @@ class Change:
                 'CHECK_EXTENSION_FILES')
         return dict(status='verified',action=self.direction,read_only=False,opens_browser=False,
                     previous_version=self.version,disk_version=local['disk_version'],backup_id=self.ref,
-                    site_count=self.sites,files=self.files.copy(),changes_permissions=self.optional,changes_pairing=False,
-                    optional_https=self.optional and self.direction!='restore',grants_requested=False,
+                    site_count=self.sites,files=self.files.copy(),changes_permissions=self.scope_change,changes_pairing=False,
+                    optional_https=self.optional and (self.direction!='restore' or self.prior in access.OPTIONAL),grants_requested=False,
                     active_version=None,approved_sites_checked=False,requires_chrome_reload=True)
 
 

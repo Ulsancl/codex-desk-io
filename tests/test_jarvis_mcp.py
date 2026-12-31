@@ -64,7 +64,7 @@ class Protocol(unittest.TestCase):
         out=[json.loads(line)['result'] for line in result.stdout.splitlines()]
         self.assertEqual(len(out),4)
         self.assertEqual(out[0]['protocolVersion'],'2025-06-18')
-        self.assertEqual([item['name'] for item in out[1]['tools']],['health','chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','document_progress','document_batch','document_set','run_goals','locate','observe','act','desktop_plan','desktop_run','desktop_scan','desktop_progress','desktop_seek','desktop_table','desktop_target','desktop_acquire','desktop_scene','desktop_step','chrome_pages','chrome_access'])
+        self.assertEqual([item['name'] for item in out[1]['tools']],['health','chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','document_progress','document_batch','document_set','run_goals','locate','observe','act','desktop_plan','desktop_run','desktop_scan','desktop_progress','desktop_seek','desktop_table','desktop_target','desktop_acquire','desktop_scene','desktop_step','chrome_pages','chrome_access','chrome_explore','chrome_login'])
         by_name={t['name']:t['annotations']['readOnlyHint'] for t in out[1]['tools']}
         self.assertFalse(by_name['act'])
         self.assertFalse(by_name['desktop_run'])

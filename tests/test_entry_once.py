@@ -169,7 +169,7 @@ class AutoConnect(unittest.TestCase):
 
     def test_only_chrome_capable_tools_declare_external_access_and_writes(self):
         external=[item['name'] for item in TOOLS if item['annotations']['openWorldHint']]
-        self.assertEqual(external,['chrome_tables','research_set','study_workflow','chrome_pages','chrome_access'])
+        self.assertEqual(external,['chrome_tables','research_set','study_workflow','chrome_pages','chrome_access','chrome_explore','chrome_login'])
         for name in external:
             tool=next(t for t in TOOLS if t['name']==name)
             self.assertFalse(tool['annotations']['readOnlyHint'])

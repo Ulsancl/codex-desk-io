@@ -63,7 +63,7 @@ class OptionalRelease(unittest.TestCase):
         current=change.current(self.root)
         manifest=decode(current['manifest.json'])
         old=decode(self.initial['manifest.json'])
-        self.assertEqual(manifest,old|dict(version='21.0.0',
+        self.assertEqual(manifest,old|dict(version=access.VERSION,
                 optional_host_permissions=['http://127.0.0.1/*','https://*/*']))
         self.assertEqual(current[link.PAIR],self.initial[link.PAIR])
         self.assertEqual(manifest['host_permissions'],[OLD+'/*'])

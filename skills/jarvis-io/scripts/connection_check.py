@@ -22,8 +22,8 @@ def local(folder,config):
     target=decode(link.asset(folder/'manifest.json'))
     expected=decode(link.asset(source/'manifest.json'))
     version=target.get('version') if type(target) is dict else None
-    from chrome_access import VERSION
-    optional=version==VERSION
+    from chrome_access import VERSION,OPTIONAL,PREVIOUS,V21
+    optional=version in OPTIONAL
     if optional:
         from chrome_update import release
         bundle=release(True)
@@ -43,6 +43,8 @@ def local(folder,config):
     code=files==current
     prior=version in ('20.0.0','20.1.0') and all(
         sha256(raw).hexdigest()==_PRIOR[n] if n in _PRIOR else raw==current[n] for n,raw in files.items())
+    if version==PREVIOUS:
+        prior=all(sha256(raw).hexdigest()==V21[n] if n in V21 else raw==current[n] for n,raw in files.items())
     ready=hosts and background and local_only and base==tree and ((code and version==expected['version']) or prior)
     return dict(disk_version=version,packaged_version=expected['version'],code_matches=code,scope_matches=hosts,
                 optional_https_declared=optional and ready,all_https_granted=None,

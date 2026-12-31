@@ -214,6 +214,11 @@ async function readGroup(group,paired,api,active,monitor,tableReader,clock,windo
 export async function perform(request,paired,api,live,tableReader,clock=timer,windowId=undefined){
   assert(live(),'DISCONNECTED');
   const version=api.runtime.getManifest().version;
+  if(request?.op==='explore'){
+    assert(Object.keys(request).length===2,'CHECK_WEB_TASK');
+    return explore(request.tasks,api,paired,live,windowId,clock);
+  }
+  if(request?.op==='login')return signIn(request,api,paired,live,windowId,clock);
   if(request?.op==='status'){
     assert(Object.keys(request).length===2,'BAD_STATUS_REQUEST');
     return {version,granted:await grants(request.sites,paired,api)};
@@ -251,10 +256,10 @@ export function register(api,tableReader){
     }
     const challenge=hex(crypto.getRandomValues(new Uint8Array(24)));
     let attached=true,used=false;
-    const expires=Date.now()+35000;
+    let expires=Date.now()+35000;
     const live=()=>attached&&Date.now()<expires;
-    const timeout=setTimeout(()=>{if(attached)port.disconnect()},35000);
-    port.onDisconnect.addListener(()=>{attached=false;clearTimeout(timeout)});
+    let timeout=setTimeout(()=>{if(attached)port.disconnect()},35000),heartbeat;
+    port.onDisconnect.addListener(()=>{attached=false;clearTimeout(timeout);clearInterval(heartbeat)});
     port.onMessage.addListener(async msg=>{
       if(used||!live()){port.disconnect();return}
       used=true;
@@ -265,8 +270,15 @@ export function register(api,tableReader){
         const {body,mac}=msg;
         assert(typeof body==='string'&&body.length<3200&&/^[a-f0-9]{64}$/.test(mac),'INVALID_ENVELOPE');
         assert(await crypto.subtle.verify('HMAC',key,bytes(mac),stamp('request',endpoint,challenge,body)),'PAIR_REQUIRED');
+        const request=JSON.parse(body);
+        if(request?.op==='login'&&live()){
+          clearTimeout(timeout);
+          expires=Date.now()+141000;
+          timeout=setTimeout(()=>{if(attached)port.disconnect()},141000);
+          heartbeat=setInterval(()=>{if(live())port.postMessage({waiting:true})},15000);
+        }
         let result;
-        try{result=JSON.stringify(await perform(JSON.parse(body),cfg.sites,api,live,tableReader,timer,sender.tab.windowId))}
+        try{result=JSON.stringify(await perform(request,cfg.sites,api,live,tableReader,timer,sender.tab.windowId))}
         catch(e){result=JSON.stringify({error:/^[A-Z_]{2,50}$/.test(e?.message)?e.message:'CHROME_UNAVAILABLE'})}
         const tag=hex(await crypto.subtle.sign('HMAC',key,stamp('response',endpoint,challenge,result)));
         if(live())port.postMessage({body:result,mac:tag});

@@ -24,7 +24,9 @@
     port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;fail()});
     port.onMessage.addListener(async packet=>{
       try{
-        if(packet.challenge){
+        if(packet.waiting===true){
+          message.textContent='로그인은 열린 인증 탭에서 직접 진행해 주세요. 자비스 IO는 지정했던 완료 표시만 확인합니다.';
+        }else if(packet.challenge){
           port.postMessage(await send('start',packet));
           message.textContent=document.body.dataset.status==='true'?'확장 프로그램의 접근 권한을 확인하고 있습니다.':'허용된 공개 자료를 별도 탭에서 확인하고 있습니다.';
         }else{
