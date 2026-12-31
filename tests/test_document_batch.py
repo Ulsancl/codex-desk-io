@@ -168,16 +168,21 @@ class WorkingCopies(unittest.TestCase):
         self.s=Store(self.out,self.inp,resume=False)
         self.s.begin()
 
+    def intent(self,n):
+        self.s.write('writing',attempted=n,writes=self.s.state['lost']+n)
+        self.s.acknowledged(n)
+        self.s.write('saving')
+
     def advance(self,n):
         raw=self.make(n)
-        self.s.write('saving',attempted=n)
+        self.intent(n)
         self.s.work.write_bytes(raw)
         self.s.advance(raw,n)
 
     def test_saved_prefix_only_and_new_generation(self):
         self.advance(1)
         first=self.s.work
-        self.s.write('writing',attempted=2)
+        self.s.write('writing',attempted=2,writes=2)
         self.s.reconcile(crash=True)
         self.assertEqual(self.s.state['lost'],1)
         self.assertEqual(self.s.begin(),self.make(1))
@@ -192,7 +197,7 @@ class WorkingCopies(unittest.TestCase):
     def test_acknowledgement_loss_and_completion_during_exit(self):
         self.advance(1)
         self.s.work.write_bytes(self.make(3))
-        self.s.write('saving',attempted=3)
+        self.intent(3)
         self.s.reconcile(crash=True)
         self.assertEqual(self.s.state['committed'],3)
         self.assertEqual(self.s.state['restarts'],0)
@@ -221,7 +226,7 @@ class WorkingCopies(unittest.TestCase):
 
     def test_empty_file_during_observed_save_keeps_prior_checkpoint(self):
         self.advance(1)
-        self.s.write('saving',attempted=2)
+        self.intent(2)
         first=self.s.work
         first.write_bytes(b'')
         with self.assertRaises(ValueError):self.s.reconcile(crash=False)
@@ -231,7 +236,7 @@ class WorkingCopies(unittest.TestCase):
         self.assertEqual(first.read_bytes(),b'')
 
     def test_partial_conflict_or_extra_change_halts(self):
-        self.s.write('saving',attempted=3)
+        self.intent(3)
         for raw in (self.make(2),self.make(1).replace('검토'.encode(),b'other'),b'X\nY\nZ\nW'):
             self.s.work.write_bytes(raw)
             with self.assertRaises(ValueError):self.s.reconcile(crash=True)
@@ -240,7 +245,7 @@ class WorkingCopies(unittest.TestCase):
 
     def test_any_modified_input_stops_before_commit(self):
         self.s.work.write_bytes(self.make(1))
-        self.s.write('saving',attempted=1)
+        self.intent(1)
         self.source.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'BATCH_INPUT_CHANGED'):self.s.advance(self.make(1),1)
         self.assertEqual(self.s.state['committed'],0)

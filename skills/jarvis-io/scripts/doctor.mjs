@@ -58,7 +58,7 @@ export async function doctor({quick=false}={}){
     fileModules:{
       engine:has(here,['engine.py','goal_graph.py','run_state.py','state_write.py','run_tasks.py','desktop_goal.py','search_worker.mjs','percent_labels.py','recovery.py']),
       safeEntry:has(here,['entry_once.py','confirm.py','recovery.py'])&&has(desktop,['entry_readback.py','word_body.py']),
-      documentBatch:has(here,['batch.py','batch_store.py','batch_records.py','batch_formula.py','state_write.py','editor_watch.py','watch_channel.py'])&&has(desktop,['batch_window.py','office_opening.py','batch_office.py','batch_note.py','word_instance.py','word_runs.py','word_revisions.py','excel_runs.py']),
+      documentBatch:has(here,['batch.py','batch_store.py','batch_state.py','batch_records.py','batch_formula.py','state_write.py','editor_watch.py','watch_channel.py'])&&has(desktop,['batch_window.py','office_opening.py','batch_office.py','batch_note.py','word_instance.py','word_runs.py','word_revisions.py','excel_runs.py']),
       study:has(here,['study.py','source_groups.py','study_ratio.py','study_sum.py','study_report.py','study_templates.py','study_book.mjs','page_bridge.py','goal_graph.py']),
       research:has(here,['research.py','research_catalog.py','study_index.py','study.py','study_report.py','chrome_link.py','page_bridge.py','run_state.py']),
       workflow:has(here,['workflow.py','study_index.py','source_groups.py','research.py','research_catalog.py','packet.py','packet_guard.py','document_progress.py']),

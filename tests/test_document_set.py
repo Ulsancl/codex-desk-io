@@ -45,7 +45,7 @@ def xml_book(model,numbers=None):
             if i==1:
                 for addr,expr in formulas.items():
                     row=addr[1:]
-                    n=numbers['B'+row]-numbers['C'+row] if numbers else 0
+                    n=numbers.get('B'+row,0)-numbers.get('C'+row,0) if numbers else 0
                     cells[addr]=f'<c r="{addr}"><f>{expr}</f><v>{n}</v></c>'
             sheet=f'<worksheet xmlns="{NS}"><sheetData>'
             for n in sorted({int(k[1:]) for k in cells}):
@@ -102,8 +102,9 @@ class PacketCase(unittest.TestCase):
             argv+=['--reviewed',key or self.build(apps=apps,extra=extra).reviewed]
         return packet.Packet(packet.parse(argv))
 
-    def completed(self,app):
-        items=self.plans[app]['items']
+    def completed(self,app,end=None):
+        all_items=self.plans[app]['items']
+        items=all_items[:end]
         if app=='excel':return xml_book(self.model,{v['cell']:v['value'] for v in items})
         if app=='word':
             doc=Document(BytesIO(self.blank))
@@ -111,15 +112,19 @@ class PacketCase(unittest.TestCase):
             buf=BytesIO()
             doc.save(buf)
             return buf.getvalue()
-        return '\r\n'.join(i['value'] for i in items).encode('utf8')
+        return '\r\n'.join(i['value'] if k<len(items) else '' for k,i in enumerate(all_items)).encode('utf8')
 
     def populate(self,stores,app,*,seal=True):
         s=stores[app]
         s.begin()
-        s.write('saving',attempted=s.count,writes=s.count)
-        data=self.completed(app)
-        s.work.write_bytes(data)
-        s.advance(data,s.count)
+        for start in range(0,s.count,s.plan.every):
+            end=min(s.count,start+s.plan.every)
+            s.write('writing',attempted=end,writes=end)
+            s.acknowledged(end)
+            s.write('saving')
+            data=self.completed(app,end)
+            s.work.write_bytes(data)
+            s.advance(data,end)
         s.write('committed',closed_generation=s.state['generation'])
         s.finish()
         if seal:packet.seal(self.dest,s,write=True)

@@ -15,9 +15,23 @@ from batch_store import Input,Store,STATE
 from local_files import MIB,checked_path,read_local,encode,require,safe_error
 from run_state import Progress,exclusive
 
+ADVICE={
+    'INVALID_CHECKPOINT':'작업 횟수나 저장 순서가 맞지 않습니다. 이전 기록을 보존하고 마지막으로 대조한 파일을 확인하세요.',
+    'UNEXPECTED_DISK_CHANGE':'확인한 사본과 다른 변경이 있습니다. 기존 파일을 덮어쓰지 않고 중단했습니다.',
+    'FINAL_CHANGED':'결과 파일이 마지막으로 확인한 저장본과 다릅니다. 두 파일을 보존했습니다.',
+    'PARTIAL_SAVE_REVIEW':'저장 요청 중 일부만 확인됐습니다. 현재 파일과 마지막으로 확인한 사본을 비교하세요.',
+    'interrupted_save_held':'앱이 저장 중 종료됐습니다. 마지막 정상 저장 지점은 확인했으며 중단된 사본은 복구본과 분리합니다.',
+}
+
 
 def contents(file):
     return read_local(file,{file.suffix},8192 if file.suffix=='.json' else 32*MIB)
+
+
+def missing(path):
+    try:path.lstat()
+    except FileNotFoundError:return True
+    return False
 
 
 class Reads:
@@ -29,7 +43,7 @@ class Reads:
     def read(self,file,*,optional=False):
         self.progress.check()
         require(file not in self.watched,'INCONSISTENT_RECORD')
-        if optional and not os.path.lexists(file):
+        if optional and missing(file):
             self.watched[file]=None
             return None
         info=checked_path(file).stat()
@@ -42,7 +56,7 @@ class Reads:
         for path,entry in self.watched.items():
             self.progress.check()
             if entry is None:
-                require(not os.path.lexists(path),'PROGRESS_CHANGED')
+                require(missing(path),'PROGRESS_CHANGED')
                 continue
             info,mark=entry
             require(os.path.samestat(info,checked_path(path).stat()) and info.st_mtime_ns==path.stat().st_mtime_ns
@@ -82,7 +96,10 @@ def current(store,reads):
     elif a==n:state='check_publication'
     elif s['generation']:
         work=reads.read(store.work,optional=True)
-        if work is None:
+        if 'abandoned_copy' in s:
+            store.confirm_abandoned(work)
+            state='interrupted_save_held'
+        elif work is None:
             require(stage=='opening','MISSING_WORKING_FILE')
             state='opening_unconfirmed'
         elif digest(work)!=s['sha']:
@@ -101,10 +118,11 @@ def current(store,reads):
             snap=reads.read(store.checkpoint(b),optional=True)
             require(snap is None or snap==extra,'CHECKPOINT_CHANGED')
 
-    # Store already validated the checkpoint against the original template.
-    # An identical completed file needs only the extra Excel formula audit.
+    # Validate the current bytes. Reuse a complete formula audit only for the
+    # exact same bytes and input in this one request, never for a pending save.
     if extra is None and confirmed is not None and store.plan.app=='excel':
-        compare(store.plan,confirmed,store.inputs.context,minimum=saved,maximum=saved,formula_report=formulas)
+        if a==n:formulas=store.audit_final(confirmed)
+        else:compare(store.plan,confirmed,store.inputs.context,minimum=saved,maximum=saved,formula_report=formulas)
     missing=formulas.get('unsupported',0)+formulas.get('no_cache',0)
     detail=dict(app=store.plan.app,state=state,stage=stage,planned=n,recorded=a,matched_on_disk=saved,
                 attempted_through=b,observed_through=s.get('observed',a),unrecorded=saved-a,
@@ -112,6 +130,11 @@ def current(store,reads):
                 published=publication is not None,formulas=formulas,app_restarts=s['restarts'],
                 earlier_interruption=store.interruption_counts(),opening_rechecks=store.opening_rechecks,
                 recovered_save=s.get('recovered_save',0),retained=s.get('retained',0))
+    detail['record_counts']=dict(write_intents=s['writes'],through=b,earlier_uncommitted=s['lost'],
+                                 save_points=s['saves'],work_copy_generation=s['generation'],
+                                 abandoned_saves=s.get('abandoned_saves',0),transfers=s.get('transfers'))
+    if 'abandoned_copy' in s:
+        detail['interrupted_copy']='missing' if s['abandoned_copy']=='missing' else 'incomplete'
     if missing:detail['formula_review_required']=True
     return detail
 
@@ -215,6 +238,8 @@ def run(data,cancelled=None):
     except Exception as exc:
         reason=str(exc) if isinstance(exc,Problem) else safe_error(exc)
         result=dict(status='stopped',reason=reason)
+    code=result.get('reason') or result.get('state')
+    if code in ADVICE:result['advice']=ADVICE[code]
     return result|dict(read_only=True,opens_app=False,opens_browser=False,live_checked=False,
                        automatic_retry=False,ms=round((time.perf_counter()-begin)*1000,3))
 
