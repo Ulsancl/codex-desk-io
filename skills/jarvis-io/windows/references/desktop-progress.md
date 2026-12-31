@@ -25,6 +25,8 @@ const history = {checkpoint: approvedPath, receipt_key: proposal.receipt_key}
 
 ## 현재 상태도 확인할 수 있는 경우
 
+처음 계획에서 Word·Excel 리본의 `band: "top"`을 지정했다면 `inspect`에도 같은 조건을 넣는다. 다른 범위로 바꾼 요청은 거절한다.
+
 원래 실행이 종료됐고 사용자가 같은 창 읽기를 허용했으면 `inspect`를 추가한다. 원래 앱, 문서명, 창 번호, 선택 조건과 목표, 후보 동작, 단계 및 안정화 제한을 그대로 사용한다. `preview`, `timing`, `checkpoint`와 `use_scan`은 `inspect` 안에 넣지 않는다. 최초에 `use_scan`을 사용했다면 각 선택 조건에 `within: proposal.checkpoint_within`을 적용한다. 이전 탐색 결과로 클릭할 수 없다.
 
 ```js

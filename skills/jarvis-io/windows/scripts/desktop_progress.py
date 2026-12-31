@@ -41,7 +41,8 @@ def tag(key,role,payload):
 def scope(target,model):
     # Bind ordered actions, not just an unordered set of labels. Dict order is
     # intentionally immaterial except where it changes an inferred action list.
-    return dict(target=target,controls=model.targets,goals=model.goals,limit=model.limit,
+    settings={'band':'top'} if getattr(model,'band',None)=='top' else {}
+    return dict(target=target,controls=model.targets,goals=model.goals,limit=model.limit,**settings,
                 settle=model.settle,actions=[asdict(item) for item in model.actions])
 
 
@@ -169,6 +170,7 @@ def reconcile(driver,data):
         decision='remaining' if route else 'no_route'
         if route:plan=[model.actions.index(a)+1 for a in route]
     return dict(screen_checked=True,goal_observed=observed,pending_effect_observed=matched,
+                perception=dict(getattr(driver,'stats',{})),
                 decision=decision,remaining_candidates=plan,needs_recheck=not observed or
                 bool(active and not matched))
 

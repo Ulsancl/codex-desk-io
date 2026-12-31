@@ -112,8 +112,11 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
     valid()
     indicate(win,b,'observe')
     rows=[]
-    with provider() as client,find(client,target.hwnd,owner,None,roles=args['roles']) as hits:
+    from ribbon_scope import select
+    host=select(win,b,allowed,args['roles'])
+    with provider() as client,find(client,host.hwnd if host else target.hwnd,owner,None,roles=args['roles']) as hits:
         valid()
+        if host:host.check(win,b)
         eligible=[]
         for item in hits:
             check(win)
@@ -133,6 +136,7 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
             x,y=(l+r)//2,(t0+d)//2
             valid()
             child=_hit(win,b,x,y)
+            if host:host.hit(child)
             with client.element(x,y) as hit:
                 observed=client.read(hit,owner)
                 if observed!=info:continue
@@ -176,6 +180,7 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
                 require(read_state(client,hit,info,current=True)==row['state'],'CONTROL_STATE_CHANGED')
         valid()
     output=dict(status='observed',read_only=True,input_ready=False,controls=rows,
+                search_root='ribbon' if host else 'window',
                 area=[allowed[0]-x0,allowed[1]-y0,allowed[2]-allowed[0],allowed[3]-allowed[1]],
                 labels_returned=len(safe),images_read=len(images),linked=0)
     if args.get('ocr') and safe and remember:
@@ -190,6 +195,7 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
         output.update(previews=[dict(id=row['id'],png=raw) for row,raw in zip(safe,payloads)],
                       preview_ids=[v['id'] for v in safe])
     valid()
+    if host:host.check(win,b)
     return output
 
 

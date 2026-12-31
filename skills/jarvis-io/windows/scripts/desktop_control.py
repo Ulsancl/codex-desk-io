@@ -19,7 +19,7 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint','band'},
             'CHECK_DESKTOP_GOAL')
     if 'checkpoint' in args:
         from desktop_progress import checkpoint
@@ -37,6 +37,12 @@ def parse(args):
     for field in ('goal','actions'):
         require(field not in args or args[field] is not None,'CHECK_DESKTOP_GOAL')
     model=Model(args['selectors'],args.get('goal'),args.get('actions'),args.get('max_steps',6),args.get('settle_ms',2200))
+    if 'band' in args:
+        from ribbon_scope import APPS
+        require(args['band']=='top' and target['app'] in APPS and not args.get('use_scan') and
+                all(v['role']=='tab_item' and 'within' not in v for v in model.targets.values()),
+                'CHECK_RIBBON_SCOPE')
+        model.band='top'
     return target,model
 
 
@@ -51,6 +57,12 @@ class Desktop:
         self.win=win
         self.identity=owner(b)
         self.model=model
+        self.targets=model.targets
+        self.band=None
+        if getattr(model,'band',None)=='top':
+            from ribbon_scope import relative
+            self.band=relative(b)
+            self.targets={k:dict(v,within=self.band.copy()) for k,v in model.targets.items()}
         self.delivery='not_sent'
         self.deadline=None
         self.final_step=False
@@ -74,6 +86,9 @@ class Desktop:
         require(w.active()==h,'FOREGROUND_CHANGED')
         b=native.exact_binding(w,h,app,title)
         require(owner(b)==self.identity,'TARGET_CHANGED')
+        if self.band is not None:
+            from ribbon_scope import relative
+            require(relative(b)==self.band,'RIBBON_AREA_CHANGED')
         return b
 
     def read(self,*,full=False):
@@ -88,14 +103,14 @@ class Desktop:
             self.previous=current
             return current
         if self.previous and not full:
-            current=semantic_controls.refresh(self.win,b,self.model.targets,self.previous)
+            current=semantic_controls.refresh(self.win,b,self.targets,self.previous)
             if current is not None:
                 self.stats['point_checks']+=1
                 self.previous=current
                 return current
             self.stats['rediscoveries']+=1
         self.stats['searches']+=1
-        screen=semantic_controls.search(self.win,b,list(self.model.targets.values()))
+        screen=semantic_controls.search(self.win,b,list(self.targets.values()),stats=self.stats)
         self.previous=screen
         return screen
 
@@ -346,7 +361,9 @@ def plan(win,args,scope=None):
                 controls=screen,unresolved=sorted(model.targets.keys()-screen.keys()),
                 predicted=[] if not route else [step.name for step in route],
                 already_met=bool(model.goals and route==[]),max_steps=model.limit,
-                used_scan=driver.source is not None,return_wait_ms=driver.return_wait_ms)
+                used_scan=driver.source is not None,return_wait_ms=driver.return_wait_ms,
+                perception=dict(getattr(driver,'stats',{})))
+    if getattr(driver,'band',None) is not None:result['area']=driver.band.copy()
     if args.get('preview') and screen:
         b=driver.current()
         frame=native.stable_frame(win,b)
