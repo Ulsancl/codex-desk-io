@@ -164,15 +164,22 @@ def seal(folder,store,*,write=False):
 class StudyStore(Store):
     def __init__(self,folder,inputs,model,resume):
         self.model=model
+        self._confirmed_model=None
         super().__init__(folder,inputs,resume=resume)
+
+    def match_model(self,raw):
+        key=(self.inputs.signature,digest(encode(self.model)),digest(raw))
+        if key!=self._confirmed_model:
+            packet_guard.validate(self.model,self.plan,raw)
+            self._confirmed_model=key
 
     def last(self):
         raw=super().last()
-        packet_guard.validate(self.model,self.plan,raw)
+        self.match_model(raw)
         return raw
 
     def advance(self,raw,n):
-        packet_guard.validate(self.model,self.plan,raw)
+        self.match_model(raw)
         super().advance(raw,n)
 
 

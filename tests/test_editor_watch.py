@@ -70,6 +70,7 @@ class EditorHandoff(unittest.TestCase):
         self.assertNotIn(b'activity',self.s.record.previous)
 
     def test_late_save_intent_never_recovered(self):
+        self.s.acknowledged(2)
         self.s.write('saving')
         with self.assertRaisesRegex(ValueError,'NO_SAFE_EDITOR_POINT'):
             editor_watch.verify_attempt(self.s,self.t)
@@ -98,7 +99,10 @@ class EditorHandoff(unittest.TestCase):
         self.s.advance(raw,2)
         self.assertEqual(digest(self.s.record.previous),ticket['next_record'])
         self.assertEqual(editor_watch.verify_attempt(self.s,ticket),raw)
-        self.s.write('committed',writes=3)
+        with self.assertRaisesRegex(ValueError,'INVALID_CHECKPOINT'):
+            self.s.write('committed',writes=3)
+        # A plausible record with a different digest must still invalidate the ticket.
+        self.s.write('committed',opening_rechecks=1)
         with self.assertRaisesRegex(ValueError,'NO_VERIFIED_SAVE'):editor_watch.verify_attempt(self.s,ticket)
 
     def test_saved_handoff_does_not_send_save_or_insert_again(self):
@@ -155,7 +159,7 @@ class EditorHandoff(unittest.TestCase):
             self.assertFalse(self.s.checkpoint(2).exists())
 
     def test_verified_save_no_ticket_without_confirmed_prefix(self):
-        self.s.write('saving')
+        with self.assertRaisesRegex(ValueError,'INVALID_CHECKPOINT'):self.s.write('saving')
         with self.assertRaisesRegex(ValueError,'NO_VERIFIED_SAVE'):
             self.s.expected_commit(digest(b'new'))
         self.assertEqual(self.s.state['committed'],0)

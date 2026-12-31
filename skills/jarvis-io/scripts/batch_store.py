@@ -3,19 +3,17 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from io import BytesIO
-import re
 import secrets
 import tempfile
 from zipfile import is_zipfile
 
 from batch_records import Plan,compare,digest,snapshot
+from batch_state import HEX,MAX_GENERATION,STAGES,validate
 from local_files import MIB,checked_path,decode,encode,read_local,require
 from state_write import Record
 from phase_clock import Phases
 
 STATE='batch-state.json'
-STAGES={'ready','opening','active','writing','saving','committed','restarting','stopped','complete'}
-HEX=re.compile(r'[a-f0-9]{64}')
 
 
 class Input:
@@ -75,30 +73,11 @@ class Store:
         self.opening_rechecks=0
         self.clock=Phases()
         self.count=len(self.plan.items)
+        self._final_audit=None
         self.record=Record(self.file,resume)
         if resume:
             s=decode(self.record.previous)
-            require(type(s) is dict and type(s.get('schema')) is int and s['schema']==1 and s.get('job')==inputs.signature
-                    and type(s.get('stage')) is str and s['stage'] in STAGES and type(s.get('token')) is str
-                    and re.fullmatch('[a-f0-9]{16}',s['token']),'BATCH_SCOPE_CHANGED')
-            require(all(type(s.get(key)) is int and s[key]>=0 for key in
-                        ('generation','committed','attempted','restarts','saves','writes','lost'))
-                    and all(type(s.get(key,0)) is int and 0<=s.get(key,0)<=1000000 for key in
-                            ('exits','abandoned_saves','transfers','closed_generation','editor_handoffs','retained',
-                             'handoff_attempts','observed','confirmed_unsaved','unconfirmed','recovered_save',
-                             'opening_rechecks'))
-                    and s.get('confirmed_unsaved',0)+s.get('unconfirmed',0)<=s['lost']
-                    and s['committed']<=s.get('observed',s['committed'])<=s['attempted']
-                    and s.get('closed_generation',0)<=s['generation'] and s.get('editor_handoffs',0)<=1
-                    and s.get('handoff_attempts',0)<=1
-                    and s.get('retained',0)<=self.plan.every*s.get('editor_handoffs',0)
-                    and s.get('recovered_save',0)<=min(s['committed'],self.plan.every*s.get('editor_handoffs',0))
-                    and (not s.get('recovered_save') or s.get('handoff_attempts')==1)
-                    and not (s.get('recovered_save') and s.get('retained'))
-                    and s['committed']<=s['attempted']<=self.count
-                    and s['generation']<1000 and type(s.get('sha')) is str and HEX.fullmatch(s['sha'])
-                    and (s['stage']!='complete' or s['committed']==s['attempted']==self.count),
-                    'INVALID_CHECKPOINT')
+            validate(s,inputs.signature,self.count,self.plan.every)
             self.state=s
             self.observed=s.get('observed',s['committed'])
             self.opening_rechecks=s.get('opening_rechecks',0)
@@ -123,12 +102,15 @@ class Store:
         next_state=dict(self.state,stage=stage,**data)
         if self.opening_rechecks:next_state['opening_rechecks']=self.opening_rechecks
         next_state['observed']=max(next_state['committed'],min(next_state['attempted'],self.observed))
+        if stage!='restarting':next_state.pop('abandoned_copy',None)
+        validate(next_state,self.inputs.signature,self.count,self.plan.every)
         return next_state
 
     def write(self,stage,**data):
         self.root_ok()
         next_state=self.next_record(stage,**data)
         self.record.put(encode(next_state),self.root_ok)
+        if 'abandoned_copy' not in next_state:self.state.pop('abandoned_copy',None)
         self.state.update(next_state)
         self.observed=next_state['observed']
 
@@ -158,16 +140,53 @@ class Store:
                 and type(mark) is str and HEX.fullmatch(mark) and mark!=s['sha'],'NO_VERIFIED_SAVE')
         return digest(encode(self.next_record('committed',**self.commit_fields(s['attempted'],mark))))
 
+    def audit_final(self,raw):
+        """Only within this store. Always hash bytes read now, never reuse on path or timestamp."""
+        mark=digest(raw)
+        require(self.state['committed']==self.count and mark==self.state['sha'],'CHECKPOINT_CHANGED')
+        key=(self.inputs.signature,self.count,mark)
+        if self._final_audit is None or self._final_audit[0]!=key:
+            report={}
+            compare(self.plan,raw,self.inputs.context,minimum=self.count,maximum=self.count,
+                    formula_report=report)
+            self._final_audit=(key,report.copy())
+        return self._final_audit[1].copy()
+
     def last(self):
         self.root_ok()
         n=self.state['committed']
         raw=read_local(self.checkpoint(n),{self.plan.ext}) if n else self.inputs.raw
-        require(digest(raw)==self.state['sha'],'CHECKPOINT_CHANGED')
-        compare(self.plan,raw,self.inputs.context,minimum=n,maximum=n)
+        if n==self.count:self.audit_final(raw)
+        else:
+            require(digest(raw)==self.state['sha'],'CHECKPOINT_CHANGED')
+            if n:compare(self.plan,raw,self.inputs.context,minimum=n,maximum=n)
+            else:require(self.inputs.context.prefix(self.plan)==0,'BATCH_REQUIRES_BLANK_TARGETS')
         return raw
+
+    def confirm_abandoned(self,data):
+        """Never interpret a failed write as a checkpoint or repair its work file in place."""
+        mark=self.state.get('abandoned_copy')
+        require(mark is not None and self.interrupted(data)
+                and ('missing' if data is None else digest(data))==mark,'UNEXPECTED_DISK_CHANGE')
+
+    def interrupted(self,data):
+        return (not data or (self.plan.app!='notepad' and data.startswith(b'PK') and not is_zipfile(BytesIO(data))))
+
+    def work_bytes(self):
+        # A permission or sharing error must never be interpreted as a missing save.
+        self.root_ok()
+        path=self.work
+        try:path.lstat()
+        except FileNotFoundError:
+            self.root_ok()
+            return None
+        return read_local(path,{self.plan.ext})
 
     def begin(self):
         self.inputs.check()
+        require(self.state['generation']<MAX_GENERATION,'GENERATION_LIMIT')
+        if 'abandoned_copy' in self.state:
+            self.confirm_abandoned(self.work_bytes())
         require(not os.path.lexists(self.final),'DESTINATION_EXISTS')
         raw=self.last()
         self.write('opening',generation=self.state['generation']+1,attempted=self.state['committed'])
@@ -177,7 +196,8 @@ class Store:
     def advance(self,raw,n):
         self.inputs.check()
         self.root_ok()
-        require(self.state['committed']<n<=self.state['attempted'],'UNEXPECTED_SAVE_BOUNDARY')
+        require(self.state['stage']=='saving' and self.state['committed']<n==self.state['attempted']
+                and n-self.state['committed']<=self.plan.every,'UNEXPECTED_SAVE_BOUNDARY')
         compare(self.plan,raw,self.inputs.context,minimum=n,maximum=n)
         output=self.checkpoint(n)
         if os.path.lexists(output):require(read_local(output,{self.plan.ext})==raw,'CHECKPOINT_CHANGED')
@@ -205,17 +225,23 @@ class Store:
         before=s['committed']
         sent=s['attempted']
         confirmed=self.observed
-        if not os.path.lexists(self.work):
+        data=self.work_bytes()
+        if 'abandoned_copy' in s:
+            require(not crash,'UNEXPECTED_DISK_CHANGE')
+            self.confirm_abandoned(data)
+            return
+        if data is None:
             if s['stage']=='opening':return
             require(crash and s['stage']=='saving','MISSING_WORKING_FILE')
-            data=None
-        else:data=read_local(self.work,{self.plan.ext})
-        damaged=crash and s['stage']=='saving' and (not data or
-                (self.plan.app!='notepad' and data.startswith(b'PK') and not is_zipfile(BytesIO(data))))
+        abandoned={}
+        damaged=crash and s['stage']=='saving' and self.interrupted(data)
         if damaged:
             # The crash was observed on a pinned process while saving a private
             # copy. Preserve any interrupted output and fork from verified bytes.
-            self.write('restarting',abandoned_saves=s.get('abandoned_saves',0)+1)
+            # Record the failed save and interruption counts together. A controller
+            # loss after this record must not lose or double-count the same exit.
+            abandoned=dict(abandoned_saves=s.get('abandoned_saves',0)+1,
+                           abandoned_copy='missing' if data is None else digest(data))
         elif digest(data)!=s['sha']:
             require(s['stage']=='saving','UNEXPECTED_DISK_CHANGE')
             n=compare(self.plan,data,self.inputs.context,minimum=before,maximum=sent)
@@ -226,21 +252,21 @@ class Store:
         self.write('restarting',restarts=s['restarts']+int(crash and committed<self.count),
                    confirmed_unsaved=s.get('confirmed_unsaved',0)+known,
                    unconfirmed=s.get('unconfirmed',0)+sent-committed-known,
-                   exits=s.get('exits',0)+int(crash),attempted=committed,
-                   lost=s['lost']+sent-committed)
+                   exits=s.get('exits',s['restarts'])+int(crash),attempted=committed,
+                   lost=s['lost']+sent-committed,**abandoned)
 
     def finish(self):
         self.inputs.check()
+        self.record.check()
         require(self.state['committed']==self.count,'INCOMPLETE_DOCUMENT')
         raw=self.last()
-        formulas={}
-        compare(self.plan,raw,self.inputs.context,minimum=self.count,formula_report=formulas)
+        formulas=self.audit_final(raw)
         if not os.path.lexists(self.final):
             require(self.state['stage']!='complete','MISSING_VERIFIED_OUTPUT')
             publish(self.final,raw)
         result=read_local(self.final,{self.plan.ext})
         require(result==raw,'FINAL_CHANGED')
-        compare(self.plan,result,self.inputs.context,minimum=self.count)
+        self.record.check()
         reused=self.state['stage']=='complete'
         if not reused:self.write('complete')
         return dict(status='verified',app=self.plan.app,positions=self.count,committed=self.count,formulas=formulas,

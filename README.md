@@ -8,13 +8,14 @@
 
 ## 시작하기
 
-**v42는 [완료된 조사로 후속 질문을 분석](skills/jarvis-io/references/catalog.md)하고 원표의 열람일을 표시합니다.** 실제 Excel과 Word가 열리면 전환 요청을 반복하지 않고 해당 문서가 준비될 때까지 기다립니다. [첫 시도와 수정 후 세 차례 측정](bench/retained-v42.md)
+**v43은 [복구 기록과 마지막 저장본](skills/jarvis-io/references/progress.md)을 대조합니다.** 저장 횟수나 사본 순서가 맞지 않으면 중단합니다. 같은 요청에서 이미 확인한 바이트의 해석 결과를 재사용합니다. [기록 378건과 세 문서 검증, 두 앱의 실제 종료 시험](bench/state-v43.md)
 
-**v41은 같은 페이지의 표끼리 [따로 수집하고 진행 상황을 확인](skills/jarvis-io/references/capture-groups.md)할 수 있습니다.** 문서를 함께 준비할 때는 수치 전달에 앞서 서식 기능을 초기화합니다. [로컬 측정과 실시간 Chrome에서 중단된 사례](bench/capture-v41.md)
+**v42는 [완료된 조사로 후속 질문을 분석](skills/jarvis-io/references/catalog.md)하고 원표의 열람일을 표시합니다.** 실제 Excel과 Word가 열리면 전환 요청을 반복하지 않고 해당 문서가 준비될 때까지 기다립니다. [첫 시도와 수정 후 세 차례 측정](bench/retained-v42.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
+| 여러 페이지의 수집 상태 확인 | [페이지별 묶음](skills/jarvis-io/references/capture-groups.md) |
 | 서로 독립적인 근거의 수 확인 | [반복 게시와 공통 분모](skills/jarvis-io/references/source-coverage.md) |
 | 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
 | 조사부터 저장본 검증까지 | [한 폴더에서 조사와 문서 작업](skills/jarvis-io/references/workflow.md) |

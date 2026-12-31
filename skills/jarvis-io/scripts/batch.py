@@ -174,7 +174,7 @@ def edit(ctx,store,progress,args):
                         require(ctx.owner.exit_code() is None,'APP_EXITED')
                         profile.mark('record')
                         store.write('writing',attempted=offset,writes=s['writes']+amount,
-                                    transfers=s.get('transfers',0)+1)
+                                    transfers=s.get('transfers',s['writes'])+1)
                         profile.mark('write')
                         if run:write(item,run)
                         else:write(item)
