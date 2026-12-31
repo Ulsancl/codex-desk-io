@@ -36,7 +36,7 @@ class Action:
 
 
 class Model:
-    def __init__(self,selectors,goal=None,actions=None,limit=6,settle_ms=1400):
+    def __init__(self,selectors,goal=None,actions=None,limit=6,settle_ms=1400,*,via=None):
         require(type(selectors) is list and 1<=len(selectors)<=12,'CHECK_TARGETS')
         require(type(limit) is int and 1<=limit<=MAX_STEPS and
                 type(settle_ms) is int and 250<=settle_ms<=2500,'CHECK_GOAL_LIMIT')
@@ -59,6 +59,17 @@ class Model:
                         and min(rect[2:])>0,'BAD_REGION')
             self.targets[tag]=dict(v)
         self.goals=self.facts(goal) if goal is not None else {}
+        self.via=[]
+        if via is not None:
+            require(self.goals and actions is not None and type(via) is list and 1<=len(via)<=5,
+                    'CHECK_INTERMEDIATE_GOALS')
+            for item in via:
+                require(type(item) is dict and set(item)=={'id','goal'},'CHECK_INTERMEDIATE_GOALS')
+                tag=key(item['id'])
+                facts=self.facts(item['goal'])
+                require(facts!=self.goals and all(tag!=v for v,_ in self.via)
+                        and all(facts!=v for _,v in self.via),'DUPLICATE_INTERMEDIATE_GOAL')
+                self.via.append((tag,facts))
         self.actions=[]
         if actions is None:
             # A requested checkbox or selected item describes a single reversible
@@ -98,14 +109,24 @@ class Model:
                     and v in STATES[self.targets[tag]['role']],'CHECK_GOAL_FACTS')
         return facts.copy()
 
-    def route(self,screen,used=frozenset()):
+    def advance(self,state,reached):
+        """Count a prefix of ordered observations. Missing facts never satisfy a goal."""
+        require(type(reached) is int and 0<=reached<=len(self.via),'CHECK_INTERMEDIATE_PROGRESS')
+        while reached<len(self.via) and satisfies(state,self.via[reached][1]):reached+=1
+        return reached
+
+    def complete(self,state,reached):
+        return reached==len(self.via) and satisfies(state,self.goals)
+
+    def route(self,screen,used=frozenset(),*,reached=0):
         """Find a shortest admissible plan. Only its first edge may be dispatched."""
         initial=values(screen)
-        if satisfies(initial,self.goals):return []
+        reached=self.advance(initial,reached)
+        if self.complete(initial,reached):return []
         seen=set()
-        queue=deque([(initial,(),frozenset(used))])
+        queue=deque([(initial,(),frozenset(used),reached)])
         while queue:
-            state,path,spent=queue.popleft()
+            state,path,spent,prefix=queue.popleft()
             if len(spent)>=self.limit:continue
             for action in self.actions:
                 who=action.press
@@ -115,13 +136,14 @@ class Model:
                     if not hit or hit.get('enabled') is not True or hit['state']=='unknown':continue
                 updated=state|action.expect
                 step=path+(action,)
-                if satisfies(updated,self.goals):return list(step)
+                possible=self.advance(updated,prefix)
+                if self.complete(updated,possible):return list(step)
                 visited=spent|{who}
-                ident=tuple(sorted(updated.items())),visited
+                ident=tuple(sorted(updated.items())),visited,possible
                 if ident in seen:continue
                 seen.add(ident)
                 require(len(seen)<=MAX_NODES,'GOAL_SEARCH_LIMIT')
-                queue.append((updated,step,visited))
+                queue.append((updated,step,visited,possible))
         return None
 
 

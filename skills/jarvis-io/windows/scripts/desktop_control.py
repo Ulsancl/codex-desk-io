@@ -19,7 +19,7 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint','band'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint','band','via'},
             'CHECK_DESKTOP_GOAL')
     if 'checkpoint' in args:
         from desktop_progress import checkpoint
@@ -34,9 +34,10 @@ def parse(args):
             'click' in PROFILES[target['app']].actions,'ACTION_UNAVAILABLE_FOR_APP')
     native.parse(dict(op='locate',**target),False)
     require(type(args['hwnd']) is int and 0<args['hwnd']<=0xffffffff,'EXACT_DOCUMENT_REQUIRED')
-    for field in ('goal','actions'):
+    for field in ('goal','actions','via'):
         require(field not in args or args[field] is not None,'CHECK_DESKTOP_GOAL')
-    model=Model(args['selectors'],args.get('goal'),args.get('actions'),args.get('max_steps',6),args.get('settle_ms',2200))
+    model=Model(args['selectors'],args.get('goal'),args.get('actions'),args.get('max_steps',6),
+                args.get('settle_ms',2200),via=args.get('via'))
     if 'band' in args:
         from ribbon_scope import APPS
         require(args['band']=='top' and target['app'] in APPS and not args.get('use_scan') and
@@ -236,6 +237,11 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     journal=getattr(driver,'journal',None)
     used=set()
     history=[]
+    witnessed=[]
+    def remember(count):
+        for index in range(len(witnessed),count):
+            witnessed.append(dict(id=model.via[index][0],after_clicks=len(used)))
+        if journal is not None and model.via:journal.reached=len(witnessed)
     predictions=list(proposed)
     replans=0
     reorganized=0
@@ -243,6 +249,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     recheck_until=None
     screen={}
     def result(status,**fields):
+        if model.via:fields.update(observed_via=witnessed,required_via=len(model.via))
         if journal is not None:
             try:journal.save(history,status)
             except ValueError:
@@ -263,14 +270,29 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
         screen=gate.read('start',full=True)
         while True:
             require(now()<cutoff,'GOAL_TIMEOUT')
-            route=model.route(screen,used)
+            if len(witnessed)<len(model.via):
+                count=model.advance(values(screen),len(witnessed))
+                if count>len(witnessed):
+                    # No prediction counts as evidence. A newly observed
+                    # intermediate state must survive a second observation.
+                    pauses=len(gate.events)
+                    pause(.03)
+                    current=gate.read('before',full=True)
+                    if len(gate.events)!=pauses:
+                        screen=current
+                        continue
+                    require(now()<cutoff,'GOAL_TIMEOUT')
+                    require(screen==current,'INTERMEDIATE_GOAL_CHANGED')
+                    remember(count)
+                    if journal is not None:journal.save(history)
+            route=model.route(screen,used,reached=len(witnessed))
             require(route is not None,'NO_VERIFIED_ROUTE')
             ids=[x.name for x in route]
             if ids!=predictions:replans+=1
             predictions=ids
             if not route:
                 final=gate.read('final',full=True)
-                require(final==screen and satisfies(values(final),model.goals),'GOAL_CHANGED')
+                require(final==screen and model.complete(values(final),len(witnessed)),'GOAL_CHANGED')
                 return result('verified')
             action=route[0]
             driver.final_step=len(route)==1
@@ -321,10 +343,12 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
             used.add(action.press)
             after=confirm(gate,model,action.expect,cutoff,now,pause)
             event.update(verified=True,ms=round(1000*(now()-sent_at),3),**delta(screen,after))
+            # confirm() has already seen the same scene twice since delivery.
+            if model.via:remember(model.advance(values(after),len(witnessed)))
             if journal is not None:journal.save(history)
             # A newly exposed duplicate must not inherit an earlier action.
             # The next decision starts from a complete query of the declared controls.
-            screen=after if satisfies(values(after),model.goals) else gate.read('before',full=True)
+            screen=after if model.complete(values(after),len(witnessed)) else gate.read('before',full=True)
             consecutive=0
             recheck_until=None
             predictions=predictions[1:]
@@ -357,6 +381,9 @@ def plan(win,args,scope=None):
         driver.source=scope
     screen=driver.read()
     route=model.route(screen)
+    if model.via and route==[]:
+        time.sleep(.03)
+        require(driver.read(full=True)==screen,'INTERMEDIATE_GOAL_CHANGED')
     result=dict(status='observed' if not model.goals else 'planned',read_only=True,
                 controls=screen,unresolved=sorted(model.targets.keys()-screen.keys()),
                 predicted=[] if not route else [step.name for step in route],
@@ -364,6 +391,9 @@ def plan(win,args,scope=None):
                 used_scan=driver.source is not None,return_wait_ms=driver.return_wait_ms,
                 perception=dict(getattr(driver,'stats',{})))
     if getattr(driver,'band',None) is not None:result['area']=driver.band.copy()
+    if model.via:
+        result['via_ids']=[name for name,_ in model.via]
+        if route==[]:result['observed_via']=[dict(id=name,after_clicks=0) for name,_ in model.via]
     if args.get('preview') and screen:
         b=driver.current()
         frame=native.stable_frame(win,b)
