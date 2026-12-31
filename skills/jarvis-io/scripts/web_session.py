@@ -6,6 +6,8 @@ import re
 from urllib.parse import urlsplit
 
 import chrome_access as access
+import web_grid
+import web_steps
 from evidence import label
 from local_files import encode,require
 
@@ -33,9 +35,12 @@ def validate(request):
     require(type(items) is list and 1<=len(items)<=3,'CHECK_WEB_TASK')
     actions=images=0
     for task in items:
-        require(type(task) is dict and {'url'}<=task.keys()<={'url','action','images','tables'},'CHECK_WEB_TASK')
+        require(type(task) is dict and {'url'}<=task.keys()<=
+                {'url','action','images','tables','steps','catalog','ocr'},'CHECK_WEB_TASK')
         access.url(task['url'])
         for name in ('images','tables'):indexes(task.get(name,[]))
+        web_steps.validate(task)
+        if 'steps' in task:actions+=1
         images+=len(task.get('images',[]))
         if 'action' not in task:continue
         actions+=1
@@ -46,7 +51,7 @@ def validate(request):
         public_text(a[key])
         if key=='query':require(a[key][0].isalnum() and re.fullmatch(r"[\w .,'()_-]+",a[key]),'CHECK_SEARCH')
     require(len(set(t['url'] for t in items))==len(items) and actions<=1 and images<=3 and
-            len(encode(request))<3100,'CHECK_WEB_TASK')
+            len(encode(request))<7800,'CHECK_WEB_TASK')
 
 
 def code(reason):
@@ -74,12 +79,20 @@ def check_scene(scene,task):
         return
     fields={'url','sent','effect','title','heading','controls','searches','blocks','images','pixels','tables','data'}
     kind=task.get('action',{}).get('kind')
+    if task.get('catalog'):
+        fields.add('catalog')
+        web_steps.catalog(scene.get('catalog'))
+    if 'steps' in task:
+        fields.add('workflow')
+        kind='sequence'
+        web_steps.workflow(scene.get('workflow'),task['steps'],scene.get('sent'))
     if kind=='filter':fields.update(['beforeRows','afterRows'])
     require(set(scene)==fields and type(scene['sent']) is bool,'CHECK_WEB_RESULT')
     modes={None:{'observed':False},'expand':{'already_met':False,'state_changed':True},
            'select':{'already_met':False,'state_changed':True},'filter':{'input_matched':True},
            'search':{'search_result':True}}
-    require(modes[kind].get(scene['effect']) is scene['sent'],'CHECK_WEB_EFFECT')
+    if kind=='sequence':require(scene['effect']=='sequence','CHECK_WEB_EFFECT')
+    else:require(modes[kind].get(scene['effect']) is scene['sent'],'CHECK_WEB_EFFECT')
     if kind=='filter':
         require(all(type(scene[n]) is int and 0<=scene[n]<=350 for n in ('beforeRows','afterRows')),'CHECK_WEB_RESULT')
     for k in ('title','heading'):label(scene[k],200,True)
@@ -99,7 +112,7 @@ def check_scene(scene,task):
         label(r['label'],130,True)
     for i,r in enumerate(scene['images'],1):
         require(type(r) is dict and set(r)=={'index','kind','width','height','label'} and
-                type(r['index']) is int and r['index']==i and r['kind'] in ('img','canvas') and
+                type(r['index']) is int and r['index']==i and r['kind'] in ('img','canvas','svg') and
                 all(type(r[k]) is int and 0<=r[k]<=1000000 for k in ('width','height')),'CHECK_IMAGE')
         label(r['label'],130,True)
     for i,r in enumerate(scene['tables'],1):
@@ -109,12 +122,14 @@ def check_scene(scene,task):
     for name,key in (('pixels','images'),('data','tables')):
         items=scene[name]
         require([r.get('index') for r in items]==task.get(key,[]),'CHECK_WEB_INDEX')
-        for r in items:
+        for position,r in enumerate(items):
             require(type(r['index']) is int,'CHECK_WEB_INDEX')
             if 'problem' in r:
                 require(set(r)=={'index','problem'},'CHECK_WEB_RESULT')
                 code(r['problem'])
             elif name=='pixels':check_pixels(r)
+            elif 'groups' in r:
+                items[position]=web_grid.decode(r)
             else:
                 require(set(r)=={'index','rows','truncated'} and type(r['rows']) is list and
                         len(r['rows'])<=80 and type(r['truncated']) is bool,'CHECK_TABLE')
@@ -141,7 +156,7 @@ def run(op,args,cancelled=None):
     payload=dict(op=op,**args)
     validate(payload)
     cfg=link.load_config(link.home())
-    require(cfg.get('optional_https') and cfg.get('interactive_web'),'WEB_EXTENSION_22_REQUIRED')
+    require(cfg.get('optional_https') and cfg.get('interactive_web'),'WEB_EXTENSION_23_REQUIRED')
     exchange=link.Exchange(cfg,payload)
     result=link._exchange(exchange,150 if op=='login' else 40,cancelled)
     require(exchange.authenticated and exchange.finished and result==exchange.result and not exchange.error,
@@ -149,12 +164,28 @@ def run(op,args,cancelled=None):
     if op=='login':return dict(status='returned',**result)
     previews=[]
     incomplete=False
-    for n,scene in enumerate(result['scenes'],1):
+    for n,(scene,task) in enumerate(zip(result['scenes'],payload['tasks']),1):
         if scene.get('problem'):
             incomplete=True
             continue
+        if 'workflow' in scene:
+            run_details=scene['workflow']
+            if not run_details['complete']:incomplete=True
+            run_details['panel_review']=[r['number'] for r in run_details['receipts'] if r.get('panel')=='background']
+            if run_details['panel_review']:incomplete=True
         for item in scene['pixels']:
             if 'png' in item:
+                import web_vision
+                raw=base64.b64decode(item['png'],validate=True)
+                if not web_vision.rendered(raw):
+                    item.pop('png')
+                    item['problem']='IMAGE_NOT_RENDERED'
+                    incomplete=True
+                    continue
+                item['source']=next((im['kind'] for im in scene['images'] if im['index']==item['index']),'unknown')
+                if task.get('ocr'):
+                    item['ocr']=web_vision.recognize(raw)
+                    if item['ocr']['status']!='read':incomplete=True
                 item['preview_id']=f"page{n}.image{item['index']}"
                 previews.append(dict(id=item['preview_id'],png=item.pop('png')))
             else:incomplete=True

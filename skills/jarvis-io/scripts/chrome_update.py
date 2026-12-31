@@ -63,7 +63,7 @@ def current(folder):
 def versions(kit,raw,config):
     template=decode(kit[MANIFEST])
     live=decode(raw)
-    require(type(live) is dict and live.get('version') in (*OLD,access.BASE,access.PREVIOUS,template['version']),'BAD_EXTENSION_VERSION')
+    require(type(live) is dict and live.get('version') in (*OLD,access.BASE,access.PREVIOUS,access.V22_VERSION,access.V23_BASE,template['version']),'BAD_EXTENSION_VERSION')
     hosts=live.get('host_permissions')
     allowed=[s+'/*' for s in config['sites']]
     require(type(hosts) is list and all(type(v) is str for v in hosts) and
@@ -79,6 +79,8 @@ def versions(kit,raw,config):
 
 def fingerprints(version):
     if version==access.PREVIOUS:return access.V21
+    if version==access.V23_BASE:return access.V23
+    if version==access.V22_VERSION:return access.V22
     return KIT if version==access.BASE else connection_check._PRIOR
 
 
@@ -110,7 +112,7 @@ def backups(folder,optional=False):
     require(config==decode(start[link.PAIR]),'CHROME_CONFIGURATION_CHANGED')
     live,latest=versions(kit,start[MANIFEST],config)
     items=[]
-    for prior in (*OLD,access.BASE,access.PREVIOUS) if optional else OLD:
+    for prior in (*OLD,access.BASE,access.PREVIOUS,access.V22_VERSION,access.V23_BASE) if optional else OLD:
         ref=identity(folder,start[link.PAIR],start[MANIFEST],prior,kit,latest)[:32]
         if not os.path.lexists(backup(folder,ref)):continue
         forward=Change(folder,resume=ref,optional=optional)
@@ -129,7 +131,7 @@ def previous(folder,ref):
     require(read_local(root/LOCK,{'.lock'},1)==b'1','CHECK_EXTENSION_BACKUP')
     info=decode(link.asset(root/RECEIPT))
     require(type(info) is dict and set(info)=={'schema','prior','identity'} and type(info['schema']) is int
-            and info['schema']==1 and info['prior'] in (*OLD,access.BASE,access.PREVIOUS) and type(info['identity']) is str
+            and info['schema']==1 and info['prior'] in (*OLD,access.BASE,access.PREVIOUS,access.V22_VERSION,access.V23_BASE) and type(info['identity']) is str
             and info['identity'][:32]==ref,'CHECK_EXTENSION_BACKUP')
     scripts={k:link.asset(root/k) for k in ORDER}
     require(known(scripts,info['prior']),'CHECK_EXTENSION_BACKUP')

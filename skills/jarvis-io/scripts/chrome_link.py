@@ -114,7 +114,7 @@ class Exchange:
         self.web=type(requests) is dict and requests.get('op') in ('explore','login')
         if self.web:
             import web_session
-            require(self.optional and config.get('interactive_web'),'WEB_EXTENSION_22_REQUIRED')
+            require(self.optional and config.get('interactive_web'),'WEB_EXTENSION_23_REQUIRED')
             web_session.validate(requests)
             self.requests=requests
         elif self.access or self.pages:
@@ -300,7 +300,7 @@ def installation(exchange):
             hmac.compare_digest(bytes.fromhex(config['key']),exchange.secret),'CHROME_CONFIGURATION_CHANGED')
     result=local(root,config)
     require(result['files_verified'],'EXTENSION_FILES_DIFFER')
-    if exchange.web:require(result['disk_version']==access.VERSION,'WEB_EXTENSION_22_REQUIRED')
+    if exchange.web:require(result['disk_version']==access.VERSION,'WEB_EXTENSION_23_REQUIRED')
     return result['disk_version']
 
 

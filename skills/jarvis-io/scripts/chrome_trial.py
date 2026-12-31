@@ -86,7 +86,7 @@ def run():
     import chrome_link as link
     start=time.perf_counter()
     cfg=link.load_config(link.home())
-    require(cfg.get('interactive_web'),'WEB_EXTENSION_22_REQUIRED')
+    require(cfg.get('interactive_web'),'WEB_EXTENSION_23_REQUIRED')
     exchange=link.Exchange(cfg,dict(op='access'))
     exchange.trial=Trial()
     response=link._exchange(exchange,28,None)

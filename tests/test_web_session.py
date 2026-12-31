@@ -69,7 +69,7 @@ class Requests(TestCase):
             with self.assertRaises(ValueError):web.check(data|change,LOGIN)
 
     def test_old_worker_has_no_action_permission(self):
-        with self.assertRaisesRegex(ValueError,'WEB_EXTENSION_22_REQUIRED'):
+        with self.assertRaisesRegex(ValueError,'WEB_EXTENSION_23_REQUIRED'):
             link.Exchange(CONFIG|dict(interactive_web=False),explore(TASK))
 
     def test_bad_status_or_tab_results_never_mark_a_success(self):
@@ -87,7 +87,9 @@ class Requests(TestCase):
 
     def test_only_requested_images_are_emitted_in_order(self):
         stream=io.BytesIO()
-        Image.new('RGB',(22,10),'blue').save(stream,format='PNG')
+        image=Image.new('RGB',(22,10),'blue')
+        image.paste('red',(0,1,12,9))
+        image.save(stream,format='PNG')
         item=dict(index=2,png=base64.b64encode(stream.getvalue()).decode(),width=22,height=10)
         req=explore(TASK|dict(images=[2,1]))
         def result(exchange,*args):

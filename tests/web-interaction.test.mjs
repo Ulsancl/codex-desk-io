@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=name=>readFileSync(new URL('../skills/jarvis-io/web/https/'+name+'.mjs',import.meta.url),'utf8');
 const {perform,webDocument,authMarker,taskSpec}=await import('data:text/javascript;base64,'+
-  Buffer.from(source('worker')+'\n'+source('interaction')).toString('base64'));
+  Buffer.from(source('worker')+'\n'+source('interaction')+'\n'+source('flow')).toString('base64'));
 const url='https://news.example.org/report';
 function model(){
   const metrics={allowed:true,removed:[],scripts:[],opened:[],now:0};

@@ -3,8 +3,11 @@
 export function taskSpec(item){
   const bad=()=>{throw Error('CHECK_WEB_TASK')};
   if(!item||Object.getPrototypeOf(item)!==Object.prototype||
-      !Object.keys(item).every(k=>['url','action','images','tables'].includes(k)))bad();
+      !Object.keys(item).every(k=>['url','action','images','tables','catalog','steps','ocr'].includes(k)))bad();
   siteOf(item.url);
+  if('catalog' in item||'steps' in item)validateSteps(item);
+  if('ocr' in item&&(typeof item.ocr!=='boolean'||!item.images?.length))bad();
+  if(item.catalog&&item.action)bad();
   for(const name of ['images','tables']){
     const list=item[name]??[];
     if((name in item&&!Array.isArray(item[name]))||list.length>3||
@@ -144,10 +147,77 @@ export async function webDocument(expected,phase,spec){
     if(text)textBlocks.push({kind:e.localName,text});
     if(textBlocks.length>=26)break;
   }
-  const images=list(root,'img,canvas',140).filter(e=>!e.closest('form,nav,aside,footer')&&
-    e.getBoundingClientRect().width>=60&&e.getBoundingClientRect().height>=36).slice(0,32);
-  const pictures=images.map((e,i)=>({index:i+1,kind:e.localName,
-    label:clean(e.alt||e.getAttribute('aria-label')),width:e.naturalWidth||e.width,height:e.naturalHeight||e.height}));
+  const ordered=selector=>{
+    const primary=list(root,selector,350);
+    return [...new Set([...primary,...list(document,selector,350)])];
+  };
+  const allowedPicture=e=>!e.closest('form,nav,aside,footer,[role=button]')&&
+      e.getBoundingClientRect().width>=60&&e.getBoundingClientRect().height>=36;
+  const original=list(root,'img,canvas',140).filter(allowedPicture);
+  const vectors=ordered('svg').filter(e=>!e.ownerSVGElement&&allowedPicture(e));
+  const images=[...new Set([...original,...ordered('img,canvas').filter(allowedPicture),...vectors])].slice(0,32);
+  const dimensions=e=>e.localName==='svg'?
+    [Math.round(e.getBoundingClientRect().width),Math.round(e.getBoundingClientRect().height)]:
+    [e.naturalWidth||e.width,e.naturalHeight||e.height];
+  const pictures=images.map((e,i)=>{
+    const [width,height]=dimensions(e);
+    return {index:i+1,kind:e.localName,label:clean(e.alt||e.getAttribute('aria-label')||e.querySelector('title')?.textContent),
+      width,height};
+  });
+  // Render only a constrained, self-contained static SVG. No network
+  // resources, scripts, events, HTML, links, animation or page style sheets.
+  async function vector(e,w,h){
+    const ns='http://www.w3.org/2000/svg';
+    const permitted=new Set('svg g rect line path circle ellipse polygon polyline text tspan title desc'.split(' '));
+    const geometry=new Set('x y width height cx cy r rx ry x1 x2 y1 y2 d points dx dy rotate viewBox transform preserveAspectRatio textLength lengthAdjust'.split(' '));
+    let count=0,total=0;
+    function clone(node){
+      if(++count>1600)throw Error('SVG_LIMIT');
+      if(node.namespaceURI!==ns||!permitted.has(node.localName))throw Error('UNSUPPORTED_SVG');
+      if(node!==e&&node.localName==='svg')throw Error('UNSUPPORTED_SVG');
+      const style=getComputedStyle(node);
+      if(node.hasAttribute('hidden')||node.getAttribute('aria-hidden')==='true'||
+         style.display==='none'||style.visibility==='hidden'||style.opacity==='0')return null;
+      if(style.clipPath!=='none'||style.filter!=='none'||(style.maskImage&&style.maskImage!=='none'))throw Error('UNSUPPORTED_SVG');
+      const target=document.createElementNS(ns,node.localName);
+      for(const a of node.attributes){
+        if(!geometry.has(a.name))continue;
+        if(/url\s*\(|[\\;{}@<>#]|:\/\//i.test(a.value))throw Error('UNSUPPORTED_SVG');
+        total+=a.value.length;
+        target.setAttribute(a.name,a.value);
+      }
+      for(const key of ['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-dasharray','opacity',
+          'fill-opacity','stroke-opacity','fill-rule','text-anchor','font-size','font-weight','font-style','dominant-baseline']){
+        const val=style.getPropertyValue(key);
+        if(val&&/url\s*\(|[;{}@<>\\]|:\/\//i.test(val))throw Error('UNSUPPORTED_SVG');
+        if(val)target.setAttribute(key,val);
+      }
+      if(node.localName==='text'||node.localName==='tspan')target.setAttribute('font-family','sans-serif');
+      for(const child of node.childNodes){
+        if(child.nodeType===1){
+          if(child.localName==='style')continue;
+          const safeChild=clone(child);
+          if(safeChild)target.appendChild(safeChild);
+        }else if(child.nodeType===3&&['text','tspan'].includes(node.localName)){
+          total+=child.textContent.length;
+          target.appendChild(document.createTextNode(child.textContent));
+        }
+        if(total>160000)throw Error('SVG_LIMIT');
+      }
+      return target;
+    }
+    const copy=clone(e);
+    if(!copy)throw Error('IMAGE_NOT_RENDERED');
+    copy.setAttribute('width',w);
+    copy.setAttribute('height',h);
+    const xml=new XMLSerializer().serializeToString(copy);
+    if(xml.length>500000)throw Error('SVG_LIMIT');
+    const image=new Image();
+    image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml);
+    await Promise.race([image.decode(),wait(1250)]);
+    if(!image.complete||!image.naturalWidth)throw Error('IMAGE_UNAVAILABLE');
+    return image;
+  }
   const pixels=[];
   for(const index of spec.images||[]){
     const e=images[index-1];
@@ -155,37 +225,89 @@ export async function webDocument(expected,phase,spec){
     try{
       e.scrollIntoView({block:'center',behavior:'instant'});
       if(e.localName==='img')await Promise.race([e.decode(),wait(1700)]);
-      if(!current()||!visible(e)||!e.isConnected)throw Error();
-      const w=e.naturalWidth||e.width,h=e.naturalHeight||e.height;
-      if(!w||!h||w*h>32000000)throw Error();
+      if(!current()||!visible(e)||!e.isConnected)throw Error('TARGET_CHANGED');
+      const [w,h]=dimensions(e);
+      if(!w||!h||w*h>32000000||Math.max(w,h)>20000)throw Error('IMAGE_LIMIT');
       const ratio=Math.min(1,880/w,700/h);
       const copy=document.createElement('canvas');
       copy.width=Math.max(1,Math.round(w*ratio));copy.height=Math.max(1,Math.round(h*ratio));
-      copy.getContext('2d').drawImage(e,0,0,copy.width,copy.height);
-      const png=copy.toDataURL('image/png').split(',')[1];
-      if(!png||png.length>950000){pixels.push({index,problem:'IMAGE_LIMIT'});continue}
+      const sample=e.localName==='svg'?await vector(e,w,h):e;
+      const cx=copy.getContext('2d',{willReadFrequently:true});
+      const picture=()=>{
+        cx.clearRect(0,0,copy.width,copy.height);
+        cx.drawImage(sample,0,0,copy.width,copy.height);
+        const rgba=cx.getImageData(0,0,copy.width,copy.height).data;
+        let base=-1,changed=0,ink=0;
+        const words=new Uint32Array(rgba.buffer);
+        for(let k=0;k<words.length;k++){
+          if(rgba[k*4+3]>12)ink++;
+          if(base===-1)base=words[k];
+          if(base!==words[k])changed++;
+        }
+        if(Math.min(changed,ink)<8)return null;
+        return copy.toDataURL('image/png').split(',')[1];
+      };
+      let png=picture();
+      if(e.localName==='canvas'){
+        let stable=false;
+        const stop=performance.now()+1800;
+        for(let n=0;n<4&&performance.now()<stop;n++){
+          await wait(90);
+          if(!current()||!visible(e)||!e.isConnected)throw Error('TARGET_CHANGED');
+          const next=picture();
+          if(png&&png===next){stable=true;break}
+          png=next;
+        }
+        if(!stable&&png)throw Error('IMAGE_MOVING');
+      }
+      if(!png)throw Error('IMAGE_NOT_RENDERED');
+      if(png.length>950000)throw Error('IMAGE_LIMIT');
+      if(!current()||!visible(e)||!e.isConnected||dimensions(e).some((v,k)=>v!==[w,h][k]))throw Error('TARGET_CHANGED');
       pixels.push({index,width:copy.width,height:copy.height,png});
-    }catch(error){pixels.push({index,problem:error.name==='SecurityError'?'CROSS_ORIGIN_IMAGE':'IMAGE_UNAVAILABLE'})}
+    }catch(error){
+      const cleanError=['IMAGE_LIMIT','SVG_LIMIT','UNSUPPORTED_SVG','IMAGE_MOVING','IMAGE_NOT_RENDERED','TARGET_CHANGED'];
+      pixels.push({index,problem:error.name==='SecurityError'?'CROSS_ORIGIN_IMAGE':
+        cleanError.includes(error.message)?error.message:'IMAGE_UNAVAILABLE'});
+    }
   }
-  const tables=list(root,'table',120).filter(e=>!e.closest('nav,aside,form,footer')&&!e.querySelector('table')).slice(0,32);
+  // Start with the document's content region, then add any other eligible
+  // public examples. Keep the original indexes in the primary collection.
+  const tables=ordered('table').filter(e=>!e.closest('nav,aside,form,footer')&&!e.querySelector('table')).slice(0,32);
   const grids=tables.map((e,i)=>({index:i+1,caption:clean(e.caption?.innerText),rows:[...e.rows].filter(visible).length}));
   const data=[];
+  const grid=table=>{
+    const rows=[...table.rows];
+    if(!rows.length||rows.length>160)return {problem:'TABLE_LIMIT'};
+    const groups=[];
+    let parent=null,size=0,count=0;
+    for(const row of rows){
+      if(!visible(row))return {problem:'PARTIAL_TABLE'};
+      if(parent!==row.parentElement){parent=row.parentElement;groups.push([])}
+      const fields=[];
+      if(row.cells.length>48)return {problem:'TABLE_LIMIT'};
+      for(const cell of row.cells){
+        if(++count>3840)return {problem:'TABLE_LIMIT'};
+        if(!visible(cell)||cell.isContentEditable||
+           cell.querySelector('input,select,textarea,button,[contenteditable],[hidden],[aria-hidden=true],table,[inert]'))
+          return {problem:'UNSAFE_TABLE'};
+        const children=cell.querySelectorAll('*');
+        if(children.length>256)return {problem:'TABLE_LIMIT'};
+        if([...children].some(e=>!e.checkVisibility({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})))
+          return {problem:'PARTIAL_TABLE'};
+        const text=clean(cell.innerText,2049);
+        size+=text.length;
+        if(text.length>2048||size>96000)return {problem:'TABLE_LIMIT'};
+        const scope=cell.scope;
+        const role=cell.localName==='th'?(['col','row','colgroup','rowgroup'].includes(scope)?scope:'th'):'td';
+        fields.push([text,cell.rowSpan,cell.colSpan,role]);
+      }
+      groups.at(-1).push(fields);
+    }
+    return {groups};
+  };
   for(const index of spec.tables||[]){
     const table=tables[index-1];
-    if(!table){data.push({index,problem:'TABLE_NOT_FOUND'});continue}
-    const records=[...table.rows].filter(visible);
-    const rows=[];
-    let problem;
-    for(const r of records.slice(0,80)){
-      const cells=[...r.cells].filter(visible);
-      if(!cells.length)continue;
-      if(cells.length>16||cells.some(c=>c.querySelector('input,select,textarea,button,[contenteditable],[hidden],[aria-hidden=true]'))){problem='UNSAFE_TABLE';break}
-      const strings=cells.map(c=>clean(c.innerText,180));
-      if(cells.some(c=>c.rowSpan!==1||c.colSpan!==1))problem='MERGED_CELLS';
-      if(problem)break;
-      rows.push(strings);
-    }
-    data.push(problem?{index,problem}:{index,rows,truncated:records.length>80});
+    data.push(table?{index,...grid(table)}:{index,problem:'TABLE_NOT_FOUND'});
   }
   if(!current())return fail('TARGET_CHANGED');
   return {title:clean(document.title,200),heading:clean(list(document,'h1')[0]?.innerText,200),
@@ -288,7 +410,30 @@ async function browseOne(task,api,paired,live,windowId,clock){
         effect.effect='search_result';
       }
     }
+    const form=async(phase,steps=[])=>{
+      const t=await guard();
+      assert(!t.pendingUrl&&t.url===expected&&t.status==='complete'&&clock.now()<deadline,'TAB_CHANGED');
+      const target={tabId:tab.id,documentIds:[docId]};
+      check();
+      if(phase==='apply')sent=true;
+      const frames=await api.scripting.executeScript({target,func:formDocument,args:[expected,phase,steps]});
+      const frame=frames?.[0];
+      assert(!changed&&frames?.length===1&&frame.frameId===0&&frame.documentId===docId&&frame.result,'DOCUMENT_CHANGED');
+      check();
+      return frame.result;
+    };
+    if(task.steps||task.catalog){
+      await inject('pin');
+      if(task.steps){
+        const workflow=await performSteps(task.steps,form,clock,deadline);
+        effect={effect:'sequence',sent:workflow.receipts.some(r=>r.delivery==='sent'),workflow};
+      }
+    }
     const report=await inject('inspect');
+    if(task.catalog){
+      report.catalog=await form('catalog');
+      if(report.catalog.problem)throw Error(report.catalog.problem);
+    }
     const end=await guard();
     assert(!end.pendingUrl&&end.status==='complete'&&end.url===expected,'TAB_CHANGED');
     assert(clock.now()<deadline,'PAGE_TIMEOUT');
@@ -315,7 +460,7 @@ export async function explore(tasks,api,paired,live,windowId,clock=timer){
   tasks.forEach(taskSpec);
   const sites=[...new Set(tasks.map(t=>siteOf(t.url)))];
   assert(new Set(tasks.map(t=>t.url)).size===tasks.length&&
-    tasks.filter(t=>t.action).length<=1&&tasks.reduce((n,t)=>n+(t.images?.length||0),0)<=3,
+    tasks.filter(t=>t.action||t.steps).length<=1&&tasks.reduce((n,t)=>n+(t.images?.length||0),0)<=3,
     'CHECK_WEB_TASK');
   await permit(sites,paired,api);
   assert(live(),'DISCONNECTED');

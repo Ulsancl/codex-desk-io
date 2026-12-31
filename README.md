@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v65는 한 임시 탭에서 최대 12단계의 조작을 이어갑니다.** 공개 사이트에서 보이는 이름과 섹션을 확인하고, 탭과 펼침 영역을 조작하거나 빈 양식에 시험값을 넣어 확인합니다. 병합 표는 셀과 병합 범위를 보존하고, 선택한 그림은 로컬에서 문자를 판독할 수 있습니다. [동작과 확인 방법](skills/jarvis-io/references/web-flow.md)과 [v64 비교 기록](bench/web-v65.md)을 확인하세요.
+
 **v64는 Chrome에서 검색하고, 펼침 버튼과 탭을 조작하고, 실제 그림과 표를 읽습니다.** [동작 범위와 로그인 인계](skills/jarvis-io/references/web-interaction.md)에서 확장 22.0.0과 사용자 인증 절차를 확인하세요. [실제 비교 기록](bench/web-v64.md)에 검색부터 Excel·Word 저장까지 측정한 시간, 성공한 작업과 보류한 항목을 구분했습니다.
 
 **v63은 [선택형 Chrome 확장 21](skills/jarvis-io/references/https-access.md)에서 새 HTTPS 도메인의 공개 자료를 읽습니다.** 사용자가 Chrome에서 추가 권한을 한 번 허용하면 사이트를 매번 등록할 필요가 없습니다. 표가 없는 페이지의 문단, 제목, 그림 설명과 링크도 확인합니다. 이 권한은 로그인한 사이트까지 포함할 수 있어 기본으로 부여하지 않습니다. [검증 기록과 한계](bench/https-v63.md)를 확인하세요.
@@ -20,6 +22,7 @@
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 같은 페이지에서 여러 단계 조작, 양식 작성, 병합 표와 이미지 문자 판독 | [확장 23.1을 사용한 단계별 검증](skills/jarvis-io/references/web-flow.md) |
 | 공개 검색, 버튼 조작, 그림 판독, 로그인 인계 | [웹 조작 안내](skills/jarvis-io/references/web-interaction.md) · `chrome_explore`와 `chrome_login` |
 | 새 도메인의 공개 웹페이지나 표 읽기 | [선택 권한과 본문 판독](skills/jarvis-io/references/https-access.md) · `chrome_pages`, `chrome_access`, `chrome_tables` |
 | 처음 보는 앱에서 화면에 따라 다음 동작 선택 | [Codex가 화면을 보고 한 단계씩 조작](skills/jarvis-io/windows/references/desktop-scene.md) · `desktop_scene`, `desktop_step` |
