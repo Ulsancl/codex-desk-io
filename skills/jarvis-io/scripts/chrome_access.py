@@ -8,12 +8,20 @@ from local_files import decode,encode,require
 from page_bridge import public_url
 from evidence import label
 
-VERSION='21.0.0'
+VERSION='22.0.0'
+PREVIOUS='21.0.0'
+OPTIONAL=(PREVIOUS,VERSION)
+V21={
+    'auto-worker.mjs':'6686d7963525d5e7dde37c019c4afe65a0680439b263e60824c58c90804f7977',
+    'popup.mjs':'61735e0be8c3df9b48e36b5e67fd75befb840a983260fe013e8c8e95d7446d76',
+    'selection.mjs':'3e3722d169d133392c35b20e8780044449adc1974b017916b8be88725aeaf503',
+}
 BASE='20.2.0'
 ORIGIN='https://*/*'
 FILES={
     'access.mjs':'9925b05266ab0f1b5ea9cec76b137e4cfb7ef053ff6ce9ad6a0f3b4d795beac9',
-    'worker.mjs':'6e097d1de18108b21538c2218872a3906329f52047cac002cd567e3f76f01b51',
+    'interaction.mjs':'aa94acaf6dc5e04db1aaac8017e70f926a8bc885ba6b976508a84da4f7125676',
+    'worker.mjs':'f26d84747a4693a015ec7c90c3a5822b4ab3b1526a596cf9f0169d5ce0419918',
 }
 
 
@@ -26,11 +34,11 @@ def manifest(raw,version):
     old=encode(obj['version'])
     local=encode('http://127.0.0.1/*')
     extended=local+b','+encode(ORIGIN)
-    before=extended if obj['version']==VERSION else local
+    before=extended if obj['version'] in OPTIONAL else local
     require(raw.count(old)==1 and raw.count(before)==1,'CHECK_EXTENSION_ENCODING')
-    payload=raw.replace(old,encode(version)).replace(before,extended if version==VERSION else local)
+    payload=raw.replace(old,encode(version)).replace(before,extended if version in OPTIONAL else local)
     obj['version']=version
-    obj['optional_host_permissions']=['http://127.0.0.1/*']+([ORIGIN] if version==VERSION else [])
+    obj['optional_host_permissions']=['http://127.0.0.1/*']+([ORIGIN] if version in OPTIONAL else [])
     require(decode(payload)==obj,'CHECK_EXTENSION_ENCODING')
     return payload
 
@@ -43,7 +51,7 @@ def build(kit):
     return kit|{
         'manifest.json':manifest(encode(decode(kit['manifest.json'])),VERSION),
         'popup.mjs':kit['popup.mjs']+b'\n'+parts['access.mjs']+b'\naccessPanel(document,chrome);\n',
-        'auto-worker.mjs':b"import {readTable} from './selection.mjs';\n"+parts['worker.mjs']+
+        'auto-worker.mjs':b"import {readTable} from './selection.mjs';\n"+parts['worker.mjs']+b'\n'+parts['interaction.mjs']+
                           b'\nregister(chrome,readTable);\n',
     }
 

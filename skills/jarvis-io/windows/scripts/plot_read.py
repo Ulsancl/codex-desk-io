@@ -38,9 +38,11 @@ def _calibration(ticks,limit):
 
 def validate(spec,size):
     require(type(spec) is dict and {'kind','scale','ticks','samples'}<=spec.keys()<=
-            {'kind','scale','ticks','samples','baseline','orientation','tolerance','unit'},'BAD_PLOT')
+            {'kind','scale','ticks','samples','baseline','orientation','tolerance','unit','grid_lines'},'BAD_PLOT')
     kind=spec['kind']
     require(kind in ('bars','line') and spec['scale']=='linear','LINEAR_AXIS_REQUIRED')
+    require(type(spec.get('grid_lines',False)) is bool and
+            (kind=='bars' or 'grid_lines' not in spec),'BAD_PLOT')
     direction=spec.get('orientation','vertical')
     require(direction in ('vertical','horizontal'),'BAD_ORIENTATION')
     if 'unit' in spec:
@@ -110,6 +112,50 @@ def _bar(mask,base):
     return 'estimate',(Decimal(peak),Decimal(2),rect)
 
 
+def _grid_bar(mask,base):
+    """Allow narrow grid stripes across a solid bar. Never join large gaps,
+    use the reference to select a peak, or interpolate missing end points."""
+    box=mask.getbbox()
+    if not box:return 'not_found',None
+    x,y,r,b=box
+    width,height=r-x,b-y
+    if min(width,height)<5:return 'too_small',None
+    if x==0 or r==mask.width:return 'check_band',None
+    if y==0 or b==mask.height:return 'clipped',None
+    if min(abs(base-y),abs(base-b+1))>3:return 'baseline_mismatch',None
+    part=mask.crop(box)
+    columns,_=part.getprojection()
+    if 0 in columns:return 'ambiguous',None
+    raw=part.tobytes()
+    density=[raw.count(255,i*width,(i+1)*width) for i in range(height)]
+    # A tick label or a faint edge can contain a few pixels of the same
+    # colour. Only trim sparse fringe pixels outside the dense rectangle.
+    first=next((i for i,n in enumerate(density) if n*10>=width*8),height)
+    last=next((i for i in reversed(range(height)) if density[i]*10>=width*8),-1)
+    if last-first<4:return 'ambiguous',None
+    fringe=density[:first]+density[last+1:]
+    if max(fringe,default=0)*5>width or sum(fringe)*2>width:return 'ambiguous',None
+    raw=raw[first*width:(last+1)*width]
+    y,b=y+first,y+last+1
+    box=(x,y,r,b)
+    height=b-y
+    if min(abs(base-y),abs(base-b+1))>3:return 'baseline_mismatch',None
+    gap=lost=0
+    for row in range(height):
+        line=raw[row*width:(row+1)*width]
+        count=line.count(255)
+        if count*10>=width*8:
+            if line.rfind(255)-line.find(255)+1>count+1:return 'ambiguous',None
+            gap=0
+        else:
+            if row in (0,height-1) or count*5>width:return 'ambiguous',None
+            gap+=1
+            lost+=1
+            if gap>2 or lost*5>height:return 'ambiguous',None
+    peak=y if abs(y-base)>abs(b-1-base) else b-1
+    return 'estimate',(Decimal(peak),Decimal(3),box)
+
+
 def _line(mask):
     # Use a narrow sample column (or row for horizontal value axes). Reject
     # crossings, dashed gaps and thick bands instead of filling them in.
@@ -138,8 +184,9 @@ def _format(value):
     return '0' if display=='-0' else display
 
 
-def _measurement(mask,kind,baseline,calibration,sample):
-    state,result=_bar(mask,baseline) if kind=='bars' else _line(mask)
+def _measurement(mask,kind,baseline,calibration,sample,grid_lines=False):
+    measure=_grid_bar if grid_lines else _bar
+    state,result=measure(mask,baseline) if kind=='bars' else _line(mask)
     if result is None:return {'state':state},None
     pixel,spread,rect=result
     start,end,origin,slope=calibration
@@ -183,7 +230,7 @@ def inspect(image,spec,left,top,masks,check):
             sample=image.crop(region)
             if not vertical:sample=sample.transpose(Image.Transpose.TRANSPOSE)
             mask=_mask(sample,s['color'],spec.get('tolerance',16))
-            info,box=_measurement(mask,spec['kind'],spec.get('baseline'),axis,s)
+            info,box=_measurement(mask,spec['kind'],spec.get('baseline'),axis,s,spec.get('grid_lines',False))
             row.update(info)
             if box:
                 x,y,xx,yy=box
