@@ -26,7 +26,7 @@
       try{
         if(packet.challenge){
           port.postMessage(await send('start',packet));
-          message.textContent=document.body.dataset.status==='true'?'등록된 사이트의 접근 권한을 확인하고 있습니다.':'허용된 공개 표를 별도 탭에서 확인하고 있습니다.';
+          message.textContent=document.body.dataset.status==='true'?'확장 프로그램의 접근 권한을 확인하고 있습니다.':'허용된 공개 자료를 별도 탭에서 확인하고 있습니다.';
         }else{
           const result=await send('finish',packet);
           completed=true;

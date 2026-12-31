@@ -17,6 +17,7 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from page_bridge import page_data,public_url,reject_post
+import chrome_access as access
 
 WEB=HERE.parent/'web'
 PAIR='jarvis-pair.json'
@@ -79,35 +80,53 @@ def setup(folder,identifier,sites):
     return dict(configured=True,sites=allowed,requires_chrome_reload=True,connected=False)
 
 
-def load_config(folder):
+def load_config(folder,*,raw=False):
     config=decode(asset(folder/PAIR))
     require(type(config) is dict and set(config)=={'id','key','sites'} and
             re.fullmatch('[a-p]{32}',config['id']) and re.fullmatch('[0-9a-f]{64}',config['key'])
             and type(config['sites']) is list and 1<=len(config['sites'])<=8 and
             list(map(origin,config['sites']))==config['sites'],'CHECK_PAIR')
+    if not raw and decode(asset(folder/'manifest.json')).get('version')==access.VERSION:
+        from connection_check import local
+        require(local(folder,config)['files_verified'],'EXTENSION_FILES_DIFFER')
+        return config|dict(optional_https=True)
     return config
 
 
-def validate_requests(requests,sites):
+def validate_requests(requests,sites,*,optional=False):
     require(type(requests) is list and 1<=len(requests)<=3,'CHECK_COUNT')
     for entry in requests:
         require(type(entry) is dict and set(entry)=={'url','index'} and
                 type(entry['index']) is int and 1<=entry['index']<=30,'TABLE_NUMBER')
         url=public_url(entry['url'])
-        require('https://'+urlsplit(url).netloc in sites,'SITE_NOT_PAIRED')
+        if optional:access.url(url)
+        else:require('https://'+urlsplit(url).netloc in sites,'SITE_NOT_PAIRED')
     require(len({(e['url'],e['index']) for e in requests})==len(requests),'DUPLICATE_SELECTION')
     return requests
 
 
 class Exchange:
     def __init__(self,config,requests):
+        self.optional=config.get('optional_https') is True
         self.probe=type(requests) is dict and requests.get('op')=='status'
-        if self.probe:
+        self.access=type(requests) is dict and requests.get('op')=='access'
+        self.pages=type(requests) is dict and requests.get('op')=='pages'
+        if self.access or self.pages:
+            require(self.optional,'OPTIONAL_EXTENSION_REQUIRED')
+            if self.pages:
+                urls=requests.get('urls')
+                require(set(requests)=={'op','urls'} and type(urls) is list and 1<=len(urls)<=3 and
+                        all(access.url(u)==u for u in urls) and len(set(urls))==len(urls),'CHECK_PAGES')
+            else:require(set(requests)=={'op'},'BAD_STATUS_REQUEST')
+            self.requests=requests
+        elif self.probe:
             require(set(requests)=={'op','sites'} and type(requests['sites']) is list
-                    and 1<=len(requests['sites'])<=8 and all(site in config['sites'] for site in requests['sites'])
+                    and 1<=len(requests['sites'])<=8 and all(
+                        (access.url(site+'/')==site+'/' and origin(site)==site) if self.optional
+                        else site in config['sites'] for site in requests['sites'])
                     and len(set(requests['sites']))==len(requests['sites']),'SITE_NOT_PAIRED')
             self.requests=requests
-        else:self.requests=validate_requests(requests,config['sites'])
+        else:self.requests=validate_requests(requests,config['sites'],optional=self.optional)
         self.secret=bytes.fromhex(config['key'])
         self.extension=config['id']
         self.origins=tuple(config['sites'])
@@ -135,10 +154,20 @@ class Exchange:
                 and type(packet['mac']) is str and hmac.compare_digest(
                     self.mac('response',packet['body']),packet['mac']),'UNVERIFIED_RESPONSE')
         response=decode(packet['body'].encode())
+        require(type(response) is dict,'CHECK_RESPONSE')
         if set(response)=={'error'}:
             error=response['error']
             require(type(error) is str and re.fullmatch('[A-Z_]{2,50}',error),'CHECK_RESPONSE')
             self.error=error
+        elif self.access:
+            require(set(response)=={'version','https'} and response['version']==access.VERSION and
+                    type(response['https']) is bool,'CHECK_RESPONSE')
+            self.result=response
+        elif self.pages:
+            urls=self.requests['urls']
+            require(set(response)=={'pages'} and type(response['pages']) is list and
+                    len(response['pages'])==len(urls),'CHECK_RESPONSE')
+            self.result=[access.check_page(page,url) for page,url in zip(response['pages'],urls)]
         elif self.probe:
             require(type(response) is dict and set(response)=={'version','granted'} and
                     type(response['version']) is str and re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}',response['version'])
@@ -182,7 +211,7 @@ def receiver(exchange,timeout,cancelled=None):
                 self.send_error(404);return
             nonce=secrets.token_hex(20)
             page=('<!doctype html><html lang="ko"><meta charset="utf-8"><title>Jarvis IO</title>'
-                  '<body data-extension="'+exchange.extension+'" data-status="'+str(exchange.probe).lower()+'"><h1>Jarvis IO</h1>'
+                  '<body data-extension="'+exchange.extension+'" data-status="'+str(exchange.probe or exchange.access).lower()+'"><h1>Jarvis IO</h1>'
                   '<p>이 컴퓨터의 Chrome 확장과 연결하고 있습니다.</p><script nonce="'+nonce+'">'+js+'</script></body></html>')
             self.respond(page.encode(),'text/html',nonce)
         def do_POST(self):
@@ -248,6 +277,7 @@ def installation(exchange):
     root=home()
     config=load_config(root)
     require(config['id']==exchange.extension and tuple(config['sites'])==exchange.origins and
+            (config.get('optional_https') is True)==exchange.optional and
             hmac.compare_digest(bytes.fromhex(config['key']),exchange.secret),'CHROME_CONFIGURATION_CHANGED')
     result=local(root,config)
     require(result['files_verified'],'EXTENSION_FILES_DIFFER')
@@ -308,6 +338,11 @@ def main():
     init.add_argument('--extension',required=True)
     init.add_argument('--site',action='append',required=True)
     update=sub.add_parser('update',allow_abbrev=False)
+    update.add_argument('--optional-https',action='store_true')
+    access_status=sub.add_parser('access',allow_abbrev=False)
+    access_status.add_argument('--live',action='store_true',required=True)
+    pages=sub.add_parser('pages',allow_abbrev=False)
+    pages.add_argument('--url',action='append',required=True)
     action=update.add_mutually_exclusive_group()
     action.add_argument('--backups',action='store_true')
     action.add_argument('--restore')
@@ -327,6 +362,8 @@ def main():
         elif args.op=='update':
             from chrome_update import run
             answer=run(home(),args)
+        elif args.op in ('access','pages'):
+            answer=access.request(load_config(home()),None if args.op=='access' else args.url)
         elif args.op=='status':
             if args.diagnose:
                 from connection_check import diagnostic

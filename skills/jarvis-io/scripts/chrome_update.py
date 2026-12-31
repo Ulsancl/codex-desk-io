@@ -7,6 +7,7 @@ import re
 from tempfile import NamedTemporaryFile,TemporaryDirectory
 
 import chrome_link as link
+import chrome_access as access
 import connection_check
 from local_files import checked_path,decode,encode,read_local,require
 from run_state import exclusive
@@ -33,6 +34,8 @@ def mark(data):return sha256(data).hexdigest()
 
 
 def tag(raw,value):
+    if value==access.VERSION or decode(raw).get('version')==access.VERSION:
+        return access.manifest(raw,value)
     found=list(VERSION.finditer(raw))
     require(len(found)==1,'CHECK_EXTENSION_VERSION')
     a,b=found[0].span(1)
@@ -41,10 +44,10 @@ def tag(raw,value):
     return result
 
 
-def release():
+def release(optional=False):
     assets={name:link.asset(link.WEB/'extension'/name) for name in PUBLIC}
     require({k:mark(raw) for k,raw in assets.items()}==KIT,'UNRECOGNIZED_EXTENSION_PACKAGE')
-    return assets
+    return access.build(assets) if optional else assets
 
 
 def current(folder):
@@ -60,7 +63,7 @@ def current(folder):
 def versions(kit,raw,config):
     template=decode(kit[MANIFEST])
     live=decode(raw)
-    require(type(live) is dict and live.get('version') in (*OLD,template['version']),'BAD_EXTENSION_VERSION')
+    require(type(live) is dict and live.get('version') in (*OLD,access.BASE,template['version']),'BAD_EXTENSION_VERSION')
     hosts=live.get('host_permissions')
     allowed=[s+'/*' for s in config['sites']]
     require(type(hosts) is list and all(type(v) is str for v in hosts) and
@@ -68,12 +71,18 @@ def versions(kit,raw,config):
     expected=template|dict(version=live['version'],host_permissions=hosts,
           background={'service_worker':link.AUTO,'type':'module'},
           externally_connectable={'matches':['http://127.0.0.1/jarvis-io/*']})
+    if template['version']==access.VERSION and live['version']!=access.VERSION:
+        expected['optional_host_permissions']=['http://127.0.0.1/*']
     require(live==expected,'CHECK_EXTENSION_SCOPE')
     return live['version'],template['version']
 
 
-def known(scripts):
-    return all(mark(scripts[k])==connection_check._PRIOR[k] for k in ORDER)
+def fingerprints(version):
+    return KIT if version==access.BASE else connection_check._PRIOR
+
+
+def known(scripts,version=None):
+    return all(mark(scripts[k])==fingerprints(version)[k] for k in ORDER)
 
 
 def validate_ref(ref):
@@ -88,22 +97,23 @@ def backup(root,ref):
 def identity(folder,pair,manifest,prior,kit,latest):
     return mark(encode(['jarvis-chrome-v1',str(folder),mark(pair),
                         mark(tag(manifest,prior)),mark(tag(manifest,latest)),
-                        [connection_check._PRIOR[k] for k in ORDER],[mark(kit[k]) for k in ORDER]]))
+                        [fingerprints(prior)[k] for k in ORDER],[mark(kit[k]) for k in ORDER]]))
 
 
-def backups(folder):
+def backups(folder,optional=False):
     """Probe only the two exact names derivable from the current pairing. Never search other folders."""
     start=current(folder)
-    kit=release()
-    config=link.load_config(folder)
+    optional=optional or decode(start[MANIFEST]).get('version')==access.VERSION
+    kit=release(optional)
+    config=link.load_config(folder,raw=True)
     require(config==decode(start[link.PAIR]),'CHROME_CONFIGURATION_CHANGED')
     live,latest=versions(kit,start[MANIFEST],config)
     items=[]
-    for prior in OLD:
+    for prior in (*OLD,access.BASE) if optional else OLD:
         ref=identity(folder,start[link.PAIR],start[MANIFEST],prior,kit,latest)[:32]
         if not os.path.lexists(backup(folder,ref)):continue
-        forward=Change(folder,resume=ref)
-        reverse=Change(folder,restore=ref)
+        forward=Change(folder,resume=ref,optional=optional)
+        reverse=Change(folder,restore=ref,optional=optional)
         items.append(dict(backup_id=ref,prior_version=prior,
                           files_to_update=len(forward.files),files_to_restore=len(reverse.files)))
     require(current(folder)==start,'CHROME_CONFIGURATION_CHANGED')
@@ -118,10 +128,10 @@ def previous(folder,ref):
     require(read_local(root/LOCK,{'.lock'},1)==b'1','CHECK_EXTENSION_BACKUP')
     info=decode(link.asset(root/RECEIPT))
     require(type(info) is dict and set(info)=={'schema','prior','identity'} and type(info['schema']) is int
-            and info['schema']==1 and info['prior'] in OLD and type(info['identity']) is str
+            and info['schema']==1 and info['prior'] in (*OLD,access.BASE) and type(info['identity']) is str
             and info['identity'][:32]==ref,'CHECK_EXTENSION_BACKUP')
     scripts={k:link.asset(root/k) for k in ORDER}
-    require(known(scripts),'CHECK_EXTENSION_BACKUP')
+    require(known(scripts,info['prior']),'CHECK_EXTENSION_BACKUP')
     return info,scripts
 
 
@@ -133,13 +143,15 @@ def write_file(file,raw):
 
 
 class Change:
-    def __init__(self,folder,*,restore=None,resume=None):
+    def __init__(self,folder,*,restore=None,resume=None,optional=False):
         require(restore is None or resume is None,'CHOOSE_UPDATE_MODE')
         self.folder=checked_path(folder,directory=True)
         self.identity=self.folder.stat()
         self.start=current(self.folder)
-        self.kit=release()
-        config=link.load_config(self.folder)
+        require(type(optional) is bool,'CHECK_EXTENSION_SCOPE')
+        self.optional=optional or decode(self.start[MANIFEST]).get('version')==access.VERSION
+        self.kit=release(self.optional)
+        config=link.load_config(self.folder,raw=True)
         require(config==decode(self.start[link.PAIR]),'CHROME_CONFIGURATION_CHANGED')
         self.sites=len(config['sites'])
         manifest=self.start[MANIFEST]
@@ -153,7 +165,7 @@ class Change:
                 require(all(self.start[k]==self.kit[k] for k in ORDER),'CHECK_EXTENSION_FILES')
                 self.noop=True
                 return
-            require(known(self.start),'UNRECOGNIZED_EXTENSION_RELEASE')
+            require(known(self.start,self.version),'UNRECOGNIZED_EXTENSION_RELEASE')
             self.prior=self.version
             prior_files={k:self.start[k] for k in ORDER}
         else:
@@ -186,7 +198,7 @@ class Change:
     def check(self,expected):
         require(os.path.samestat(self.identity,checked_path(self.folder,directory=True).stat()) and
                 current(self.folder)==expected,'CHROME_CONFIGURATION_CHANGED')
-        require(release()==self.kit,'UNRECOGNIZED_EXTENSION_PACKAGE')
+        require(release(self.optional)==self.kit,'UNRECOGNIZED_EXTENSION_PACKAGE')
 
     def prepare_backup(self):
         if not os.path.lexists(self.backup):
@@ -208,7 +220,8 @@ class Change:
 
     def describe(self):
         status=dict(action=self.direction,current_version=self.version,site_count=self.sites,
-                    changes_permissions=False,changes_pairing=False,opens_browser=False,
+                    changes_permissions=self.optional and not self.noop,changes_pairing=False,opens_browser=False,
+                    optional_https=self.optional and self.direction!='restore',grants_requested=False,
                     active_version=None,approved_sites_checked=False,read_only=True)
         if self.noop:
             self.check(self.start)
@@ -255,11 +268,12 @@ class Change:
         self.check(expected)
         require(expected[link.PAIR]==self.start[link.PAIR],'CHROME_CONFIGURATION_CHANGED')
         local=connection_check.local(self.folder,link.load_config(self.folder))
-        require(local['files_verified'] and local['previous_release']==(self.direction=='restore'),
+        require(local['files_verified'] and local['disk_version']==decode(self.target[MANIFEST])['version'],
                 'CHECK_EXTENSION_FILES')
         return dict(status='verified',action=self.direction,read_only=False,opens_browser=False,
                     previous_version=self.version,disk_version=local['disk_version'],backup_id=self.ref,
-                    site_count=self.sites,files=self.files.copy(),changes_permissions=False,changes_pairing=False,
+                    site_count=self.sites,files=self.files.copy(),changes_permissions=self.optional,changes_pairing=False,
+                    optional_https=self.optional and self.direction!='restore',grants_requested=False,
                     active_version=None,approved_sites_checked=False,requires_chrome_reload=True)
 
 
@@ -267,6 +281,6 @@ def run(folder,args):
     require(type(args.apply) is bool and args.apply==(args.reviewed is not None),'UPDATE_REVIEW_REQUIRED')
     if getattr(args,'backups',False):
         require(not args.apply and args.restore is None and args.resume is None,'CHOOSE_UPDATE_MODE')
-        return backups(folder)
-    action=Change(folder,restore=args.restore,resume=args.resume)
+        return backups(folder,optional=getattr(args,'optional_https',False))
+    action=Change(folder,restore=args.restore,resume=args.resume,optional=getattr(args,'optional_https',False))
     return action.apply(args.reviewed) if args.apply else action.describe()

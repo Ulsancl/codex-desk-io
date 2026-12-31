@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v63은 [선택형 Chrome 확장 21](skills/jarvis-io/references/https-access.md)에서 새 HTTPS 도메인의 공개 자료를 읽습니다.** 사용자가 Chrome에서 추가 권한을 한 번 허용하면 사이트를 매번 등록할 필요가 없습니다. 표가 없는 페이지의 문단, 제목, 그림 설명과 링크도 확인합니다. 이 권한은 로그인한 사이트까지 포함할 수 있어 기본으로 부여하지 않습니다. [검증 기록과 한계](bench/https-v63.md)를 확인하세요.
+
 **v62는 [목록에 없는 앱에서 보이는 도구와 그림](skills/jarvis-io/windows/references/desktop-scene.md)을 Codex에 전달합니다.** 승인된 전경 창에서 체크박스, 라디오 항목, 탭, 버튼과 비어 있는 단일 입력란을 다룹니다. [실제 시험](bench/scene-v62.md)에서 모델이 차트 네 장을 보고 증가폭이 가장 큰 항목을 모두 골랐습니다. 시험 앱은 세 종류의 전용 Windows 창이었습니다.
 
 **v61은 [지정한 Word·Excel 파일을 직접 열고 이미 열린 창을 확인](skills/jarvis-io/windows/references/desktop-target.md)합니다.** 두 앱 열기와 표 판독, 탭 왕복, 새 연결에서의 검증, 시험 사본 종료까지 마친 세 번의 중앙값은 [16.291초](bench/target-v61.md)였습니다.
@@ -16,6 +18,7 @@
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 새 도메인의 공개 웹페이지나 표 읽기 | [선택 권한과 본문 판독](skills/jarvis-io/references/https-access.md) · `chrome_pages`, `chrome_access`, `chrome_tables` |
 | 처음 보는 앱에서 화면에 따라 다음 동작 선택 | [Codex가 화면을 보고 한 단계씩 조작](skills/jarvis-io/windows/references/desktop-scene.md) · `desktop_scene`, `desktop_step` |
 | 창 확인부터 실제 동작 검증까지 | [컴퓨터 제어 순서](skills/jarvis-io/windows/references/control-engine.md) |
 | 지정한 로컬 Word·Excel 파일 열기나 창 전환 | [문서 열기와 전환](skills/jarvis-io/windows/references/desktop-target.md) · `desktop_target`, `desktop_acquire` |

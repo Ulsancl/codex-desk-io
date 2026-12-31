@@ -22,6 +22,12 @@ def local(folder,config):
     target=decode(link.asset(folder/'manifest.json'))
     expected=decode(link.asset(source/'manifest.json'))
     version=target.get('version') if type(target) is dict else None
+    from chrome_access import VERSION
+    optional=version==VERSION
+    if optional:
+        from chrome_update import release
+        bundle=release(True)
+        expected=decode(bundle['manifest.json'])
     require(type(version) is str and re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}',version),
             'BAD_EXTENSION_VERSION')
     allowed=[site+'/*' for site in config['sites']]
@@ -33,12 +39,13 @@ def local(folder,config):
     background=target.get('background')==dict(service_worker=link.AUTO,type='module')
     local_only=target.get('externally_connectable')==dict(matches=['http://127.0.0.1/jarvis-io/*'])
     files={n:link.asset(folder/n) for n in (*link.ASSETS,link.AUTO)}
-    current={n:link.asset(source/n) for n in files}
+    current={n:bundle[n] if optional else link.asset(source/n) for n in files}
     code=files==current
     prior=version in ('20.0.0','20.1.0') and all(
         sha256(raw).hexdigest()==_PRIOR[n] if n in _PRIOR else raw==current[n] for n,raw in files.items())
     ready=hosts and background and local_only and base==tree and ((code and version==expected['version']) or prior)
     return dict(disk_version=version,packaged_version=expected['version'],code_matches=code,scope_matches=hosts,
+                optional_https_declared=optional and ready,all_https_granted=None,
                 local_receiver_matches=local_only,worker_declared=background,manifest_matches=base==tree,
                 previous_release=prior,extension_update_available=prior and ready,
                 files_verified=ready)
@@ -79,7 +86,7 @@ def diagnostic(folder,sites=None,*,live=False,cancelled=None):
             details['stage']='challenge_without_verified_reply'
         if code in ('REQUEST_CANCELLED','CANCELLED','ESC_STOPPED'):hint='STOPPED'
         elif code=='SITE_NOT_PAIRED':hint='CHECK_REQUESTED_ORIGINS'
-        elif code=='SITE_PERMISSION_REQUIRED':hint=code
+        elif code in ('SITE_PERMISSION_REQUIRED','HTTPS_ACCESS_REQUIRED'):hint=code
         elif details['stage']=='local_files':hint='CHECK_LOCAL_EXTENSION_FILES'
         elif code=='CHROME_WORKER_DISCONNECTED':hint='CHECK_PROFILE_AND_RELOAD_EXTENSION'
         else:hint='CHECK_CONNECTION'
