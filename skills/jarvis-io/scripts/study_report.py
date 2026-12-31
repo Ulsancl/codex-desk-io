@@ -166,6 +166,9 @@ def render(data):
                       '<small>열람일 '+src['accessed']+' &nbsp; 표 검증값 앞 12자리 '+src['sha256'][:12]+'</small></li>')
     blocks.append('</ol><p>같은 출처, 같은 주소 또는 동일한 표를 공유하면 하나의 근거로 묶었습니다. '
                   '행 번호는 머리글을 제외한 본문을 기준으로 하며 열은 왼쪽부터 1로 셉니다.</p>')
+    if any('table_group' in s for s in data['sources'].values()):
+        blocks.append('<p>행과 열의 순서나 공백만 다른 표는 보수적으로 같은 근거로 분류했습니다. '
+                      '원래 표와 입력 위치는 그대로 보존했습니다.</p>')
     if any('sum_of' in s for m in data['metrics'] for s in m['series']):
         blocks.append('<p>합계 옆의 합산 대상을 펼치면 포함하거나 제외한 항목을 볼 수 있습니다. '
                       '총량과 세부 항목의 관계는 조사 계획에서 지정합니다. 선택한 값이 빠지면 0으로 대체하지 않습니다.</p>')

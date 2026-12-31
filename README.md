@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v39는 [PDF 출력본](skills/jarvis-io/references/print-comparison.md)의 글자층과 화면 차이를 구별합니다.** Word 조사 보고서와 출력본을 함께 확인하거나 기준 PDF와 바뀐 위치를 비교할 수 있습니다. [실제 출력 14쪽 검사](bench/print-v39.md)
+**v40은 여러 표의 원출처와 [겹치지 않는 근거 수](skills/jarvis-io/references/source-coverage.md)를 확인합니다.** 반복 게시한 자료와 분모를 공유하는 비율을 구분합니다. [기존 조사 자료를 다시 확인한 결과](bench/source-groups-v40.md)
 
-**v38은 Excel에서 여러 시트의 집계·절댓값·반올림 수식을 [다시 계산해 확인](skills/jarvis-io/references/excel-verification.md)합니다.** [실제 Excel 시험](bench/excel-v38.md)에서 저장본 9개를 검산하고, 값과 수식 기록을 바꾼 별도 시험 파일도 검사했습니다.
+**v39는 [PDF 출력본](skills/jarvis-io/references/print-comparison.md)의 글자층과 화면 차이를 구별합니다.** Word 조사 보고서와 출력본을 함께 확인하거나 기준 PDF와 바뀐 위치를 비교할 수 있습니다. [실제 출력 14쪽 검사](bench/print-v39.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
@@ -23,6 +23,7 @@
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |
+| 저장된 수식이 맞는지 확인 | [Excel 함수 검산](skills/jarvis-io/references/excel-verification.md) · [실제 Excel 검증 결과](bench/excel-v38.md) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
 | 파일에 저장됐지만 기록이 빠진 위치 확인 | [앱을 실행하지 않고 중단 지점 대조](skills/jarvis-io/references/progress.md) |
 | 저장 직후 끊긴 편집창을 이어받기 | [인계 조건](skills/jarvis-io/references/editor-handoff.md) · [세 앱의 연속 장애 실측](bench/recovery-v34.md) |

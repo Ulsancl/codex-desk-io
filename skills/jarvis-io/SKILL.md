@@ -18,7 +18,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 |---|---|---|
 | 여러 단계의 로컬 파일 및 화면 분석 | [통합 실행 엔진](references/engine.md)의 `plan_goals` → `run_goals` 또는 `run --plan` → `run` | 로컬 자료 처리와 실제 앱 조작을 구분한다. |
 | 이미 승인한 공개 표 1~3개 | [자체 Chrome 연결](references/automatic-chrome.md)의 `chrome_tables` 또는 `chrome read` | 기존 탭을 열거하거나 매번 아이콘 클릭을 요구하지 않는다. |
-| 여러 사이트에서 표를 새로 수집해 비교 | [조사 계획](references/research-set.md)의 `research_set` 또는 `research` | URL과 표 번호를 검토한다. 사이트 수와 원출처 수, 새 수집과 재사용을 구분한다. |
+| 여러 사이트에서 표를 새로 수집해 비교 | [조사 계획](references/research-set.md)의 `research_set` 또는 `research` | URL과 표 번호를 검토한다. [사이트와 실제 근거 수](references/source-coverage.md), 새 수집과 재사용을 구분한다. |
 | 조사부터 실제 앱 저장까지 | [하나의 조사 작업](references/workflow.md)의 `study_workflow` 또는 `workflow` | 조사 범위와 문서 입력값을 각각 확인한다. `prepared`에서 자료를 검토한 뒤에만 앱을 연다. |
 | 처음 보는 표나 수집 후 추가 질문 | [원표 목록](references/catalog.md)의 `catalog` → `analyze` | 원문과 열람일을 확인한다. 기존 자료의 분석은 새 수집으로 표시하지 않는다. |
 | 단위와 기준, 분모가 다른 자료 | [자료 검산](references/study.md)의 `study` | 분자와 분모 위치를 보존한다. 재게시 자료는 동일한 근거로 묶는다. |

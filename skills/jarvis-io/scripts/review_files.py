@@ -16,6 +16,7 @@ import packet_guard
 import study
 import study_report
 import study_templates
+import source_groups
 
 ROLES={'evidence':('.json',6*MIB+1),'tables':('.json',16*MIB),'report':('.html',32*MIB),
        **{a:(ext,32*MIB) for a,(ext,_) in APPS.items()},
@@ -35,7 +36,7 @@ def positions(plan,raw,model):
     return dict(positions=n,formulas=output.formulas)
 
 
-def review(files,expected=None,cancelled=None,pages=None):
+def review(files,expected=None,cancelled=None,pages=None,minimum_sources=None):
     """Only use bindings explicitly supplied by the caller, never paths in a document."""
     begin=time.perf_counter()
     require(type(files) is dict and 'evidence' in files and (len(files)>1 or pages) and
@@ -43,6 +44,9 @@ def review(files,expected=None,cancelled=None,pages=None):
     require(expected is None or type(expected) is str and re.fullmatch('[0-9a-f]{64}',expected),'CHECK_RECEIPT')
     require(('word_pdf' not in files or 'word' in files) and
             ('reference_pdf' not in files or 'word_pdf' in files),'PAIR_WORD_PDF')
+    if minimum_sources is not None:
+        source_groups.minimum(dict(minimum_sources=minimum_sources))
+        require(pages or 'tables' in files,'ORIGINAL_TABLES_REQUIRED')
     roles=ROLES.copy()
     files=files.copy()
     if pages is not None:
@@ -57,6 +61,7 @@ def review(files,expected=None,cancelled=None,pages=None):
     total=0
     docs={}
     current='evidence'
+    coverage=None
     def check():require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
     def read(role):
         nonlocal current
@@ -92,6 +97,9 @@ def review(files,expected=None,cancelled=None,pages=None):
             recalculated=study.analyze(spec,sources,check)
             require(encode(data)==encode(recalculated),'RAW_EVIDENCE_MISMATCH')
             count=len(sources)
+        current='sources'
+        coverage=source_groups.summarize(data,stage='tables' if count else 'evidence',required=minimum_sources)
+        source_groups.enforce(coverage)
         if 'report' in paths:
             require(confirmed('report')==study_report.render(data),'REPORT_CHANGED')
         if set(paths)&APPS.keys():
@@ -124,12 +132,12 @@ def review(files,expected=None,cancelled=None,pages=None):
         reason=str(exc) if isinstance(exc,Problem) else safe_error(exc)
         result=dict(status='stopped',reason=reason,role=current,automatic_retry=False)
         if isinstance(exc,Problem):result['position']=exc.position
-    return result|dict(verified=result['status']=='verified',read_only=True,
+    return result|dict(verified=result['status']=='verified',read_only=True,coverage=coverage,
                        opens_browser=False,opens_app=False,ms=round((time.perf_counter()-begin)*1000,2))
 
 
 def from_mcp(req,cancelled=None):
-    require(type(req) is dict and 'evidence' in req and req.keys()<=ROLES.keys()|{'expected','pages'},
+    require(type(req) is dict and 'evidence' in req and req.keys()<=ROLES.keys()|{'expected','pages','minimum_sources'},
             'CHECK_REVIEW_FIELDS')
     pages=None
     if 'pages' in req:
@@ -144,7 +152,7 @@ def from_mcp(req,cancelled=None):
     files={k:v for k,v in req.items() if k in ROLES}
     require(all(type(path) is str and Path(path).is_absolute() for path in files.values()),
             'ABSOLUTE_BINDINGS_REQUIRED')
-    return review(files,req.get('expected'),cancelled,pages)
+    return review(files,req.get('expected'),cancelled,pages,source_groups.minimum(req))
 
 
 def main():
@@ -153,6 +161,7 @@ def main():
     for role in ROLES:
         if role!='evidence':p.add_argument('--'+role.replace('_','-'),action='append')
     p.add_argument('--expected',action='append')
+    p.add_argument('--minimum-sources',type=int,action='append')
     p.add_argument('--page',action='append',nargs=2,metavar=('ID','JSON'))
     args=p.parse_args()
     try:
@@ -167,7 +176,9 @@ def main():
         if args.page:
             pages=dict(args.page)
             require(len(pages)==len(args.page),'CHECK_PAGE_BINDINGS')
-        result=review(files,args.expected[0] if args.expected else None,pages=pages)
+        require(not args.minimum_sources or len(args.minimum_sources)==1,'CHECK_MINIMUM_SOURCES')
+        result=review(files,args.expected[0] if args.expected else None,pages=pages,
+                      minimum_sources=args.minimum_sources[0] if args.minimum_sources else None)
     except Exception as e:result=dict(status='rejected',reason=safe_error(e))
     sys.stdout.buffer.write(encode(result)+b'\n')
     return 0 if result['status']=='verified' else 2

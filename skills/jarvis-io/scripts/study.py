@@ -4,9 +4,9 @@ from collections import Counter
 from decimal import Decimal,localcontext
 from hashlib import sha256
 import re
-import unicodedata
 
-from evidence import as_date,label,schema,_groups
+from evidence import as_date,label,schema
+import source_groups
 from goal_graph import name
 from local_files import encode,MIB,require
 from page_bridge import page_data,public_url
@@ -31,7 +31,7 @@ STATES=('exact','one_origin','rounding','different','different_basis','missing',
 
 
 def clean(value):
-    return ' '.join(unicodedata.normalize('NFC',value).split())
+    return source_groups.normalized(value)
 
 
 def string(n):
@@ -233,6 +233,7 @@ def analyze(plan,pages,check=lambda:None):
         mark=sha256(encode([page['table']['headers'],page['table']['rows']])).hexdigest()
         require(v.get('sha256',mark)==mark,'TABLE_CHANGED')
         sources[k]=v|dict(sha256=mark,layout=page.get('layout',[]))
+    sources=source_groups.mark_copies(sources,pages,check)
     def columns(m):
         import study_ratio
         return [study_ratio.collect(m,s,pages) if 'relative_to' in s else
@@ -241,8 +242,7 @@ def analyze(plan,pages,check=lambda:None):
 
 
 def assemble(plan,sources,read_series,check):
-    groups=_groups([dict(id=k,origin=clean(v['origin']).casefold(),url=v['url'],
-                         local=dict(sha256=v['sha256'])) for k,v in sources.items()])
+    groups=source_groups.grouped(sources)
     result=[]
     tally=Counter()
     for m in plan['metrics']:

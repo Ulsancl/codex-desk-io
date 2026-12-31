@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='39.0.0'
+VERSION='40.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -130,7 +130,7 @@ TOOLS=[
          obj({'tables':{'type':'array','minItems':1,'maxItems':3,
                         'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
               'out':STR,'timing':TIMING},['tables','out']),False),
-    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Explicit absolute request file and output folder only. Inspect approved exact URLs and table numbers, then use reviewed from plan. Multiple origins require a live permission check. No site grants. verify is offline and no operation opens Office.',
+    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Absolute request file and output folder. Check approved URLs and table numbers, then use reviewed from plan. Multiple hosts require a live permission check. Coverage in plan is an estimate. Optional minimum_sources in the request or questions requires non-overlapping comparable sources. No grants. Verification is offline and no mode opens Office.',
          obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','analyze','verify-analysis']},
               'capture':{'type':'string','description':'For offline analyze and verify-analysis only. Absolute completed catalog directory.'},
               'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
@@ -153,6 +153,8 @@ TOOLS=[
              ['reference','actual']),True),
     tool('review_files','Offline read-only comparison of moved study evidence and selected outputs. Give absolute paths to the evidence and at least one matching raw table bundle, report or document. Optionally compare the study Word file with word_pdf and a separate reference_pdf. A previously retained expected receipt checks exact bytes regardless of path. No web, desktop or execution grants.',
          obj({'evidence':STR,'tables':STR,'report':STR,'excel':STR,'word':STR,'notepad':STR,'word_pdf':STR,'reference_pdf':STR,
+              'minimum_sources':{'type':'integer','minimum':2,'maximum':8,
+                    'description':'Require this many non-overlapping, same-basis readings per row. Requires original table files.'},
               'pages':{'type':'array','minItems':1,'maxItems':12,'items':obj({'id':STR,'path':STR},['id','path'])},
               'expected':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},['evidence']),True),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
@@ -205,7 +207,7 @@ def capabilities():
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
-                            'catalog':True,'offline_questions':True,'sum_of':True}
+                            'catalog':True,'offline_questions':True,'sum_of':True,'source_coverage':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False,'app_steps':True}
     result['compare_pdf']={'max_pages':16,'text_layer':True,'default_dpi':144,'annotations':False,'opens_app':False}
