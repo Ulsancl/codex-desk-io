@@ -76,8 +76,9 @@ def safe_label(value):
     return True
 
 
-def caption(client,item,info):
-    require(info.role in ROLES and client.refresh(item,info.pid)==info,'CONTROL_CHANGED')
+def caption(client,item,info,*,allow_text=False):
+    require((info.role in ROLES or allow_text and info.role=='text') and
+            client.refresh(item,info.pid)==info,'CONTROL_CHANGED')
     value=V()
     try:
         _invoke(item,23,(PV,),c.byref(value))
@@ -96,10 +97,11 @@ def _crop(box):
     return x,y,x+w,y+h
 
 
-def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read_state=state,remember=None):
+def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read_state=state,remember=None,
+             scene=None):
     target=b.target
     owner=b.calculator_content[1] if b.calculator_content else target.pid
-    allowed=area(b,args)
+    allowed=area(b,args) if scene is None else scene.area(b)
     x0,y0,_,_=target.bounds
     expose=args.get('labels',False)
     need_pixels=args.get('ocr',False) or args.get('preview',False)
@@ -140,11 +142,14 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
             with client.element(x,y) as hit:
                 observed=client.read(hit,owner)
                 if observed!=info:continue
-                if not info.enabled or not win.enabled(child):continue
-                name=read_label(client,hit,info) if expose else None
+                if scene is None and (not info.enabled or not win.enabled(child)):continue
+                name=read_label(client,hit,info) if expose and info.role!='image' else None
                 if child!=_hit(win,b,x,y):raise ValueError('HIT_CHANGED')
                 row=dict(role=info.role,box=[l-x0,t0-y0,r-l,d-t0],
-                         enabled=True,state=read_state(client,item,info))
+                         enabled=bool(info.enabled and win.enabled(child)),state=read_state(client,item,info))
+                if scene is not None:
+                    row['hit']=child
+                    row['native_handle']=info.native_hwnd
                 if name:row['label']=name
                 live.append((row,info,child))
         live.sort(key=lambda v:(v[0]['box'][1],v[0]['box'][0],v[0]['role']))
@@ -157,7 +162,10 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
                                          p.get('label')==row['label'])==1
                 safe.append(row)
         images=[]
-        if need_pixels and safe:
+        if scene is not None:
+            valid()
+            scene.capture(win,b,allowed,rows)
+        elif need_pixels and safe:
             valid()
             box=(allowed[0]-x0,allowed[1]-y0,allowed[2]-x0,allowed[3]-y0)
             frame=native.stable_frame(win,b,box)
@@ -172,7 +180,8 @@ def discover(win,b,args,*,provider=Automation,find=query,read_label=caption,read
             l,t0,r,d=info.bounds
             x,y=(l+r)//2,(t0+d)//2
             valid()
-            require(_hit(win,b,x,y)==child and win.enabled(child),'HIT_CHANGED')
+            require(_hit(win,b,x,y)==child and
+                    bool(info.enabled and win.enabled(child))==row['enabled'],'HIT_CHANGED')
             with client.element(x,y) as hit:
                 require(client.read(hit,owner)==info,'CONTROL_CHANGED')
                 if row.get('label'):

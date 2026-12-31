@@ -232,7 +232,8 @@ def check_action(binding,action):
             l,top,r,b=binding.client
             require(l<=t.bounds[0]+x<r and top<=t.bounds[1]+y<b,'OUTSIDE_CLIENT')
     elif action['op']=='type':
-        require(binding.focus_class in KEYS.get(t.app,set()),'UNVERIFIED_EDIT_FIELD')
+        require(binding.focus_class in KEYS.get(t.app,set()) or
+                t.app=='scoped_window' and binding.focus_class=='edit','UNVERIFIED_EDIT_FIELD')
         if t.app=='excel':
             require(not action['text'].lstrip().startswith(('=','+','-','@')),'FORMULA_BLOCKED')
     elif action['op'] in ('save','commit_cell','navigate'):
@@ -432,6 +433,16 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     require('paint_repeat' not in proof,'PAINT_REPEAT_ONLY')
     require('paint_live' not in proof,'PAINT_DRAWING_ONLY')
+    if 'empty_field' in proof or 'entry_digest' in proof:
+        require(proof.get('app')=='scoped_window' and 'empty_field' in proof and proof.get('image') and
+                'editor' not in proof and 'guard' not in proof and type(action) is dict and
+                action.get('op')=='type' and proof.get('entry_digest')==digest(action) and
+                all(x is None for x in (verify,handoff,click_guard,cell_guard,caret_request,drag_offer,finish_offer)),
+                'CHECK_EMPTY_FIELD')
+    elif proof.get('app')=='scoped_window':
+        require(click_guard is not None and 'control_state' in proof and 'guard_hit' in proof
+                and 'guard' in proof and 'image' in proof and handoff is None and verify is None,
+                'GUARDED_CLICK_REQUIRED')
     if 'viewport_guard' in proof:
         require(proof.get('editor') and proof.get('guard_hit') and proof.get('app') in ('word','excel')
                 and type(action) is dict and action.get('op')=='scroll' and
@@ -585,6 +596,10 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
                 raise ValueError('SCENE_CHANGED')
             time.sleep(.025)
     before=confirm_frame()
+    if 'empty_field' in proof:
+        from scene_field import verify_empty
+        verify_empty(win,b,proof['empty_field'])
+        valid()
     if (b.target.app in HANCOM or b.target.app in LIBREOFFICE) and action['op'] in MOUSE:
         # Some WPF controls are not drawn by PrintWindow. A stable black area
         # is not evidence that the real control beneath it is safe to click.
@@ -648,14 +663,14 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                     continue
             # A semantic plan owns the whole pause budget. Drop this proof
             # and let it read a new layout, even for a pre-dispatch race.
-            if 'control_state' in proof or 'viewport_guard' in proof or not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
+            if 'empty_field' in proof or 'control_state' in proof or 'viewport_guard' in proof or not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
                 raise
         else:
             try:
                 count=dispatch_reviewed(win,b,action,baseline,proof)
                 break
             except InputRace:
-                if 'control_state' in proof or 'viewport_guard' in proof:raise ValueError('USER_ACTIVE') from None
+                if 'empty_field' in proof or 'control_state' in proof or 'viewport_guard' in proof:raise ValueError('USER_ACTIVE') from None
                 if not control:raise
         # Only the known pre-dispatch branch can arrive here. A fresh frame must
         # still match the reviewed frame, process, editor, selection and caret.
