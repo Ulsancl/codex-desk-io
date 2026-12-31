@@ -116,7 +116,7 @@ def validate(plan,urls):
         count+=len(subjects)*len(specs)
         require(count<=4096,'REDUCE_STUDY')
         for s in specs:
-            schema(s,('page','key','field','unit','basis'),('axis','aliases','scale_words','suffix','label','relative_to'))
+            schema(s,('page','key','field','unit','basis'),('axis','aliases','scale_words','suffix','label','relative_to','sum_of'))
             require(name(s['page']) in sources,'UNKNOWN_PAGE')
             used.add(s['page'])
             require(type(s['unit']) is str and s['unit'] in UNITS,'INCOMPATIBLE_UNITS')
@@ -134,6 +134,10 @@ def validate(plan,urls):
             aliases=s.get('aliases',{})
             require(type(aliases) is dict and set(aliases)<=set(subjects),'UNKNOWN_ALIAS')
             for value in aliases.values():alias_path(value,s.get('axis','rows'))
+            if 'sum_of' in s:
+                import study_sum
+                count+=study_sum.validate(m,s)-len(subjects)
+                require(count<=4096,'REDUCE_STUDY')
     require(used==set(sources),'UNUSED_STUDY_SOURCE')
 
 
@@ -212,6 +216,13 @@ def compare(readings,specs,independent,rounding):
         return dict(status=state,spread=string(gap))
 
 
+def amounts(metric,series,table):
+    if 'sum_of' in series:
+        import study_sum
+        return study_sum.collect(metric,series,table)
+    return gather(metric,series,table)
+
+
 def analyze(plan,pages,check=lambda:None):
     validate(plan,{k:v.get('url') for k,v in pages.items()})
     sources={}
@@ -225,7 +236,7 @@ def analyze(plan,pages,check=lambda:None):
     def columns(m):
         import study_ratio
         return [study_ratio.collect(m,s,pages) if 'relative_to' in s else
-                gather(m,s,pages[s['page']]['table']) for s in m['series']]
+                amounts(m,s,pages[s['page']]['table']) for s in m['series']]
     return assemble(plan,sources,columns,check)
 
 

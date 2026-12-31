@@ -141,7 +141,8 @@ def prepare(data):
                 inputs.append(value)
                 cells.append(dict(cell=chr(66+j)+str(r),value=value))
                 different=len({v['unit'] for v in m['series']})>1 or len({v['basis'] for v in m['series']})>1
-                detail=different or 'label' in src or 'relative_to' in src or len({v['page'] for v in m['series']})<len(head)
+                detail=(different or 'label' in src or 'relative_to' in src or 'sum_of' in src
+                        or len({v['page'] for v in m['series']})<len(head))
                 tag=head[j] if detail else attribution(src,ids)
                 if ratios:snippets.append(display+('%' if m['unit']=='%' and reading['status']=='ok' else ''))
                 else:snippets.append(tag+' '+display)
@@ -162,6 +163,8 @@ def prepare(data):
             lines.append(('Normal',line))
             r+=1
         r+=2 if m.get('note') else 1
+    if any('sum_of' in s for m in data['metrics'] for s in m['series']):
+        lines.append(('Normal','합계에 포함한 항목과 제외한 항목은 함께 저장한 조사 보고서에서 확인할 수 있다.'))
     if any('relative_to' in s for m in data['metrics'] for s in m['series']):
         lines.append(('Normal','대괄호 속 숫자는 출처다. 나눗셈은 분자와 분모의 단위를 먼저 맞췄고, 백분율에는 100을 곱했다.'))
     if any(m['rounding'] for m in data['metrics']):lines.append(('Normal',meaning))

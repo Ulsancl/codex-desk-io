@@ -17,6 +17,8 @@ node jarvis.mjs run examples/study-goals.json --input mapping examples/study-map
 
 ## 실제 조사 계획
 
+총량과 하위 항목이 함께 나오면 [합산 항목 지정](study-sum.md)을 참고한다. `sum_of`로 계열별 합계를 구하고 `relative_to`로 그 합이 전체에서 차지하는 비율을 구할 수 있다.
+
 [목표 예제](https://github.com/Ulsancl/jarvis-io/blob/v21.0.0/examples/study-goals.json)의 각 `web` 목표에 승인받은 `url`과 표 파일의 `page` 별칭을 둔다. `study`의 `pages`는 출처 ID별 `web` 목표 ID를 가리킨다. `plan`은 [대조 계획](https://github.com/Ulsancl/jarvis-io/blob/v21.0.0/examples/study-map.json)의 파일 별칭이다. 입력 한도는 표 12개, 지표 32개, 지표당 항목 128개와 계열 2~8개, 전체 판독값 4,096개다.
 
 - `sources`에 출처별 `title`, 정확한 `url`, 자료를 처음 낸 기관이나 자료 묶음 `origin`, 열람일 `accessed`를 기록한다. 같은 자료를 옮겨 실은 페이지에는 같은 `origin`을 쓴다. 원자료의 독립성이 불분명하면 동일한 묶음으로 처리한다. 필요한 경우 `heading`과 `sha256`을 지정해 페이지 제목 또는 표 내용 변경 시 멈춘다. 표 해시는 전체 파일 대신 머리글과 행의 배열을 공백 없이 UTF-8 JSON으로 인코딩한 결과를 쓴다.

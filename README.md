@@ -8,14 +8,15 @@
 
 ## 시작하기
 
-**v32는 Word에서 여러 문단이나 표를 입력할 때 변경 기록을 확인하는 시간을 줄였습니다.** [Word 실측](bench/word-v32.md)에서 본문과 표 73곳의 전체 시간은 12.719초에서 9.673초로, 96문단은 9.018초에서 8.566초로 줄었습니다.
+**v33은 상위 항목과 세부 내역의 [중복 집계](skills/jarvis-io/references/study-sum.md)를 확인합니다.** 포함할 행을 지정하면 계산에 쓴 원래 위치와 제외한 항목을 보고서에 남깁니다. [실제 조사와 저장 결과](bench/aggregate-v33.md)
 
-**v31은 조사한 자료와 앱에서 저장한 문서를 [한 폴더에서 확인](skills/jarvis-io/references/workflow.md)합니다.** 조사 범위를 정하고, 작성할 값을 검토한 뒤 선택한 앱만 엽니다. [실제 Chrome·Excel·Word 3회](bench/workflow-v31.md)에서 213곳과 수식 39개를 대조했습니다.
+**v32는 Word에서 여러 문단이나 표를 입력할 때 변경 기록을 확인하는 시간을 줄였습니다.** [Word 실측](bench/word-v32.md)에서 본문과 표 73곳의 전체 시간은 12.719초에서 9.673초로, 96문단은 9.018초에서 8.566초로 줄었습니다.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
 | 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
+| 조사부터 저장본 검증까지 | [한 폴더에서 조사와 문서 작업](skills/jarvis-io/references/workflow.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |

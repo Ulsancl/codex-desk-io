@@ -5,7 +5,7 @@ import re
 from evidence import label,schema
 from goal_graph import name
 from local_files import require
-from study import UNITS,alias_path,gather,string
+from study import UNITS,alias_path,gather,string,amounts
 
 
 def validate(series,metric,sources,used):
@@ -47,7 +47,10 @@ def calculate(part,total,source_unit,target):
 def collect(m,s,pages):
     base=s['relative_to']
     unit=s['unit']
-    amounts=gather(dict(subjects=m['subjects'],unit=unit),s,pages[s['page']]['table'])
+    parts=amounts(dict(subjects=m['subjects'],unit=unit),s,pages[s['page']]['table'])
     ref=base|dict(aliases={'denominator':base['subject']})
     total=gather(dict(subjects=['denominator'],unit=unit),ref,pages[base['page']]['table'])[0]
-    return [calculate(observed,total,unit,m['unit']) for observed in amounts]
+    if 'sum_of' in s:
+        from study_sum import separate_total
+        for part in parts:separate_total(s,part,total)
+    return [calculate(observed,total,unit,m['unit']) for observed in parts]

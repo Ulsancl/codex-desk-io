@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='32.0.0'
+VERSION='33.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -192,7 +192,7 @@ def capabilities():
     result['engine']={'schema':1,'max_jobs':4,'file_goals':['study','compare','report','web','scene','percentages','confirm','find'],
                       'desktop_in_run':False}
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
-                            'catalog':True,'offline_questions':True}
+                            'catalog':True,'offline_questions':True,'sum_of':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,

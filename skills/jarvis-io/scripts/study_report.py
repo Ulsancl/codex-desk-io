@@ -45,8 +45,10 @@ def _number(value):
 
 def series_label(s,m,sources):
     if 'label' in s:return s['label']
+    if 'sum_of' in s:return '합계로 계산' if 'relative_to' in s else '항목 합계'
     if 'relative_to' in s:return '원문으로 계산'
     if any('relative_to' in v for v in m['series']):return '원문 표기'
+    if any('sum_of' in v for v in m['series']):return '원문 표기'
     if len({v['basis'] for v in m['series']})>1:return s['basis']
     if len({v['unit'] for v in m['series']})>1:
         return s['unit']+(' 환산' if s['unit']!=m['unit'] else ' 표기')
@@ -71,14 +73,39 @@ def attribution(series,ids):
     return base
 
 
+def _terms(reading,series):
+    chosen=reading['contributors']
+    excluded=len(reading['terms'])-chosen
+    title=f'합산 대상 {chosen}개'
+    if excluded:title+=f' · 제외 {excluded}개'
+    lines=[]
+    for term in reading['terms']:
+        value=term['reading']
+        role='포함' if term['included'] else '제외'
+        part=role+' · '+escape(term['name'])
+        if 'row' in value:
+            part+=' ('+str(value['row'])+'행 '+str(value['column'])+'열)'
+            part+=' · '+(escape(value['raw']) or '빈칸')+' '+escape(series['unit'])
+            if value.get('preceding'):
+                part+=' · 앞선 행 '+escape(' → '.join(value['preceding']))
+        else:part+=' · '+TITLES[value['status']]
+        lines.append('<small>'+part+'</small>')
+    return '<details><summary>'+title+'</summary>'+''.join(lines)+'</details>'
+
+
 def _cell(reading,series,ids):
     number=_number(reading['value']) if reading['status']=='ok' else TITLES[reading['status']]
     cell='<td class="number"><span class="num">'+number+'</span>'
+    if 'terms' in reading:cell+=_terms(reading,series)
     if 'part' in reading:
         detail=[]
         for role,key,src in [('분자','part',series),('분모','total',series['relative_to'])]:
             value=reading[key]
             caption=role+f' [{ids.index(src["page"])+1}] '
+            if 'terms' in value:
+                shown=_number(value['value'])+' '+escape(src['unit']) if value['status']=='ok' else TITLES[value['status']]
+                cell+='<small>'+caption+shown+'</small>'+_terms(value,src)
+                continue
             if 'row' not in value:
                 cell+='<small>'+caption+TITLES[value['status']]+'</small>'
                 continue
@@ -139,6 +166,9 @@ def render(data):
                       '<small>열람일 '+src['accessed']+' &nbsp; 표 검증값 앞 12자리 '+src['sha256'][:12]+'</small></li>')
     blocks.append('</ol><p>같은 출처, 같은 주소 또는 동일한 표를 공유하면 하나의 근거로 묶었습니다. '
                   '행 번호는 머리글을 제외한 본문을 기준으로 하며 열은 왼쪽부터 1로 셉니다.</p>')
+    if any('sum_of' in s for m in data['metrics'] for s in m['series']):
+        blocks.append('<p>합계 옆의 합산 대상을 펼치면 포함하거나 제외한 항목을 볼 수 있습니다. '
+                      '총량과 세부 항목의 관계는 조사 계획에서 지정합니다. 선택한 값이 빠지면 0으로 대체하지 않습니다.</p>')
     if any('relative_to' in s for m in data['metrics'] for s in m['series']):
         blocks.append('<p>비율은 분자와 분모의 단위를 맞춘 뒤 나누어 계산했습니다. 백분율은 그 값에 100을 곱합니다. '
                       '분모를 공유하는 두 값은 별개의 근거로 세지 않습니다. 표시 범위는 분자와 분모의 끝자리에서 각각 계산합니다.</p>')
