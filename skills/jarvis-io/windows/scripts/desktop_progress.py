@@ -43,6 +43,7 @@ def scope(target,model):
     # intentionally immaterial except where it changes an inferred action list.
     settings={'band':'top'} if getattr(model,'band',None)=='top' else {}
     if model.via:settings['via']=model.via
+    if model.previews:settings['preview_controls']=model.previews
     return dict(target=target,controls=model.targets,goals=model.goals,limit=model.limit,**settings,
                 settle=model.settle,actions=[asdict(item) for item in model.actions])
 

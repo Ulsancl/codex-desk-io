@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v54는 [여러 화면을 순서대로 확인](skills/jarvis-io/windows/references/intermediate-goals.md)합니다.** 처음과 끝이 같은 작업에도 중간 상태를 직접 확인해야 완료합니다. [Word와 Excel을 실제로 조작한 결과와 호출 시간](bench/intermediate-v54.md)
+**v55는 [중간에 확인할 항목만 이미지로 반환](skills/jarvis-io/windows/references/intermediate-goals.md)합니다.** Word와 Excel에서 실제 선택 표시 12건을 대조하고, 새 연결에서 과거 이미지를 반환하지 않는지 확인했습니다. [리본 선택 실측](bench/control-images-v55.md)
 
-**v53은 [Word·Excel의 리본 탭을 좁은 범위에서 찾습니다](skills/jarvis-io/windows/references/desktop-goal.md).** 같은 문서에서 실제 탭 탐색, 클릭, 재연결과 확인을 포함한 시간 중앙값이 Word는 66.3%, Excel은 24.9% 줄었습니다. [세 번씩 번갈아 실행한 비교](bench/ribbon-v53.md)
+**v54는 [여러 화면을 순서대로 확인](skills/jarvis-io/windows/references/intermediate-goals.md)합니다.** 처음과 끝이 같은 작업에도 중간 상태를 직접 확인해야 완료합니다. [Word와 Excel을 실제로 조작한 결과와 호출 시간](bench/intermediate-v54.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

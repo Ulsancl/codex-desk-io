@@ -60,16 +60,22 @@ class Model:
             self.targets[tag]=dict(v)
         self.goals=self.facts(goal) if goal is not None else {}
         self.via=[]
+        self.previews={}
         if via is not None:
             require(self.goals and actions is not None and type(via) is list and 1<=len(via)<=5,
                     'CHECK_INTERMEDIATE_GOALS')
             for item in via:
-                require(type(item) is dict and set(item)=={'id','goal'},'CHECK_INTERMEDIATE_GOALS')
+                require(type(item) is dict and {'id','goal'}<=item.keys()<={'id','goal','preview_controls'},
+                        'CHECK_INTERMEDIATE_GOALS')
                 tag=key(item['id'])
                 facts=self.facts(item['goal'])
                 require(facts!=self.goals and all(tag!=v for v,_ in self.via)
                         and all(facts!=v for _,v in self.via),'DUPLICATE_INTERMEDIATE_GOAL')
                 self.via.append((tag,facts))
+                if 'preview_controls' in item:
+                    from control_images import resolve
+                    self.previews[tag]=resolve(item['preview_controls'],facts,self.targets)
+                    require(sum(map(len,self.previews.values()))<=6,'CHECK_INTERMEDIATE_PREVIEW')
         self.actions=[]
         if actions is None:
             # A requested checkbox or selected item describes a single reversible

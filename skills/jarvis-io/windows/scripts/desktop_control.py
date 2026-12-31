@@ -238,7 +238,11 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     used=set()
     history=[]
     witnessed=[]
-    def remember(count):
+    images=[]
+    def remember(count,scene):
+        if count>len(witnessed) and model.previews:
+            from control_images import collect
+            images.extend(collect(driver,model,scene,len(witnessed),count,sum(len(v['png']) for v in images)))
         for index in range(len(witnessed),count):
             witnessed.append(dict(id=model.via[index][0],after_clicks=len(used)))
         if journal is not None and model.via:journal.reached=len(witnessed)
@@ -257,6 +261,8 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                 fields.setdefault('reason','DESKTOP_RECORD_UNAVAILABLE')
                 fields['needs_recheck']=True
             fields['checkpoint']=journal.summary()
+        if images and status=='verified':
+            fields.update(previews=images,preview_ids=[v['id'] for v in images])
         return dict(status=status,verified=status=='verified',state=values(screen),
                     confirmed=sum(1 for event in history if event['verified']),steps=history,
                     clicks=sum(1 for event in history if event['delivery']=='sent'),
@@ -283,7 +289,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                         continue
                     require(now()<cutoff,'GOAL_TIMEOUT')
                     require(screen==current,'INTERMEDIATE_GOAL_CHANGED')
-                    remember(count)
+                    remember(count,current)
                     if journal is not None:journal.save(history)
             route=model.route(screen,used,reached=len(witnessed))
             require(route is not None,'NO_VERIFIED_ROUTE')
@@ -344,7 +350,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
             after=confirm(gate,model,action.expect,cutoff,now,pause)
             event.update(verified=True,ms=round(1000*(now()-sent_at),3),**delta(screen,after))
             # confirm() has already seen the same scene twice since delivery.
-            if model.via:remember(model.advance(values(after),len(witnessed)))
+            if model.via:remember(model.advance(values(after),len(witnessed)),after)
             if journal is not None:journal.save(history)
             # A newly exposed duplicate must not inherit an earlier action.
             # The next decision starts from a complete query of the declared controls.
@@ -394,6 +400,8 @@ def plan(win,args,scope=None):
     if model.via:
         result['via_ids']=[name for name,_ in model.via]
         if route==[]:result['observed_via']=[dict(id=name,after_clicks=0) for name,_ in model.via]
+    if model.previews:
+        result['requested_previews']=[name+'.'+key for name,_ in model.via for key in model.previews.get(name,())]
     if args.get('preview') and screen:
         b=driver.current()
         frame=native.stable_frame(win,b)
@@ -408,7 +416,13 @@ def plan(win,args,scope=None):
     if route is None:
         result.update(status='stopped',reason='NO_VERIFIED_ROUTE',automatic_retry=False)
         return None,result
-    if not route:return None,result
+    if not route:
+        if model.previews:
+            from control_images import collect
+            previews=result.setdefault('previews',[])
+            previews.extend(collect(driver,model,screen,0,len(model.via),sum(len(v['png']) for v in previews)))
+            result['preview_ids']=[v['id'] for v in previews]
+        return None,result
     if 'checkpoint' in args:
         from desktop_progress import Journal
         driver.journal=Journal(args['checkpoint'],target,driver)
