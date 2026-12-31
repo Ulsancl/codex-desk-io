@@ -185,7 +185,8 @@ def analyze(args,cancelled=None):
                     require(read_local(questions_file,{'.json'},MIB)==original,'QUESTIONS_CHANGED')
                 check()
                 scope=(job.job,info['receipt'],str(questions_file),digest(original),digest(packed(data)))
-                delivery=analysis_delivery.Delivery(folder,args.mode,scope,check)
+                delivery=analysis_delivery.Delivery(folder,args.mode,scope,check,
+                                                    boundary=getattr(args,'analysis_boundary',None))
                 check_only=delivery.finished
                 def step(name):session.step('review_report' if name=='compose' and delivery.reused else name)
                 built=delivery.build(data,questions.get('prepare_documents',False),step)

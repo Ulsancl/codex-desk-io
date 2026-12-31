@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='46.0.0'
+VERSION='47.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -142,6 +142,7 @@ TOOLS=[
               'request':STR,'out':STR,'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
                   'items':{'type':'string','enum':['excel','word','notepad']}},
               'capture':STR,'questions':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
+              'recover_prepare_once':{'type':'boolean','description':'Optional one-time recovery of an offline follow-up preparation child. Include from plan. No new web or app activity.'},
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'recover_worker_once':BOOL,'recover_editor_once':BOOL,'timing':TIMING},
              ['mode','request','out','apps']),False),

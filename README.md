@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v46은 [기존 원표의 후속 분석](skills/jarvis-io/references/catalog.md) 중 실행기가 종료되면 준비하던 문서부터 이어갈 수 있습니다.** 이미 검증된 파일은 그대로 두고 남은 파일만 작성합니다. [여섯 시점의 실제 중단과 재개](bench/preparation-v46.md)
+**v47은 기존 원표로 보고서를 준비할 때 [한 번 자동 복구](skills/jarvis-io/references/prepare-watch.md)를 선택할 수 있습니다.** 처음 요청이 살아 있는 동안 중단된 준비 실행기의 진행 상황을 대조합니다. [한 요청 안의 18회 복구와 추가 비용](bench/supervisor-v47.md)
 
-**v45 배포본에는 [Chrome 확장 20.2.0](skills/jarvis-io/references/automatic-chrome.md)이 포함됩니다.** 요청한 사이트의 권한을 먼저 확인하고 같은 주소의 표를 함께 읽습니다. 사용 중인 확장은 자동 교체하지 않습니다. [기존 원표 재검증과 모의 시험의 범위](bench/chrome-v45.md)
+**v46은 [기존 원표의 후속 분석](skills/jarvis-io/references/catalog.md) 중 실행기가 종료되면 준비하던 문서부터 이어갈 수 있습니다.** 이미 검증된 파일은 그대로 두고 남은 파일만 작성합니다. [여섯 시점의 실제 중단과 재개](bench/preparation-v46.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

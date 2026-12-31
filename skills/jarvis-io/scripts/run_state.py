@@ -89,6 +89,9 @@ def badge(stage,done,total,elapsed):
     app,_,stage=stage.rpartition('/')
     text={'batch_open':'작업 사본 열기','batch_write':'입력 위치와 내용 대조','batch_save':'저장본 확인 중',
           'batch_return':'작업 창 대기 · 입력과 빈칸 재확인',
+          'review_capture':'수집 시점과 원표 대조','report_files':'보고서 파일 확인',
+          'publish':'검증한 보고서 정리','verify_receipt':'완료 기록 대조',
+          'recover_analysis':'보고서 준비 중단 · 남은 파일 복구',
           'batch_focus':'같은 작업 창이 준비되길 기다리는 중',
           'batch_recover':'앱 종료 감지 · 저장 위치 확인',
           'handoff':'저장 확인 · 다음 앱 준비',
