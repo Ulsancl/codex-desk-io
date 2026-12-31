@@ -71,6 +71,7 @@ class Store:
         self.produced=[]
         self.marker_rechecks=0
         self.opening_rechecks=0
+        self.focus_review={}
         self.clock=Phases()
         self.count=len(self.plan.items)
         self._final_audit=None
@@ -270,6 +271,7 @@ class Store:
         reused=self.state['stage']=='complete'
         if not reused:self.write('complete')
         return dict(status='verified',app=self.plan.app,positions=self.count,committed=self.count,formulas=formulas,
+                    **(dict(focus_review=self.focus_review.copy()) if self.focus_review else {}),
                     interrupted=self.interruption_counts(),
                     editor_handoffs=self.state.get('editor_handoffs',0),live_retained=self.state.get('retained',0),
                     recovered_save=self.state.get('recovered_save',0),opening_rechecks=self.opening_rechecks,

@@ -118,8 +118,10 @@ def replace_blanks(editor,doc,items,check):
         require(client.scalar(r,'Start')==start and client.scalar(r,'End')==end-1 and
                 field(client,r,'Text',separators)=='match','TARGET_NOT_EMPTY')
         editor.check()
-        _call(r,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),V,V,V),
-              member.value,c.byref(null),0x0409,4,c.byref(args),None,None,None)
+        from office_pause import dispatch
+        with dispatch('Text'):
+            _call(r,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),V,V,V),
+                  member.value,c.byref(null),0x0409,4,c.byref(args),None,None,None)
         editor.check()
         # Check the exact object we just wrote. The full paragraph block is
         # independently located and inspected again immediately before Save.

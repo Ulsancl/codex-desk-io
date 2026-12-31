@@ -53,9 +53,11 @@ def _invoke(obj,op,check,*,argument=None,ret=None):
             params.named=1
             params.names=c.cast(c.byref(named),V)
     check()
-    _call(obj,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),V,V,V),
-          member.value,c.byref(null),0x0409,flags[op],c.byref(params),
-          c.byref(ret) if ret is not None else None,None,None)
+    from office_pause import dispatch
+    with dispatch(op):
+        _call(obj,6,(c.c_long,c.POINTER(Guid),t.DWORD,t.WORD,c.POINTER(_Params),V,V,V),
+              member.value,c.byref(null),0x0409,flags[op],c.byref(params),
+              c.byref(ret) if ret is not None else None,None,None)
 
 
 class Book(Sheet):

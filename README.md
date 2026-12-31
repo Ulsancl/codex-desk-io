@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v43은 [복구 기록과 마지막 저장본](skills/jarvis-io/references/progress.md)을 대조합니다.** 저장 횟수나 사본 순서가 맞지 않으면 중단합니다. 같은 요청에서 이미 확인한 바이트의 해석 결과를 재사용합니다. [기록 378건과 세 문서 검증, 두 앱의 실제 종료 시험](bench/state-v43.md)
+**v44는 Excel과 Word 입력 중 [다른 창이 잠깐 앞으로 오면](skills/jarvis-io/references/office-pause.md) 같은 창이 돌아오기를 기다립니다.** 이미 실행한 편집이나 저장 명령은 다시 보내지 않습니다. [실제 창 전환 9회와 두 앱 종료 실측](bench/foreground-v44.md)
 
-**v42는 [완료된 조사로 후속 질문을 분석](skills/jarvis-io/references/catalog.md)하고 원표의 열람일을 표시합니다.** 실제 Excel과 Word가 열리면 전환 요청을 반복하지 않고 해당 문서가 준비될 때까지 기다립니다. [첫 시도와 수정 후 세 차례 측정](bench/retained-v42.md)
+**v43은 [복구 기록과 마지막 저장본](skills/jarvis-io/references/progress.md)을 대조합니다.** 저장 횟수나 사본 순서가 맞지 않으면 중단합니다. 같은 요청에서 이미 확인한 바이트의 해석 결과를 재사용합니다. [기록 378건과 세 문서 검증, 두 앱의 실제 종료 시험](bench/state-v43.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

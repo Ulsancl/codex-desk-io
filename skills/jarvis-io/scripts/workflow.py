@@ -275,6 +275,7 @@ class Job:
                     verified_positions=report.get('verified_positions',report.get('verified_checkpoint')),
                     app_stage=report.get('app_stage',report.get('stage')),
                     opening_rechecks=report.get('opening_rechecks'),
+                    focus_review=report.get('focus_review'),
                     app_restarts=report.get('app_restarts'))
 
     def execute(self):
