@@ -42,6 +42,11 @@ CAPTURE_ADVICE={
     'TABLE_MISSING':'요청한 표가 나타나지 않았습니다. 페이지의 공개 표 구성을 확인하세요.',
     'PAGE_TIMEOUT':'선택한 페이지가 제시간에 준비되지 않았습니다. 수집 결과와 보류된 페이지를 구분하세요.',
     'SITE_PERMISSION_REQUIRED':'접근 권한을 확인하지 못한 사이트가 있습니다. 승인 범위를 확인하세요.',
+    'TAB_CHANGED':'작업용 탭이 선택되거나 다른 곳으로 이동했습니다. 사용자가 선택한 탭은 닫지 않습니다.',
+    'TAB_GUARD_UNAVAILABLE':'작업용 탭의 전환을 확인할 수 없어 열기 전에 중단했습니다.',
+    'TAB_CLEANUP_UNCONFIRMED':'작업용 탭이 닫혔는지 확인할 수 없습니다. 자료를 완료로 처리하지 않습니다.',
+    'DOCUMENT_CHANGED':'같은 주소의 문서가 바뀌었습니다. 앞선 판독과 섞지 않고 중단했습니다.',
+    'DOCUMENT_UNAVAILABLE':'브라우저에서 대상 문서를 식별할 수 없습니다.',
     'CHROME_WORKER_DISCONNECTED':'확장과의 연결이 끊겼습니다. 저장된 묶음과 현재 확장 상태를 먼저 확인하세요.',
 }
 

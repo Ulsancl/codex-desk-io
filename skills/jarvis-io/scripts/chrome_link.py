@@ -95,6 +95,7 @@ def validate_requests(requests,sites):
                 type(entry['index']) is int and 1<=entry['index']<=30,'TABLE_NUMBER')
         url=public_url(entry['url'])
         require('https://'+urlsplit(url).netloc in sites,'SITE_NOT_PAIRED')
+    require(len({(e['url'],e['index']) for e in requests})==len(requests),'DUPLICATE_SELECTION')
     return requests
 
 
