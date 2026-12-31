@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 from datetime import datetime
 import os
 from pathlib import Path
@@ -34,9 +35,17 @@ FINAL='complete.json'
 STUDY='study-research'
 PROOF='capture.json'
 HEX=re.compile('[a-f0-9]{64}')
+CAPTURE_ADVICE={
+    'TABLE_OVERVIEW':'이 페이지에 표가 있지만 현재 표시되지 않습니다. 공개 표가 실제로 보이는지 확인하세요.',
+    'TABLE_POSITION':'보이는 표의 순서가 요청과 다릅니다. 주소와 표 번호를 확인하세요.',
+    'TABLE_MISSING':'요청한 표가 나타나지 않았습니다. 페이지의 공개 표 구성을 확인하세요.',
+    'PAGE_TIMEOUT':'선택한 페이지가 제시간에 준비되지 않았습니다. 수집 결과와 보류된 페이지를 구분하세요.',
+    'SITE_PERMISSION_REQUIRED':'접근 권한을 확인하지 못한 사이트가 있습니다. 승인 범위를 확인하세요.',
+    'CHROME_WORKER_DISCONNECTED':'확장과의 연결이 끊겼습니다. 저장된 묶음과 현재 확장 상태를 먼저 확인하세요.',
+}
 
 
-def group(selections,maximum):
+def group(selections,maximum,*,by_page=False):
     """Retain request order in the evidence. Group repeated URLs when possible."""
     buckets={}
     for item in selections:buckets.setdefault(item['url'],[]).append(item)
@@ -44,7 +53,7 @@ def group(selections,maximum):
     current=[]
     for bucket in buckets.values():
         require(len(bucket)<=maximum,'KEEP_URL_TOGETHER')
-        if len(bucket)+len(current)>maximum and current:
+        if current and (by_page or len(bucket)+len(current)>maximum):
             groups.append(current)
             current=[]
         current.extend(bucket)
@@ -83,7 +92,7 @@ class Request:
         self.raw=read_local(self.path,{'.json'},MIB)
         data=decode(self.raw)
         schema(data,('schema','tables'),('study','catalog','max_tables','window_minutes','prepare_documents',
-                                      'require_agreement','minimum_sources'))
+                                      'require_agreement','minimum_sources','by_page'))
         self.minimum=source_groups.minimum(data)
         self.catalog='catalog' in data
         require(self.catalog!=('study' in data),'SELECT_CAPTURE_KIND')
@@ -116,7 +125,12 @@ class Request:
         require(len({(i['url'],i['index']) for i in self.items})==len(self.items),'DUPLICATE_SELECTION')
         self.sites=list(dict.fromkeys('https://'+urlsplit(url).netloc for url in urls.values()))
         require(len(self.sites)<=8,'SELECT_SITES')
-        self.groups=group(self.items,maximum)
+        self.by_page=data.get('by_page',False)
+        require(type(self.by_page) is bool,'CHECK_RESEARCH_OPTIONS')
+        self.groups=group(self.items,maximum,by_page=self.by_page)
+        sequence={src['key']:i for i,src in enumerate(self.items,1)}
+        self.layout=[dict(number=i,positions=[sequence[v['key']] for v in g],
+                          pages=len({v['url'] for v in g})) for i,g in enumerate(self.groups,1)]
         self.coverage=source_groups.summarize(bound,stage='plan',required=self.minimum)
         self.out=checked_path(args.out,directory=True,destination=not os.path.lexists(args.out))
         require(not self.path.is_relative_to(self.out),'SEPARATE_RESEARCH_FOLDER')
@@ -132,6 +146,7 @@ class Request:
     def describe(self):
         return dict(status='planned',opens_browser=False,opens_app=False,reviewed=self.job,
                     sources=len(self.items),sites=self.sites,groups=len(self.groups),
+                    by_page=self.by_page,capture_groups=self.layout,
                     prepare_documents=self.prepare,require_agreement=self.strict,window_seconds=self.window,
                     checks_live_permissions=len(self.sites)>1,catalog=self.catalog,coverage=self.coverage)
 
@@ -200,6 +215,7 @@ class Session:
         self.connection=None
         self.summary=None
         self.coverage=None
+        self.pending_sheet=None
         if not self.resume:publish(root/HEADER,self.seal)
         self.check()
 
@@ -363,17 +379,33 @@ class Session:
                     prepared=prepared,verified=True,read_only=self.verify)
 
     def run(self):
+        extra={}
+        active=None
         try:
             self.inspect()
-            if len(self.pages)<len(self.job.items):
-                cfg=self.connect()
-                for i in range(len(self.records),len(self.job.groups)):self.capture(cfg,i)
-            result=self.report()
+            with ExitStack() as stack:
+                if len(self.pages)<len(self.job.items):
+                    cfg=self.connect()
+                    if self.job.prepare:
+                        from study_templates import during_capture
+                        self.pending_sheet=stack.enter_context(during_capture(self.check))
+                    for i in range(len(self.records),len(self.job.groups)):
+                        active=i
+                        self.capture(cfg,i)
+                        active=None
+                result=self.report()
         except Exception as exc:
             self.step('blocked')
-            result=dict(status='stopped',reason=self.progress.reason or safe_error(exc),summary=self.summary,
+            if active is not None:extra['incomplete_group']=self.job.layout[active]
+            reason=self.progress.reason or safe_error(exc)
+            if reason in CAPTURE_ADVICE:extra['advice']=CAPTURE_ADVICE[reason]
+            result=dict(status='stopped',reason=reason,summary=self.summary,
                         automatic_retry=False)
-        return result|dict(permission_check=self.connection,completed_tables=len(self.pages),coverage=self.coverage,
+        finally:
+            if self.pending_sheet and self.clock.enabled:extra['sheet_overlap']=self.pending_sheet.timing()
+            self.pending_sheet=None
+        return result|extra|dict(permission_check=self.connection,completed_tables=len(self.pages),coverage=self.coverage,
+                           by_page=self.job.by_page,completed_groups=len(self.records),group_count=len(self.job.groups),
                            collected=len(self.pages)-self.reused,reused=self.reused,chrome_ms=self.browser_ms)
 
 

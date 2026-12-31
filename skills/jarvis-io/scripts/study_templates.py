@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
+from contextlib import contextmanager
 
 from batch_records import Plan,snapshot
 from local_files import MIB,encode,read_local,require
@@ -77,15 +79,77 @@ def _word(lines,sources,tables=None):
     return stream.getvalue()
 
 
-def _sheet(model):
+def node_program():
     node=os.environ.get('JARVIS_IO_NODE') or shutil.which('node')
     require(node and Path(node).is_absolute() and Path(node).name.lower() in ('node.exe','node'),'NODE_REQUIRED')
+    return node
+
+
+def _sheet(model):
+    node=node_program()
     with tempfile.TemporaryDirectory(prefix='jarvis-study-') as folder:
         p=subprocess.run([node,HERE/'study_book.mjs','--worker'],cwd=folder,timeout=60,
                          creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
                          input=encode(model),capture_output=True,shell=False)
         require(p.returncode==0,'STUDY_TEMPLATE_FAILED')
         return read_local(Path(folder)/TEMPLATES[0],{'.xlsx'})
+
+
+class PendingSheet:
+    """One worker per study. Do not send any payload before the study is validated."""
+    def __init__(self,worker,folder,check,started):
+        self.worker=worker
+        self.folder=folder
+        self.check=check
+        self.started=started
+        self.submitted=None
+        self.ended=None
+        self.open=True
+
+    def build(self,model):
+        require(self.open and self.submitted is None,'SHEET_WORKER_USED')
+        raw=encode(model)
+        require(0<len(raw)<=2*MIB,'REDUCE_STUDY_EXPORT')
+        self.check()
+        require(self.worker.poll() is None,'STUDY_TEMPLATE_FAILED')
+        self.submitted=time.perf_counter_ns()
+        try:self.worker.communicate(input=raw,timeout=60)
+        except (subprocess.TimeoutExpired,BrokenPipeError):
+            raise ValueError('STUDY_TEMPLATE_FAILED') from None
+        require(self.worker.returncode==0,'STUDY_TEMPLATE_FAILED')
+        self.check()
+        result=read_local(self.folder/TEMPLATES[0],{'.xlsx'})
+        self.ended=time.perf_counter_ns()
+        return result
+
+    def timing(self):
+        return dict(submitted=self.submitted is not None,completed=self.ended is not None,
+                    before_data_ms=round((self.submitted-self.started)/1e6,3) if self.submitted else None,
+                    after_data_ms=round((self.ended-self.submitted)/1e6,3) if self.ended else None)
+
+
+@contextmanager
+def during_capture(check):
+    """Prepare the local export runtime while the selected study reads public tables."""
+    check()
+    node=node_program()
+    with tempfile.TemporaryDirectory(prefix='jarvis-study-') as folder:
+        start=time.perf_counter_ns()
+        with subprocess.Popen([node,HERE/'study_book.mjs','--during-capture'],cwd=folder,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,shell=False) as worker:
+            pending=PendingSheet(worker,Path(folder),check,start)
+            try:yield pending
+            finally:
+                pending.open=False
+                if not worker.stdin.closed:
+                    try:worker.stdin.close()
+                    except BrokenPipeError:pass
+                # Time out only the private Node child created above. Never a desktop app.
+                try:worker.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    worker.kill()
+                    worker.wait()
 
 
 def display_precision(value):
@@ -186,11 +250,11 @@ def prepare(data):
     return plans,model,lines
 
 
-def build(plans,model,lines,check):
+def build(plans,model,lines,check,*,pending=None):
     from concurrent.futures import ThreadPoolExecutor
     check()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        book=pool.submit(_sheet,model)
+        book=pool.submit(pending.build if pending is not None else _sheet,model)
         doc=_word(lines,model['sources'],model.get('word_tables'))
         check()
         text=b'\r\n'*(len(plans['notepad']['items'])-1)
