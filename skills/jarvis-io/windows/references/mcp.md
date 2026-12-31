@@ -1,5 +1,7 @@
 # CLI 전용 Windows MCP
 
+[컴퓨터 제어 순서](control-engine.md)에서 현재 단계에 사용할 도구와 검증 기준을 확인한다. Word나 Excel 문서의 열기와 전환은 [`desktop_target`과 `desktop_acquire`](desktop-target.md)로 따로 검토한다. 이 계획으로 마우스나 키보드를 조작할 수 없다. `desktop_seek`는 문서 화면에서 글자를 찾고 `desktop_table`은 보이는 격자 표의 이름과 표시값을 읽는다.
+
 v50의 [도구 영역 탐색](control-map.md)은 원하는 컨트롤 이름을 모르는 경우에 사용한다. `desktop_scan`은 조회만 한다. 실제로 조작하려면 목표와 대상 검토를 별도로 거쳐야 한다.
 
 v49부터는 지원하는 앱에서 [조작 대상 이름과 목표 상태](desktop-goal.md)를 확인한 경우 `desktop_plan`과 `desktop_run`을 사용할 수 있다. 대상 위치만 아는 경우에는 기존 `observe`와 `act`가 적합하다. 두 방식의 실행 번호는 공유하지 않는다.
