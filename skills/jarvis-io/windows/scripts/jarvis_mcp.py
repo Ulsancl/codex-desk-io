@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='30.0.0'
+VERSION='31.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -32,7 +32,7 @@ def vec(n):
 def tool(name,description,schema,readonly):
     return {'name':name,'description':description,'inputSchema':schema,
             'annotations':{'readOnlyHint':readonly,'destructiveHint':not readonly,
-                           'idempotentHint':name=='health','openWorldHint':name in ('chrome_tables','research_set')}}
+                           'idempotentHint':name=='health','openWorldHint':name in ('chrome_tables','research_set','study_workflow')}}
 
 
 STR={'type':'string'}
@@ -136,6 +136,14 @@ TOOLS=[
               'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),
+    tool('study_workflow','Coordinate one approved Chrome study or existing catalog and an ordered list of private app copies. Absolute file paths only. Use plan, review the exact request, then prepare or resume-prepare with its digest. Inspect generated content and proposed documents separately. Only create or resume with the second reviewed digest and identical options. inspect and verify are offline. No grants, no secrets.',
+         obj({'mode':{'type':'string','enum':['plan','prepare','resume-prepare','inspect','create','resume','verify']},
+              'request':STR,'out':STR,'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
+                  'items':{'type':'string','enum':['excel','word','notepad']}},
+              'capture':STR,'questions':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
+              'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
+              'recover_worker_once':BOOL,'recover_editor_once':BOOL,'timing':TIMING},
+             ['mode','request','out','apps']),False),
     tool('review_files','Offline read-only comparison of moved study evidence and selected outputs. Give absolute paths to the evidence and at least one matching raw table bundle, report or document. A previously retained expected receipt checks exact bytes regardless of path. No web, desktop or execution grants.',
          obj({'evidence':STR,'tables':STR,'report':STR,'excel':STR,'word':STR,'notepad':STR,
               'pages':{'type':'array','minItems':1,'maxItems':12,'items':obj({'id':STR,'path':STR},['id','path'])},
@@ -185,6 +193,8 @@ def capabilities():
                       'desktop_in_run':False}
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
                             'catalog':True,'offline_questions':True}
+    result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
+                              'offline_verify':True,'automatic_grants':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
                             'verified_boundary_recovery':True,'live_editor_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
@@ -224,21 +234,25 @@ class Session:
         self.state='new'
         self.cancelled=None
         self.metrics=None
+        self.workflow_clock=None
 
     def discard(self):
+        self.workflow_clock=None
         self.pending=None
         self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.discard()
 
     def close(self):
+        self.workflow_clock=None
         self.pending=None
         self.baseline=None
         if getattr(self.win,'control',None):
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','research_set','review_files','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        preceding,self.workflow_clock=self.workflow_clock,None
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
             try:
@@ -246,6 +260,16 @@ class Session:
                     args=args.copy()
                     require(type(args.pop('timing')) is bool,'INVALID_TIMING')
                 result=self._call(name,args)
+                if self.metrics.enabled and name=='study_workflow':
+                    # Only an adjacent, successfully matched review can contribute a gap.
+                    # No authority is accepted from this timer. Each job validates its own digest.
+                    status=result.get('status')
+                    if (preceding and args.get('mode') in preceding[0] and args.get('reviewed')==preceding[1]
+                            and status in ('prepared','verified')):
+                        self.metrics.reviewed(preceding[2])
+                    if status in ('planned','prepared'):
+                        modes=('prepare','resume-prepare') if status=='planned' else ('create','resume')
+                        self.workflow_clock=(modes,result['reviewed'],time.perf_counter_ns())
             except BaseException:
                 self.discard()
                 raise
@@ -264,7 +288,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','research_set','review_files','plan_goals','run_goals','document_batch','document_set'):
+        if name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -282,6 +306,12 @@ class Session:
                 if name=='review_files':
                     from review_files import from_mcp as review_request
                     return review_request(args,self.cancelled)
+                if name=='study_workflow':
+                    from workflow import from_mcp as workflow_request
+                    control=getattr(self.win,'control',None)
+                    if control and args.get('mode') in ('prepare','resume-prepare','create','resume'):
+                        require(not control.stopped.is_set(),'ESC_STOPPED')
+                    return workflow_request(args,self.cancelled,timing=self.metrics.enabled)
                 if name=='research_set':
                     from research import from_mcp as research_request
                     control=getattr(self.win,'control',None)
@@ -506,7 +536,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','review_files','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','review_files','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -532,7 +562,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','review_files','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','review_files','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

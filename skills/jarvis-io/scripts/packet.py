@@ -27,6 +27,12 @@ HEADER='packet.json'
 SHA=re.compile('[0-9a-f]{64}')
 
 
+def watch_review(base,worker,editor):
+    if worker:base=digest(encode([base,'verified-boundary-once']))
+    if editor:base=digest(encode([base,'verified-editor-once']))
+    return base
+
+
 def files_match(folder,index):
     for name,mark in index.items():
         file=folder/name
@@ -80,8 +86,7 @@ class Packet:
         self.key=digest(encode(['jarvis-set-v1',str(self.source),str(self.out),digest(self.manifest),
                                 [[a,i.signature] for a,i in self.inputs.items()]]))
         self.reviewed=digest(encode([self.key,args.recover_app,args.close_copy,args.notepad_copy]))
-        if args.recover_worker_once:self.reviewed=digest(encode([self.reviewed,'verified-boundary-once']))
-        if args.recover_editor_once:self.reviewed=digest(encode([self.reviewed,'verified-editor-once']))
+        self.reviewed=watch_review(self.reviewed,args.recover_worker_once,args.recover_editor_once)
         self.header=encode(dict(schema=1,key=self.key,apps=apps,positions=self.counts))+b'\n'
         if args.mode in ('create','resume'):
             require(args.reviewed is not None,'PACKET_PLAN_REQUIRED')
@@ -99,7 +104,7 @@ class Packet:
                     total=self.total,save_every={a:i.plan.every for a,i in self.inputs.items()},
                     apps=list(self.inputs),recover_app=self.args.recover_app,close_copy=self.args.close_copy,
                     recover_worker_once=self.args.recover_worker_once,recover_editor_once=self.args.recover_editor_once,
-                    evidence=self.index['evidence.json'])
+                    evidence=self.index['evidence.json'],study_sha256=digest(self.manifest))
 
 
 def validate_file(path,expected,code):

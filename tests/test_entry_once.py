@@ -167,9 +167,9 @@ class AutoConnect(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'UNVERIFIED_RESPONSE'):
                 e.finish(dict(body=body,mac=e.mac('response',body)))
 
-    def test_only_the_two_chrome_tools_declare_external_access_and_writes(self):
+    def test_only_chrome_capable_tools_declare_external_access_and_writes(self):
         external=[item['name'] for item in TOOLS if item['annotations']['openWorldHint']]
-        self.assertEqual(external,['chrome_tables','research_set'])
+        self.assertEqual(external,['chrome_tables','research_set','study_workflow'])
         for name in external:
             tool=next(t for t in TOOLS if t['name']==name)
             self.assertFalse(tool['annotations']['readOnlyHint'])
