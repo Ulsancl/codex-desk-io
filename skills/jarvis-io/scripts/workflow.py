@@ -87,6 +87,8 @@ class Job:
         intent=research.Request(cfg)
         require(intent.raw==self.saved[self.request],'WORKFLOW_INPUT_CHANGED')
         self.origins=intent.sites
+        self.layout=intent.layout
+        self.by_page=intent.by_page
         self.tables=len(intent.items)
         self.requires_agreement=intent.strict
         self.coverage=intent.coverage
@@ -242,6 +244,8 @@ class Job:
     def stop(self,report):
         return dict(status='stopped',phase=self.stage,reason=report.get('reason','WORKFLOW_INCOMPLETE'),
                     automatic_retry=False,completed=report.get('completed',[]),coverage=report.get('coverage'),
+                    completed_groups=report.get('completed_groups'),incomplete_group=report.get('incomplete_group'),
+                    advice=report.get('advice'),
                     completed_tables=report.get('completed_tables'),app=report.get('app'),
                     position=report.get('position'),
                     verified_positions=report.get('verified_positions',report.get('verified_checkpoint')),
@@ -338,6 +342,7 @@ class Job:
         if self.operation=='plan':
             return dict(status='planned',reviewed=self.scope(),opens_browser=False,opens_app=False,
                         uses_capture=self.offline,sites=self.origins,tables=self.tables,
+                        by_page=self.by_page,capture_groups=self.layout,
                         apps=self.apps,options=self.options,require_agreement=self.requires_agreement,
                         coverage=self.coverage,capture_window_seconds=self.window)
         try:answer=self.execute()

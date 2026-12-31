@@ -93,15 +93,29 @@ export async function create(model){
   const out=await SpreadsheetFile.exportXlsx(book);
   await out.save(resolve('template.xlsx'));
 }
+// One empty initialization per explicitly requested real workbook. Never saved.
+async function initializeExport(){
+  const {Workbook,SpreadsheetFile}=await loadSheets();
+  const book=Workbook.create();
+  const sheet=book.worksheets.add('Ready');
+  sheet.getRange('A1').values=[['Ready']];
+  await SpreadsheetFile.exportXlsx(book);
+}
+
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   try{
-    if(process.argv[2]!=='--worker'||process.argv.length!==3)throw Error();
+    const early=process.argv[2]==='--during-capture';
+    if((!early&&process.argv[2]!=='--worker')||process.argv.length!==3)throw Error();
+    const ready=early?initializeExport().then(()=>true,()=>false):Promise.resolve(true);
     const data=[];let bytes=0;
     for await(const p of process.stdin){
       bytes+=p.length;
       if(bytes>2*1024*1024)throw Error();
       data.push(p);
     }
-    await create(JSON.parse(Buffer.concat(data).toString('utf8')));
+    if(bytes||!early){
+      if(!(await ready))throw Error();
+      await create(JSON.parse(Buffer.concat(data).toString('utf8')));
+    }
   }catch{process.stderr.write('STUDY_TEMPLATE_FAILED\n');process.exitCode=1}
 }

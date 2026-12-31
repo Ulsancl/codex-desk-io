@@ -1,5 +1,7 @@
 """Independent comparisons are about distinct inputs, not just different host names."""
 from copy import deepcopy
+from contextlib import nullcontext
+from unittest.mock import patch
 import itertools
 from pathlib import Path
 import random
@@ -173,7 +175,8 @@ class Scope(unittest.TestCase):
         r.plan.update(minimum_sources=2,prepare_documents=True)
         r.store()
         self.assertTrue(r.invoke('plan')['coverage']['meets_minimum'])
-        result=r.invoke('collect')
+        with patch('study_templates.during_capture',side_effect=lambda check:nullcontext(None)):
+            result=r.invoke('collect')
         self.assertEqual(result['reason'],'INSUFFICIENT_DISTINCT_SOURCES')
         self.assertEqual(result['coverage']['source_groups'],1)
         self.assertEqual(result['completed_tables'],2)

@@ -1,5 +1,6 @@
 """Isolated contracts for a coordinated study. No live browser, desktop or input."""
 from pathlib import Path
+from contextlib import nullcontext
 import sys
 import threading
 import unittest
@@ -29,6 +30,7 @@ class Workflow(unittest.TestCase):
         self.session=Session()
         self.addCleanup(self.session.close)
         self.enterContext(patch('study_templates._sheet',side_effect=sample.xml_book))
+        self.enterContext(patch('study_templates.during_capture',side_effect=lambda check:nullcontext(None)))
         self.enterContext(patch('run_state.Progress.__enter__',lambda p:p))
         self.writer=self.enterContext(patch('packet.batch.execute',side_effect=AssertionError('unexpected input')))
 
@@ -127,6 +129,8 @@ class Workflow(unittest.TestCase):
         key=self.call('plan')['reviewed']
         stop=self.call('prepare',reviewed=key)
         self.assertEqual((stop['completed_tables'],stop['reason']),(1,'CHROME_WORKER_DISCONNECTED'))
+        self.assertEqual(stop['incomplete_group']['positions'],[2])
+        self.assertEqual(stop['completed_groups'],1)
         self.assertFalse(self.docs.exists() or (self.root/workflow.READY).exists())
         ready=self.call('resume-prepare',reviewed=key)
         self.assertEqual(ready['status'],'prepared',ready)

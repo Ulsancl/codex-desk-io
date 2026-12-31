@@ -211,7 +211,7 @@ def write(data,goal,ctx,step):
                 assets[filename]=payload
             docs.verify(plans,assets)
         else:
-            assets.update(docs.build(plans,model,lines,ctx.check))
+            assets.update(docs.build(plans,model,lines,ctx.check,pending=getattr(ctx,'pending_sheet',None)))
     require(sum(map(len,assets.values()))<=20*MIB,'REDUCE_STUDY')
     proof={key:sha256(value).hexdigest() for key,value in assets.items()}
     assets['verified.json']=encode(proof)+b'\n'

@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v40은 여러 표의 원출처와 [겹치지 않는 근거 수](skills/jarvis-io/references/source-coverage.md)를 확인합니다.** 반복 게시한 자료와 분모를 공유하는 비율을 구분합니다. [기존 조사 자료를 다시 확인한 결과](bench/source-groups-v40.md)
+**v41은 같은 페이지의 표끼리 [따로 수집하고 진행 상황을 확인](skills/jarvis-io/references/capture-groups.md)할 수 있습니다.** 문서를 함께 준비할 때는 수치 전달에 앞서 서식 기능을 초기화합니다. [로컬 측정과 실시간 Chrome에서 중단된 사례](bench/capture-v41.md)
 
-**v39는 [PDF 출력본](skills/jarvis-io/references/print-comparison.md)의 글자층과 화면 차이를 구별합니다.** Word 조사 보고서와 출력본을 함께 확인하거나 기준 PDF와 바뀐 위치를 비교할 수 있습니다. [실제 출력 14쪽 검사](bench/print-v39.md)
+**v40은 여러 표의 원출처와 [겹치지 않는 근거 수](skills/jarvis-io/references/source-coverage.md)를 확인합니다.** 반복 게시한 자료와 분모를 공유하는 비율을 구분합니다. [기존 조사 자료를 다시 확인한 결과](bench/source-groups-v40.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
@@ -22,6 +22,7 @@
 | 합계 검산과 중복 확인 | [합산할 항목을 원표에서 직접 선택](skills/jarvis-io/references/study-sum.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
 | Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |
+| 복구 전후 PDF 및 Word 출력 대조 | [선택한 쪽의 글자와 픽셀 확인](skills/jarvis-io/references/print-comparison.md) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |
 | 저장된 수식이 맞는지 확인 | [Excel 함수 검산](skills/jarvis-io/references/excel-verification.md) · [실제 Excel 검증 결과](bench/excel-v38.md) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
