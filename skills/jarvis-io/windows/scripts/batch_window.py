@@ -149,6 +149,7 @@ class Window:
         self.proc=None
         self.pin=None
         self.initial=None
+        self.opened_title=None
         self.notepad_copy=notepad_copy
         self.marker_rechecks=0
         self.busy_observations=0
@@ -254,6 +255,7 @@ class Window:
                         and b.focus_class=='edit','NOTEPAD_NOT_ISOLATED')
             if self.plan.app=='excel':
                 require(b.target.pid==self.proc.pid and self.proc.poll() is None,'OFFICE_NOT_ISOLATED')
+            self.opened_title=b.target.title_digest
             self.owner=Owner(win,b.target.pid,b.process_start)
             self.pin=dict(hwnd=hwnd,pid=b.target.pid,started=b.process_start,focus=b.focus)
             self.binding()

@@ -313,6 +313,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                         worker.witness=notify.witness
                     report=batch.execute(worker,store,window)
                 require(report.get('status')=='verified','INCOMPLETE_DOCUMENT')
+                if store.focus_review:measurements.setdefault('focus_review',{})[app]=store.focus_review.copy()
                 if packet.step:require(packet_steps.closed(store),'CLOSE_UNCONFIRMED')
                 check()
                 record=seal(packet.out,store,write=True)
@@ -354,6 +355,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
             extra=dict(position=e.position) if isinstance(e,Problem) else {}
             if active:
                 store=stores[active]
+                if store.focus_review:measurements.setdefault('focus_review',{})[active]=store.focus_review.copy()
                 extra.update(verified_positions=store.state['committed'],app_stage=store.state['stage'],
                              opening_rechecks=store.opening_rechecks,app_restarts=store.state['restarts'])
             if args.timing and active and stores[active].clock.enabled:

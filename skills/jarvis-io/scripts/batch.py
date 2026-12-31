@@ -96,6 +96,61 @@ def confirm_saved_editor(args,store,ctx,editor,handoff,progress):
     event(args,store,'save_reconciled',locations=count)
 
 
+def write_interval(ctx,store,progress,args,editor,start,end,recovery):
+    plan=store.plan
+    profile=store.clock
+    s=store.state
+    def intent(item,run,offset):
+        ctx.check()
+        require(offset<=end,'SAVE_BOUNDARY_CHANGED')
+        require(ctx.owner.exit_code() is None,'APP_EXITED')
+        profile.mark('record')
+        amount=len(run.items) if run else 1
+        store.write('writing',attempted=offset,writes=s['writes']+amount,
+                    transfers=s.get('transfers',s['writes'])+1)
+        profile.mark('write')
+        locate(item)
+
+    location={}
+    def locate(item):
+        location.clear()
+        if plan.word_cells:
+            if type(item.position) is str:
+                from word_cells import parse_position
+                table,row,col=parse_position(item.position)
+                progress.stage=f'word_grid_{table}_{row}_{col}'
+                location.update(table=table,row=row,column=col)
+            else:
+                progress.stage='batch_write'
+                location.update(paragraph=item.position)
+        if plan.sheets:
+            ordinal=plan.sheets.index(item.worksheet)+1
+            progress.stage=f'sheet_write_{ordinal}_{len(plan.sheets)}'
+            location.update(sheet_index=ordinal)
+
+    def acknowledge(offset,amount):
+        store.acknowledged(offset)
+        progress.done=offset
+        event(args,store,'live_match',locations=amount,**location)
+        observe_point(args,store,ctx)
+
+    profile.mark('write')
+    if recovery is not None:
+        recovery.interval(start,end,intent,acknowledge)
+        return
+    offset=start
+    group=editor.writing(start,end) if plan.app=='word' else nullcontext(editor.write)
+    with group as write:
+        for item,run in editor.groups(start,end):
+            amount=len(run.items) if run else 1
+            offset+=amount
+            intent(item,run,offset)
+            if run:write(item,run)
+            else:write(item)
+            acknowledge(offset,amount)
+    require(offset==end,'MISSING_LOCATIONS')
+
+
 def edit(ctx,store,progress,args):
     import native
     s=store.state
@@ -141,56 +196,29 @@ def edit(ctx,store,progress,args):
             else:store.write('active')
             progress.stage='batch_write'
             event(args,store,'app_ready',**ctx.pin)
+            recovery=None
+            if plan.app in ('word','excel') and getattr(ctx,'proc',None) is not None and ctx.handoff is None:
+                from office_pause import Recovery
+                recovery=Recovery(ctx,editor)
             while s['committed']<store.count:
                 profile.mark('prepare')
                 start=s['committed']
                 end=min(store.count,start+plan.every)
                 between(store,progress)
                 progress.stage='batch_write'
-                native.indicate(win,ctx.binding(),'act')
-                offset=start
-                profile.mark('write')
-                group=editor.writing(start,end) if plan.app=='word' else nullcontext(editor.write)
-                with group as write:
-                    for item,run in editor.groups(start,end):
-                        ctx.check()
-                        location={}
-                        if plan.word_cells:
-                            if type(item.position) is str:
-                                from word_cells import parse_position
-                                table,row,col=parse_position(item.position)
-                                progress.stage=f'word_grid_{table}_{row}_{col}'
-                                location=dict(table=table,row=row,column=col)
-                            else:
-                                progress.stage='batch_write'
-                                location=dict(paragraph=item.position)
-                        if plan.sheets:
-                            ordinal=plan.sheets.index(item.worksheet)+1
-                            progress.stage=f'sheet_write_{ordinal}_{len(plan.sheets)}'
-                            location={'sheet_index':ordinal}
-                        amount=len(run.items) if run else 1
-                        offset+=amount
-                        require(offset<=end,'SAVE_BOUNDARY_CHANGED')
-                        require(ctx.owner.exit_code() is None,'APP_EXITED')
-                        profile.mark('record')
-                        store.write('writing',attempted=offset,writes=s['writes']+amount,
-                                    transfers=s.get('transfers',s['writes'])+1)
-                        profile.mark('write')
-                        if run:write(item,run)
-                        else:write(item)
-                        store.acknowledged(offset)
-                        progress.done=offset
-                        event(args,store,'live_match',locations=amount,**location)
-                        observe_point(args,store,ctx)
-                require(offset==end,'MISSING_LOCATIONS')
+                bound=recovery.read(ctx.binding,start,'prepare') if recovery else ctx.binding()
+                native.indicate(win,bound,'act')
+                write_interval(ctx,store,progress,args,editor,start,end,recovery)
                 profile.mark('pre_save')
-                editor.verify(start,end)
+                if recovery:recovery.read(lambda:editor.verify(start,end),end,'pre_save')
+                else:editor.verify(start,end)
                 between(store,progress)
                 store.write('saving')
                 event(args,store,'before_save')
                 progress.stage='batch_save'
                 profile.mark('save')
-                editor.save()
+                if recovery:recovery.save(end)
+                else:editor.save()
                 profile.mark('read_back')
                 data=verify_written(ctx,store,end)
                 # Publish an in-memory proof only after the actual save has
@@ -331,6 +359,7 @@ def _run(args,*,cancelled=None):
                             **store.clock.result(),
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
                             opening_rechecks=store.opening_rechecks,
+                            **(dict(focus_review=store.focus_review.copy()) if store.focus_review else {}),
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
     formulas=result['formulas']
     return result|plan.dimensions()|store.clock.result()|dict(formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),

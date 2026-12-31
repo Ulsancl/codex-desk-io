@@ -6,7 +6,7 @@ import math
 PHASES=frozenset({'prepare','open_editor','inspect','write','record','pre_save','save','read_back',
                   'checkpoint','reconcile','recover_editor','close_copy','publish','handoff_gap',
                   'reopen','connect','capture','verify_capture','validate','compare','compose','catalog',
-                  'review_report','review_catalog','verify_receipt','await_foreground'})
+                  'review_report','review_catalog','verify_receipt','await_foreground','focus_review'})
 
 
 class Phases:
