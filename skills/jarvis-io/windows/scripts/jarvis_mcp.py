@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='36.0.0'
+VERSION='37.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -136,8 +136,9 @@ TOOLS=[
               'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),
-    tool('study_workflow','Coordinate one approved Chrome study or existing catalog and an ordered list of private app copies. Absolute file paths only. Use plan, review the exact request, then prepare or resume-prepare with its digest. Inspect generated content and proposed documents separately. Only create or resume with the second reviewed digest and identical options. inspect and verify are offline. No grants, no secrets.',
-         obj({'mode':{'type':'string','enum':['plan','prepare','resume-prepare','inspect','create','resume','verify']},
+    tool('study_workflow','Coordinate one approved Chrome study or existing catalog and an ordered list of private app copies. Absolute file paths only. Use plan, review the exact request, then prepare or resume-prepare with its digest. Inspect generated content and proposed documents separately. Only create or resume with the second reviewed digest and identical options. To execute just one approved app after closing its private copy, use mode step with the exact step_app and reviewed in next_step. checkpoint is partial. inspect and verify are offline. No grants, no secrets.',
+         obj({'mode':{'type':'string','enum':['plan','prepare','resume-prepare','inspect','create','resume','step','verify']},
+              'step_app':{'type':'string','enum':['excel','word','notepad']},
               'request':STR,'out':STR,'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
                   'items':{'type':'string','enum':['excel','word','notepad']}},
               'capture':STR,'questions':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
@@ -161,8 +162,9 @@ TOOLS=[
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'recover_editor_once':{'type':'boolean','description':'With explicit authorization only, include in both plan and create with the same new out folder and options. Keep an already verified editor after one worker loss, without resending acknowledged input.'},
               'timing':TIMING},['mode','request','source']),False),
-    tool('document_set','Review and run an ordered set of authorized private study copies. Use absolute source and out folders, list each approved app once, inspect the prepared data and plans, then pass reviewed from plan to create or resume with identical options. Rechecks finished apps. Only confirmed abnormal app exits may reopen within recover_app per app. verify never opens an app. No secrets.',
+    tool('document_set','Review and run an ordered set of authorized private study copies. Use absolute source and out folders, list each approved app once, inspect the prepared data and plans, then pass reviewed from plan to create or resume with identical options. Rechecks finished apps. With close_copy, step_app restricts plan and execution to one named app in sequence. Only confirmed abnormal app exits may reopen within recover_app per app. verify never opens an app. No secrets.',
          obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'source':STR,'out':STR,
+              'step_app':{'type':'string','enum':['excel','word','notepad']},
               'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
                       'items':{'type':'string','enum':['excel','word','notepad']}},
               'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
@@ -199,9 +201,9 @@ def capabilities():
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
                             'catalog':True,'offline_questions':True,'sum_of':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
-                              'offline_verify':True,'automatic_grants':False}
+                              'offline_verify':True,'automatic_grants':False,'app_steps':True}
     result['document_progress']={'read_only':True,'batch':True,'study_set':True,'opens_app':False}
-    result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
+    result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,'app_steps':True,
                             'verified_boundary_recovery':True,'live_editor_handoff':True,'verified_save_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,'word_table_cells':True,
@@ -270,12 +272,15 @@ class Session:
                     # Only an adjacent, successfully matched review can contribute a gap.
                     # No authority is accepted from this timer. Each job validates its own digest.
                     status=result.get('status')
-                    if (preceding and args.get('mode') in preceding[0] and args.get('reviewed')==preceding[1]
-                            and status in ('prepared','verified')):
-                        self.metrics.reviewed(preceding[2])
+                    if (preceding and (args.get('mode'),args.get('reviewed')) in preceding[0]
+                            and status in ('prepared','checkpoint','verified')):
+                        self.metrics.reviewed(preceding[1])
+                    offers=[]
                     if status in ('planned','prepared'):
                         modes=('prepare','resume-prepare') if status=='planned' else ('create','resume')
-                        self.workflow_clock=(modes,result['reviewed'],time.perf_counter_ns())
+                        offers.extend((mode,result['reviewed']) for mode in modes)
+                    if result.get('next_step'):offers.append(('step',result['next_step']['reviewed']))
+                    if offers:self.workflow_clock=(offers,time.perf_counter_ns())
             except BaseException:
                 self.discard()
                 raise
@@ -317,7 +322,7 @@ class Session:
                 if name=='study_workflow':
                     from workflow import from_mcp as workflow_request
                     control=getattr(self.win,'control',None)
-                    if control and args.get('mode') in ('prepare','resume-prepare','create','resume'):
+                    if control and args.get('mode') in ('prepare','resume-prepare','create','resume','step'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
                     return workflow_request(args,self.cancelled,timing=self.metrics.enabled)
                 if name=='research_set':

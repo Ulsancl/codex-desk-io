@@ -65,7 +65,7 @@ export async function doctor({quick=false}={}){
       offlineReview:has(here,['review_files.py','packet_guard.py','study_ratio.py','study_templates.py','batch_records.py','batch_formula.py']),
       phaseTiming:has(here,['phase_clock.py','batch.py','packet.py','research.py']),
       wordTables:has(here,['word_cells.py','batch_records.py','study_word_tables.py'])&&has(desktop,['word_grid.py','batch_office.py','word_runs.py','word_revisions.py']),
-      documentSet:has(here,['packet.py','packet_guard.py','packet_watch.py','watch_channel.py','editor_watch.py','recovery.py','batch.py','batch_store.py','run_state.py','state_write.py']),
+      documentSet:has(here,['packet.py','packet_guard.py','packet_steps.py','packet_watch.py','watch_channel.py','editor_watch.py','recovery.py','batch.py','batch_store.py','run_state.py','state_write.py']),
       chromeBridge:has(here,['page_bridge.py','chrome_link.py','connection_check.py'])&&has(home,['web/extension/auto-worker.mjs','web/auto/handoff.js','web/extension/manifest.json','web/extension/popup.mjs','web/extension/selection.mjs']),
       apps:has(here,['apps.mjs','runtime.mjs']),
       diff:has(here,['difference.mjs','difference_input.py','picture.py'])&&has(desktop,['changes.mjs']),

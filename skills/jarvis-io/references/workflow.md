@@ -1,5 +1,7 @@
 # 한 폴더에서 조사하고 여러 문서 저장하기
 
+연결 제한이 짧으면 [앱 한 개씩 작성하는 방법](steps.md)을 확인한다. 앱 하나를 작성한 뒤의 `checkpoint`와 전체 검증이 끝난 `verified`를 구분한다.
+
 공개 표를 분석한 뒤 같은 근거를 Excel, Word, 메모장에 기록할 때 `study_workflow` 또는 CLI `workflow`를 쓴다. 처음 보는 표의 구조부터 확인해야 한다면 먼저 [원표 목록](catalog.md)을 만든다. 조사만 할 때는 [research](research-set.md), 이미 만들어진 보고서를 앱으로 옮길 때는 [packet](document-set.md)으로 충분하다.
 
 ## 먼저 확인할 두 가지

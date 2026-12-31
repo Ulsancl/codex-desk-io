@@ -11,13 +11,14 @@ HERE=Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
 
 import packet
+import packet_steps
 import research
 from batch_records import APPS,digest
 from batch_store import publish
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from run_state import exclusive
 
-MODES=('plan','prepare','resume-prepare','inspect','create','resume','verify')
+MODES=('plan','prepare','resume-prepare','inspect','create','resume','step','verify')
 OPTIONS=('recover_app','close_copy','recover_worker_once','recover_editor_once')
 PATHS=('request','out','capture','questions')
 META='workflow.json'
@@ -71,6 +72,11 @@ class Job:
         self.saved={}
         self.options={k:getattr(args,k) for k in OPTIONS}
         validate_options(self.options,self.apps)
+        self.step=getattr(args,'step_app',None)
+        if self.operation=='step':
+            require(type(self.step) is str and self.step in self.apps and
+                    len(self.apps)>1 and self.options['close_copy'],'CHECK_STEP_APP')
+        else:require(self.step is None,'CHECK_STEP_APP')
         self.options_from_record=self.operation in ('inspect','verify')
         if self.options_from_record:require(not any(self.options.values()),'READ_ONLY_WORKFLOW')
         self.request=self.bind(args.request)
@@ -148,8 +154,9 @@ class Job:
                     events=False,timing=self.args.timing)|req
         return research.run(argparse.Namespace(**fields),self.cancelled)
 
-    def editors(self,mode,*,manual=False,reviewed=None):
+    def editors(self,mode,*,manual=False,reviewed=None,step=None):
         params=dict(mode=mode,apps=self.apps,source=str(self.source),out=str(self.docs))
+        if step is not None:params['step_app']=step
         if mode!='verify':
             params.update(self.options)
             # A manual resume cannot re-arm a consumed watcher or reuse a live editor.
@@ -176,6 +183,45 @@ class Job:
 
     def verify_source(self,phase):
         return self.trial(phase,lambda:self.read('verify-analysis' if self.offline else 'verify'))
+
+    def inspect_progress(self):
+        import document_progress
+        return self.trial('check_progress',lambda:document_progress.from_mcp(dict(
+                source=str(self.source),out=str(self.docs),apps=self.apps),self.cancelled))
+
+    def offer(self,review,progress):
+        if len(self.apps)<2 or not self.options['close_copy']:return None
+        app=self.apps[0]
+        if progress is not None:
+            if (progress['state']=='check_set_receipt' or progress['state']=='complete'
+                    and not os.path.lexists(self.root/FINAL)):app=self.apps[-1]
+            elif progress['state']=='waiting':app=progress['pending_app']
+            else:return None
+        return dict(step_app=app,reviewed=packet_steps.review(review,app))
+
+    def paused(self,source,review,result):
+        limit=self.apps.index(self.step)+1
+        require(limit<len(self.apps) and result.get('step_app')==self.step
+                and result.get('next_app')==self.apps[limit] and result.get('completed')==self.apps[:limit],
+                'UNEXPECTED_CHECKPOINT')
+        final=self.verify_source('final_source')
+        if final.get('status')!='verified':return self.stop(final)
+        require(source['receipt']==final['receipt'],'WORKFLOW_EVIDENCE_CHANGED')
+        self.header()
+        require(self.prepared(final)[1]==review,'DOCUMENT_REVIEW_CHANGED')
+        status=self.inspect_progress()
+        if status['status']!='inspected':return self.stop(status)
+        require(status['pending_app']==result['next_app'] and status['state']=='waiting'
+                and status['recorded']==result['positions']==status['matched_on_disk']
+                and not os.path.lexists(self.root/FINAL),'UNEXPECTED_CHECKPOINT')
+        for row in result['documents']:
+            app=row['app']
+            ext=APPS[app][0]
+            require(digest(read_local(self.docs/app/('result'+ext),{ext}))==row['sha256'],'FINAL_CHANGED')
+        self.check()
+        return dict(status='checkpoint',complete=False,verified=False,progress=status,
+                    completed=result['completed'],positions=result['positions'],total=result['total'],
+                    next_step=self.offer(review,status),execution=result)
 
     def check_results(self,verification):
         self.check()
@@ -228,9 +274,7 @@ class Job:
             if initial or self.operation=='inspect':
                 progress=None
                 if self.operation=='inspect' and os.path.lexists(self.docs):
-                    import document_progress
-                    progress=self.trial('check_progress',lambda:document_progress.from_mcp(dict(
-                            source=str(self.source),out=str(self.docs),apps=self.apps),self.cancelled))
+                    progress=self.inspect_progress()
                     if progress.get('status')!='inspected':return self.stop(progress)
                 if os.path.lexists(self.root/FINAL):
                     require(progress and progress['complete'],'WORKFLOW_INCOMPLETE')
@@ -240,12 +284,12 @@ class Job:
                 return dict(status='prepared',reviewed=review,opens_app=False,
                             document_plan={k:v for k,v in plan.items() if k!='reviewed'},
                             research=first or source,output=CONTENT+'/'+research.STUDY,
-                            read_only=not initial,progress=progress,
+                            read_only=not initial,progress=progress,next_step=self.offer(review,progress),
                             started=os.path.lexists(self.docs),complete_record=os.path.lexists(self.root/FINAL))
             before=os.path.lexists(self.root/FINAL)
             if self.operation=='verify':require(before,'WORKFLOW_INCOMPLETE')
             else:
-                require(review==self.args.reviewed,'DOCUMENT_REVIEW_CHANGED')
+                require(packet_steps.review(review,self.step)==self.args.reviewed,'DOCUMENT_REVIEW_CHANGED')
                 require(self.operation!='create' or not before,'DOCUMENTS_ALREADY_STARTED')
             result=None
             if self.operation!='verify' and not before:
@@ -257,7 +301,11 @@ class Job:
                     require(packet.watch_review(plan['reviewed'],self.options['recover_worker_once'],
                                                 self.options['recover_editor_once'])==previous['reviewed'],
                             'WORKFLOW_EVIDENCE_CHANGED')
-                result=self.trial('documents',lambda:self.editors(self.operation,manual=manual,reviewed=plan['reviewed']))
+                mode=self.operation
+                if self.step:mode='resume' if os.path.lexists(self.docs) else 'create'
+                scoped=packet_steps.review(plan['reviewed'],self.step)
+                result=self.trial('documents',lambda:self.editors(mode,manual=manual,step=self.step,reviewed=scoped))
+                if self.step and result.get('status')=='checkpoint':return self.paused(source,review,result)
                 if result.get('status')!='verified':return self.stop(result)
             verification=self.trial('verify_documents',lambda:self.editors('verify'))
             if verification.get('status')!='verified':return self.stop(verification)
@@ -305,6 +353,7 @@ def parse(argv):
     p.add_argument('--questions')
     p.add_argument('--out',required=True)
     p.add_argument('--app',dest='apps',action='append',required=True,choices=tuple(APPS))
+    p.add_argument('--step-app',choices=tuple(APPS))
     p.add_argument('--reviewed')
     p.add_argument('--recover-app',type=int,default=0)
     for flag in ('close-copy','recover-worker-once','recover-editor-once','timing','headless'):
@@ -314,7 +363,8 @@ def parse(argv):
 
 def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and {'mode','request','out','apps'}<=data.keys()<=
-            {'mode','apps','reviewed',*PATHS,*OPTIONS},'CHECK_WORKFLOW_FIELDS')
+            {'mode','apps','reviewed','step_app',*PATHS,*OPTIONS},'CHECK_WORKFLOW_FIELDS')
+    require('step_app' not in data or type(data['step_app']) is str,'CHECK_STEP_APP')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in PATHS if k in data),
             'ABSOLUTE_BINDINGS_REQUIRED')
     config=dict(capture=None,questions=None,reviewed=None,recover_app=0,close_copy=False,
@@ -326,4 +376,4 @@ if __name__=='__main__':
     try:out=run(parse(sys.argv[1:]))
     except Exception as exc:out=dict(status='rejected',reason=safe_error(exc))
     sys.stdout.buffer.write(encode(out)+b'\n')
-    sys.exit(0 if out['status'] in ('verified','prepared','planned') else 2)
+    sys.exit(0 if out['status'] in ('verified','prepared','planned','checkpoint') else 2)

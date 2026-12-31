@@ -290,5 +290,86 @@ class Workflow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'REQUEST_CANCELLED'):self.call('plan')
         self.assertFalse(self.root.exists())
 
+    def test_step_by_step_reopens_neither_previous_app_nor_future_apps(self):
+        ready=self.prepare(timing=True)
+        calls=self.fill()
+        first=ready['next_step']
+        self.assertEqual(first['step_app'],'excel')
+        self.assertNotEqual(first['reviewed'],ready['reviewed'])
+        a=self.call('step',**first,timing=True)
+        self.assertEqual(a['status'],'checkpoint',a)
+        self.assertIn('review_gap_ms',a['timing'])
+        self.assertEqual(a['completed'],['excel'])
+        self.assertEqual(calls,['excel'])
+        self.assertEqual(a['next_step']['step_app'],'word')
+        self.assertFalse(a['verified'] or (self.root/workflow.FINAL).exists())
+        self.assertFalse((self.docs/packet.FINAL).exists())
+        def stamps():return {p:(p.stat().st_mtime_ns,p.read_bytes()) for p in self.root.rglob('*') if p.is_file()}
+        before=stamps()
+        self.session.close()
+        self.session=Session()
+        again=self.call('step',**first)
+        self.assertEqual(again['next_step'],a['next_step'])
+        self.assertEqual(again['execution']['reused'],['excel'])
+        self.assertEqual(self.call('inspect')['next_step'],a['next_step'])
+        self.assertEqual(before,stamps())
+        b=self.call('step',**a['next_step'])
+        self.assertEqual(b['completed'],['excel','word'])
+        self.assertEqual(b['next_step']['step_app'],'notepad')
+        self.assertEqual(self.call('step',**first)['status'],'stopped')
+        self.assertEqual(calls,['excel','word'])
+        c=self.call('step',**b['next_step'])
+        self.assertTrue(c['verified'])
+        self.assertEqual(c['reused'],['excel','word'])
+        self.assertIsNone(self.call('inspect')['next_step'])
+        self.assertEqual(self.call('verify')['receipt'],c['receipt'])
+        self.assertEqual(self.call('step',**b['next_step'])['receipt'],c['receipt'])
+        self.assertEqual(calls,self.base['apps'])
+        self.case.reader.assert_not_called()
+
+    def test_step_token_cannot_escape_its_scope(self):
+        ready=self.prepare()
+        first=ready['next_step']
+        for req in (dict(step_app='word',reviewed=first['reviewed']),
+                    dict(step_app='excel',reviewed=ready['reviewed'])):
+            self.assertEqual(self.call('step',**req)['reason'],'DOCUMENT_REVIEW_CHANGED')
+        self.assertEqual(self.call('create',reviewed=first['reviewed'])['reason'],'DOCUMENT_REVIEW_CHANGED')
+        with self.assertRaisesRegex(ValueError,'CHECK_STEP_APP'):
+            self.call('create',**first)
+        with self.assertRaisesRegex(ValueError,'CHECK_STEP_APP'):
+            self.call('step',**first,close_copy=False)
+        self.assertFalse(self.docs.exists() or self.writer.called)
+
+    def test_changed_first_step_blocks_a_second_app(self):
+        ready=self.prepare()
+        calls=self.fill()
+        first=self.call('step',**ready['next_step'])
+        old=self.docs/'excel/result.xlsx'
+        old.write_bytes(b'edit')
+        r=self.call('step',**first['next_step'])
+        self.assertEqual((r['status'],r['reason']),('stopped','FINAL_CHANGED'))
+        self.assertEqual(old.read_bytes(),b'edit')
+        self.assertEqual(calls,['excel'])
+        self.assertFalse((self.root/workflow.FINAL).exists())
+
+    def test_no_step_offer_without_permission_to_close_copy(self):
+        self.options['close_copy']=False
+        ready=self.prepare()
+        self.assertIsNone(ready['next_step'])
+        with self.assertRaisesRegex(ValueError,'CHECK_STEP_APP'):
+            self.call('step',reviewed=ready['reviewed'],step_app='excel')
+        self.assertFalse(self.docs.exists())
+
+    def test_cancelled_step_cannot_advance(self):
+        ready=self.prepare()
+        calls=self.fill('word')
+        a=self.call('step',**ready['next_step'])
+        error=self.call('step',**a['next_step'])
+        self.assertEqual(error['reason'],'ESC_STOPPED')
+        self.assertFalse(error['automatic_retry'])
+        self.assertNotIn('next_step',error)
+        self.assertEqual(calls,['excel','word'])
+        self.assertFalse((self.root/workflow.FINAL).exists())
+
 
 if __name__=='__main__':unittest.main()
