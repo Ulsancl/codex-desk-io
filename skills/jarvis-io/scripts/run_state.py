@@ -93,6 +93,7 @@ def badge(stage,done,total,elapsed):
           'editor_verify':'편집창과 미저장 입력 확인',
           'connect':'Chrome 연결 범위 확인','capture':'Chrome 공개 표 수집',
           'catalog':'표 구조와 출처 확인',
+          'review_report':'기존 보고서 내용 확인','review_catalog':'저장한 표 목록 검증',
           'start':'준비 중','extract':'원본 표 읽기','compare':'자료 대조','compose':'보고서 작성',
           'reopen':'저장본 재검증','inspect':'화면과 자료 분석','decode':'그림 읽기','scan':'문구 검색',
           'verify':'원문 위치 확인','locate':'대상 창 확인','validate':'웹 자료 검증',

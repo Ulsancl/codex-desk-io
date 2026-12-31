@@ -341,4 +341,22 @@ class Research(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'CATALOG_ONLY'):self.invoke('plan')
         self.assertFalse(self.out.exists())
 
+    def test_stage_labels_do_not_imply_recapture_or_regeneration(self):
+        bind=self.catalog()
+        self.config_mock.side_effect=AssertionError('offline')
+        session=Session()
+        result=session.call('research_set',self.req|dict(mode='verify',timing=True))
+        self.assertEqual(result['receipt'],bind['receipt'])
+        self.assertIn('review_catalog',result['profile']['stages_ms'])
+        self.assertFalse(set(result['profile']['stages_ms'])&{'connect','capture','catalog','compose','publish'})
+        request=self.req|dict(mode='analyze',questions=str(self.question),capture=str(self.out),
+                              out=str(self.target),timing=True)
+        fresh=session.call('research_set',request)
+        self.assertIn('compose',fresh['profile']['stages_ms'])
+        verified=session.call('research_set',request|dict(mode='verify-analysis'))
+        self.assertIn('review_report',verified['profile']['stages_ms'])
+        self.assertFalse(set(verified['profile']['stages_ms'])&{'compose','publish','capture'})
+        self.assertEqual(verified['receipt'],fresh['receipt'])
+        self.assertIsNone(verified['profile']['approval_wait_ms'])
+
 if __name__=='__main__':unittest.main()

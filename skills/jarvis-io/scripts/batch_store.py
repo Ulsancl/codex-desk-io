@@ -11,6 +11,7 @@ from zipfile import is_zipfile
 from batch_records import Plan,compare,digest,snapshot
 from local_files import MIB,checked_path,decode,encode,read_local,require
 from state_write import Record
+from phase_clock import Phases
 
 STATE='batch-state.json'
 STAGES={'ready','opening','active','writing','saving','committed','restarting','stopped','complete'}
@@ -71,6 +72,7 @@ class Store:
         self.file=self.root/STATE
         self.produced=[]
         self.marker_rechecks=0
+        self.clock=Phases()
         self.count=len(self.plan.items)
         self.record=Record(self.file,resume)
         if resume:

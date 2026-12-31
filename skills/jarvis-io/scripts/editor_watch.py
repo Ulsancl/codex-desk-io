@@ -18,9 +18,10 @@ from batch_store import Store
 from local_files import checked_path,encode,read_local,require,safe_error
 from recovery import can_restart
 from run_state import Progress,exclusive
+from phase_clock import Phases,intervals
 from watch_channel import launch,open_channel,send,signal
 
-FIELDS={'request','source','out','reviewed','close_copy','recover_app','events','headless','timeout'}
+FIELDS={'request','source','out','reviewed','close_copy','recover_app','events','headless','timeout','timing'}
 MAX_AGE_NS=5_000_000_000
 
 
@@ -38,7 +39,7 @@ def settings(args,inputs):
 
 
 def validate(ticket,inputs):
-    require(type(ticket) is dict and set(ticket)=={'generation','committed','attempted','stage',
+    require(type(ticket) is dict and set(ticket)-{'phases','intervals'}=={'generation','committed','attempted','stage',
             'signature','record','pin','time','started','activity'} and ticket['stage'] in ('writing','committed')
             and ticket['signature']==inputs.signature and type(ticket['record']) is str
             and re.fullmatch('[0-9a-f]{64}',ticket['record']),'NO_SAFE_EDITOR_POINT')
@@ -52,7 +53,7 @@ def validate(ticket,inputs):
     require(type(pin) is dict and set(pin)=={'hwnd','pid','started','focus'} and
             all(type(v) is int and 0<v<2**64 for v in pin.values())
             and pin['pid']<=0xffffffff,'BAD_LIVE_BINDING')
-    require(0<=time.monotonic_ns()-ticket['time']<=MAX_AGE_NS,'LIVE_BINDING_EXPIRED')
+    require(0<=time.perf_counter_ns()-ticket['time']<=MAX_AGE_NS,'LIVE_BINDING_EXPIRED')
 
 
 def verify_attempt(store,ticket):
@@ -85,6 +86,9 @@ def rescue(args,inputs,progress,ticket):
 def rescue_store(args,store,progress,ticket):
     from batch_window import Window
     raw=verify_attempt(store,ticket)
+    store.clock=Phases(getattr(args,'timing',False))
+    store.clock.restore(ticket.get('phases'),ticket['started'])
+    if store.clock.enabled:store.clock.reopens=intervals(ticket.get('intervals'))
     pending=ticket['attempted']-ticket['committed']
     ctx=Window(store,progress)
     try:
@@ -93,9 +97,10 @@ def rescue_store(args,store,progress,ticket):
         # second handoff. edit re-reads filled slots and every remaining blank.
         batch.edit(ctx,store,progress,args)
         progress.check()
+        store.clock.mark('publish')
         result=store.finish()
         progress.stage='complete'
-        return result|store.plan.dimensions()|dict(editor_handoff=True,live_retained=pending,
+        return result|store.plan.dimensions()|store.clock.result()|dict(editor_handoff=True,live_retained=pending,
                 resumed_at=ticket['attempted'],record_waits=store.record.waits,
                 marker_rechecks=ctx.marker_rechecks)
     finally:ctx.close()
@@ -158,8 +163,11 @@ def observer(inform):
             raise
         s=store.state
         claim=dict(pin=ctx.pin,signature=store.inputs.signature,record=digest(store.record.previous),
-                   activity=activity,time=time.monotonic_ns(),started=store.editor_started,
+                   activity=activity,time=time.perf_counter_ns(),started=store.editor_started,
                    **{k:s[k] for k in ('generation','stage','committed','attempted')})
+        if store.clock.enabled:
+            claim['phases']=store.clock.split()
+            claim['intervals']=store.clock.reopens
         inform(dict(point=claim,app=store.plan.app,pid=os.getpid()),ctx.check)
     return witness
 
@@ -167,7 +175,8 @@ def observer(inform):
 def child():
     data,cancel,inform=open_channel()
     require(type(data) is dict and set(data)==FIELDS and type(data['events']) is bool
-            and type(data['headless']) is bool and all(type(data[k]) is str and Path(data[k]).is_absolute()
+            and type(data['headless']) is bool and type(data['timing']) is bool
+            and all(type(data[k]) is str and Path(data[k]).is_absolute()
             for k in ('request','source','out')),'INVALID_WORKER_MESSAGE')
     args=argparse.Namespace(**data,mode='create',notepad_copy=None,result=None,recover_editor_once=True)
     args.witness=observer(inform)

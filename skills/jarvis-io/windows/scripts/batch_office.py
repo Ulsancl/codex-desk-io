@@ -140,6 +140,7 @@ class Adapter:
         self.whole=False
         self.plain=frozenset()
         self.layout=()
+        self.inspected_tables=set()
 
     def __enter__(self):
         b=self.ctx.binding()
@@ -274,7 +275,7 @@ class Adapter:
     def writing(self,start,end):
         if self.layout:
             from word_grid import scope
-            with scope(self) as targets:yield targets.write
+            with scope(self,start,end) as targets:yield targets.write
             return
         if self.excel or end-start<2:
             yield self.write
@@ -286,7 +287,7 @@ class Adapter:
         if start==end:return
         if self.layout:
             from word_grid import scope
-            with scope(self) as targets:targets.verify_many(self.ctx.plan.items[start:end],empty)
+            with scope(self,start,end) as targets:targets.verify_many(start,end,empty)
             return
         if self.excel:
             from itertools import groupby

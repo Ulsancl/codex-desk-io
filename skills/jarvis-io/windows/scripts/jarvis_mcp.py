@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='29.0.0'
+VERSION='30.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -278,7 +278,7 @@ class Session:
                     control=getattr(self.win,'control',None)
                     if control and args.get('mode') in ('create','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
-                    return batch_request(args,self.cancelled)
+                    return batch_request(args,self.cancelled,timing=self.metrics.enabled)
                 if name=='review_files':
                     from review_files import from_mcp as review_request
                     return review_request(args,self.cancelled)
@@ -287,7 +287,7 @@ class Session:
                     control=getattr(self.win,'control',None)
                     if control and args.get('mode') in ('collect','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
-                    return research_request(args,self.cancelled)
+                    return research_request(args,self.cancelled,timing=self.metrics.enabled)
                 if name=='chrome_tables':
                     from chrome_link import collect,home,load_config
                     require(set(args)=={'tables','out'} and type(args['out']) is str and

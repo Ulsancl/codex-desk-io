@@ -8,6 +8,8 @@
 
 ## 시작하기
 
+**v30은 문서를 열고 쓰고 저장하는 데 걸린 시간을 따로 보여 줍니다.** [구간별 측정](skills/jarvis-io/references/timing.md)을 켜면 가장 오래 걸리는 단계와 앱 복구에 소요된 시간을 확인할 수 있습니다. [실제 Excel·Word 비교](bench/stages-v30.md)에서 전체 시간 중앙값은 각각 29.0%, 4.5% 줄었습니다.
+
 **v29는 Word 본문과 표를 한 문서에서 작성하고, 중단되면 저장된 위치부터 이어갑니다.** [표를 포함한 문서 작성](skills/jarvis-io/references/word-tables.md) · [실제 Word에서 복구한 결과](bench/word-tables-v29.md)
 
 | 하려는 일 | 첫 단계 |
@@ -21,6 +23,7 @@
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
 | 제어기는 중단됐지만 편집창은 남은 경우 | [미저장 입력 보존](skills/jarvis-io/references/editor-handoff.md) |
 | 설치된 파일과 실제 응답 구분, 옮긴 결과물 검증 | [상태 점검과 읽기 전용 검산](skills/jarvis-io/references/check-results.md) |
+| 앱을 열고 입력하고 저장하는 데 걸린 시간 | [구간별 시간 확인](skills/jarvis-io/references/timing.md) |
 
 <details>
 <summary>이전 버전에 추가된 기능</summary>
