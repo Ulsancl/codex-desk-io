@@ -80,6 +80,27 @@ def word_boxes(image,lang):
     return asyncio.run(_recognize(engine(lang),image,0,0,1,words_only=True))
 
 
+@lru_cache(maxsize=1)
+def second_engine(lang):
+    # One extra local instance for an independent read of the second image.
+    return create_engine(lang)
+
+
+def paired_words(first,second,lang):
+    """Two calls on one event loop. Limit concurrent bitmap allocation."""
+    import asyncio
+    for image in (first,second):
+        if image.width*image.height>16777216 or max(image.size)>10000:
+            raise ValueError('REGION_TOO_LARGE')
+    if sum(p.width*p.height for p in (first,second))>8_000_000:
+        return word_boxes(first,lang),word_boxes(second,lang)
+    async def both():
+        a,b=engine(lang),second_engine(lang)
+        return await asyncio.gather(_recognize(a,first,0,0,1,words_only=True),
+                                    _recognize(b,second,0,0,1,words_only=True))
+    return tuple(asyncio.run(both()))
+
+
 def read(image,crop=None,lang=None,scale=1):
     import asyncio
     box=region(image.size,crop)

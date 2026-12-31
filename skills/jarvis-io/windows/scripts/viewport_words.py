@@ -100,13 +100,9 @@ def movement(start,end,direction,height):
     return dict(anchors=agree,shift_px=round(step,1))
 
 
-def decode(image,lang,*,second=False):
-    """Prefer a dark-text reading. Ignore dim editor marks in a dark viewport.
-    Convert word locations back to the original crop, never to desktop coordinates.
-    """
-    import math
+def prepare(image,second):
+    """Prefer a dark-text reading. Ignore dim editor marks in a dark viewport."""
     from PIL import Image
-    from local_ocr import word_boxes
     w,h=image.size
     require(image.mode=='RGB' and 40<=w<=7200 and 32<=h<=5000 and w*h<=10000000,'BAD_DOCUMENT_VIEW')
     gray=image.convert('L')
@@ -114,7 +110,7 @@ def decode(image,lang,*,second=False):
     if dark:
         ink=gray.point([255 if value>=165 else 0 for value in range(256)])
         region=ink.getbbox()
-        if region is None:return []
+        if region is None:return None
         # Removing empty side margins avoids spending recognition work on blank space.
         l=max(0,region[0]-44)
         r=min(w,region[2]+44)
@@ -126,7 +122,13 @@ def decode(image,lang,*,second=False):
         r=w
         scaled=gray.convert('RGB') if second else image
     sx,sy=(r-l)/scaled.width,h/scaled.height
-    raw=word_boxes(scaled,lang)
+    return scaled,w,h,l,r,sx,sy
+
+
+def mapped(view,raw):
+    """Convert word locations back to the original crop."""
+    import math
+    scaled,w,h,l,r,sx,sy=view
     for row in raw:
         for word in row['words']:
             x,y,width,height=word['box']
@@ -135,6 +137,21 @@ def decode(image,lang,*,second=False):
             right,low=min(r-l,math.ceil((x+width)*sx)),min(h,math.ceil((y+height)*sy))
             word['box']=[left+l,top,right-left,low-top]
     return groups(raw,w,h)
+
+
+def decode(image,lang,*,second=False):
+    from local_ocr import word_boxes
+    view=prepare(image,second)
+    return [] if view is None else mapped(view,word_boxes(view[0],lang))
+
+
+def decode_pair(first,second,lang):
+    from local_ocr import paired_words,word_boxes
+    a,b=prepare(first,False),prepare(second,True)
+    if a is None or b is None:
+        return tuple([] if v is None else mapped(v,word_boxes(v[0],lang)) for v in (a,b))
+    left,right=paired_words(a[0],b[0],lang)
+    return mapped(a,left),mapped(b,right)
 
 
 def agree(first,second):
