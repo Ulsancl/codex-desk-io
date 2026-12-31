@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='65.0.0'
+VERSION='65.1.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -330,7 +330,7 @@ def capabilities():
                     'button':'left','requires_area':True,'cross_window':False}
     result['chrome_pages']={'extension':'21.0.0','max_urls':3,'permission':'optional_https_or_paired','automatic_grants':False}
     result['chrome_explore']={'extension':'23.1.0','max_urls':3,'max_actions':1,'max_images':3,
-                              'max_steps':12,'merged_tables':True,'local_ocr':True,'submit_forms':False,
+                              'max_steps':12,'merged_tables':True,'local_ocr':True,'max_ocr_workers':2,'submit_forms':False,
                               'login':'user_handoff','credentials':False,'automatic_retry':False}
     result['desktop_scene']={'unlisted_foreground':True,'max_controls':18,'expires_ms':45000,
                              'roles':SCENE_ROLE['enum'],'coordinate_input':False,
