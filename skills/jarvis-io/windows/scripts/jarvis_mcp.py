@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='50.0.0'
+VERSION='51.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -138,6 +138,8 @@ DESK_PLAN=obj({'app':{'type':'string','enum':sorted(k for k,v in PROFILES.items(
                'goal':DESK_FACTS,'actions':{'type':'array','items':DESK_RULE,'minItems':1,'maxItems':12},
                'max_steps':{'type':'integer','minimum':1,'maximum':8},
                'settle_ms':{'type':'integer','minimum':250,'maximum':2500},
+               'return_wait_ms':{'type':'integer','minimum':0,'maximum':3000,
+                  'description':'Passive re-observation after short foreground loss, default 2000 ms. No activation or repeated click.'},
                'use_scan':{'type':'boolean','description':'Only the next plan. Use the exact name and role of a unique OCR-confirmed control from desktop_scan. The original area cannot be widened.'},
                'preview':BOOL,'timing':TIMING},['app','hwnd','selectors'])
 
@@ -254,7 +256,9 @@ def capabilities():
     result['desktop_scan']={'read_only':True,'max_controls':18,'labels_opt_in':True,
                             'scope_required':True,'issues_ticket':False,'local_ocr':True}
     result['desktop_goal']={'read_only_plan':True,'requires_foreground':True,'max_selectors':12,
-                            'max_steps':8,'replans':True,'exact_names':True,'coordinate_input':False}
+                            'max_steps':8,'replans':True,'exact_names':True,'coordinate_input':False,
+                            'passive_return':{'default_ms':2000,'max_ms':3000,'max_interruptions':3,
+                                              'wait_budget_ms':6000,'activation':False,'resend':False}}
     result['control_probe']={'experimental':True,'max_points':8,'reads_values':False,'names_returned':False,
                              'click_guard':True}
     result['excel_cell_guard']={'experimental':True,'scope':'one_empty_cell','returns_value':False}

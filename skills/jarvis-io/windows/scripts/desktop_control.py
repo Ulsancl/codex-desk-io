@@ -6,6 +6,7 @@ import re
 import time
 
 from control_model import Model,delta,satisfies,values
+from control_return import ReturnGate,TRANSIENT
 from freshness import remaining,stamp
 from window_frame import require,PROFILES
 import native
@@ -18,8 +19,10 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms'},
             'CHECK_DESKTOP_GOAL')
+    wait=args.get('return_wait_ms',2000)
+    require(type(wait) is int and 0<=wait<=3000,'CHECK_RETURN_WAIT')
     require(type(args.get('use_scan',False)) is bool,'BAD_ARGUMENT')
     require(type(args.get('preview',False)) is bool,'BAD_ARGUMENT')
     target={k:args[k] for k in ('app','document','folder') if k in args}
@@ -53,6 +56,11 @@ class Desktop:
         self.previous=None
         self.source=None
         self.chosen=None
+        self.return_wait_ms=2000
+
+    def wait_for_return(self,seconds):
+        from control_return import wait_for_return
+        wait_for_return(self,seconds)
 
     def current(self):
         w=self.win
@@ -146,7 +154,8 @@ class Desktop:
         guard=dict(name_is=target['name_is'],role=target['role'],point=info['point'],box=info['box'])
         hit=confirm_click(w,b,guard,semantic=True)
         require(w.activity()==activity and self.current()==b,'USER_ACTIVE')
-        proof,image=native.observe(w,b.target.app,b.target.title_digest,b.target.hwnd,prepare=True)
+        proof,image=native.observe(w,b.target.app,b.target.title_digest,b.target.hwnd,
+                                   prepare=True,wait_for_input=False)
         require(native.digest(b)==proof['window'] and self.current()==b,'TARGET_CHANGED')
         x,y,width,height=info['box']
         require(width>=5 and height>=5 and image.crop((x,y,x+width,y+height)).getbbox() is not None,
@@ -181,12 +190,17 @@ class Desktop:
         return bool(result.get('changed')) if after is not None else None
 
 
-def confirm(driver,model,effects,cutoff,now,pause):
+def confirm(gate,model,effects,cutoff,now,pause):
     until=min(cutoff,now()+model.settle/1000)
     first=None
     while True:
         require(now()<until,'EFFECT_UNCONFIRMED')
-        current=driver.read()
+        reviews=len(gate.events)
+        current=gate.read('after')
+        if len(gate.events)>reviews:
+            # A pre-interruption sample cannot confirm a later screen.
+            first=None
+            until=min(cutoff,now()+model.settle/1000)
         if satisfies(values(current),effects):
             if first==current and now()<until:return current
             first=current
@@ -199,6 +213,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     require(model.goals,'GOAL_REQUIRED')
     started=now()
     cutoff=started+18
+    gate=ReturnGate(driver,now,cutoff,pause)
     used=set()
     history=[]
     predictions=list(proposed)
@@ -214,9 +229,10 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                     replans=replans,layout_rechecks=reorganized,automatic_retry=False,
                     terminal_read_only=bool(getattr(driver,'read_only_end',False)),
                     perception=dict(getattr(driver,'stats',{})),
+                    interruptions=gate.events,return_ms=round(1000*gate.waited,3),
                     ms=round((now()-started)*1000,3),**fields)
     try:
-        screen=driver.read(full=True)
+        screen=gate.read('start',full=True)
         while True:
             require(now()<cutoff,'GOAL_TIMEOUT')
             route=model.route(screen,used)
@@ -225,13 +241,16 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
             if ids!=predictions:replans+=1
             predictions=ids
             if not route:
-                final=driver.read(full=True)
+                final=gate.read('final',full=True)
                 require(final==screen and satisfies(values(final),model.goals),'GOAL_CHANGED')
                 return result('verified')
             action=route[0]
             driver.final_step=len(route)==1
             require(action.press not in used and len(used)<model.limit,'GOAL_SEARCH_LIMIT')
-            proof,observed=driver.prepare(action,screen)
+            try:proof,observed=driver.prepare(action,screen)
+            except ValueError as error:
+                screen=gate.restore(error,'before')
+                continue
             if proof is None:
                 reorganized+=1
                 consecutive+=1
@@ -247,6 +266,10 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                 try:event['frame_changed']=driver.dispatch(proof)
                 finally:event['delivery']=driver.delivery
             except ValueError as error:
+                if type(error) is ValueError and str(error) in TRANSIENT and event['delivery']=='not_sent':
+                    history.pop()
+                    screen=gate.restore(error,'before')
+                    continue
                 # A preflight may see the tail of a window animation. Never skip
                 # the pixel comparison or reuse the old ticket or hit point.
                 if str(error)!='SCENE_CHANGED' or event['delivery']!='not_sent':raise
@@ -255,15 +278,16 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                 consecutive+=1
                 if recheck_until is None:recheck_until=now()+2.8
                 require(consecutive<=5 and now()<recheck_until,'UNSTABLE_LAYOUT')
-                screen=driver.settle()
+                try:screen=driver.settle()
+                except ValueError as error:screen=gate.restore(error,'before')
                 continue
             require(event['delivery']=='sent','UNKNOWN_CLICK_RESULT')
             used.add(action.press)
-            after=confirm(driver,model,action.expect,cutoff,now,pause)
+            after=confirm(gate,model,action.expect,cutoff,now,pause)
             event.update(verified=True,ms=round(1000*(now()-sent_at),3),**delta(screen,after))
             # A newly exposed duplicate must not inherit an earlier action.
             # The next decision starts from a complete query of the declared controls.
-            screen=after if satisfies(values(after),model.goals) else driver.read(full=True)
+            screen=after if satisfies(values(after),model.goals) else gate.read('before',full=True)
             consecutive=0
             recheck_until=None
             predictions=predictions[1:]
@@ -284,6 +308,7 @@ def plan(win,args,scope=None):
         _,title=native.named_target(win,target['app'],target['document'],h,target.get('folder'))
     b=native.exact_binding(win,h,target['app'],title)
     driver=Desktop(win,b,model)
+    driver.return_wait_ms=args.get('return_wait_ms',2000)
     if args.get('use_scan'):
         require(scope is not None,'FRESH_SCAN_REQUIRED')
         driver.chosen=scope.select(model)
@@ -294,7 +319,7 @@ def plan(win,args,scope=None):
                 controls=screen,unresolved=sorted(model.targets.keys()-screen.keys()),
                 predicted=[] if not route else [step.name for step in route],
                 already_met=bool(model.goals and route==[]),max_steps=model.limit,
-                used_scan=driver.source is not None)
+                used_scan=driver.source is not None,return_wait_ms=driver.return_wait_ms)
     if args.get('preview') and screen:
         b=driver.current()
         frame=native.stable_frame(win,b)
