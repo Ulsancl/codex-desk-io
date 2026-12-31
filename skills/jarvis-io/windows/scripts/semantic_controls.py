@@ -29,13 +29,13 @@ def label(client,element):
         if name.value:api(client.automation,'SysFreeString',None,V)(name)
 
 
-def state(client,element,info):
+def state(client,element,info,*,current=False):
     if info.role=='button':return 'enabled' if info.enabled else 'disabled'
     if info.role=='text':return 'shown'
     prop=TOGGLE if info.role=='checkbox' else SELECTED
     result=_Variant()
     try:
-        _invoke(element,13,(c.c_int,t.BOOL,c.POINTER(_Variant)),prop,True,c.byref(result))
+        _invoke(element,11 if current else 13,(c.c_int,t.BOOL,c.POINTER(_Variant)),prop,True,c.byref(result))
         if prop==TOGGLE:
             if result.vt!=3 or result.value.number not in (0,1):return 'unknown'
             return 'on' if result.value.number else 'off'
@@ -45,7 +45,7 @@ def state(client,element,info):
 
 
 @contextmanager
-def query(client,hwnd,pid,selectors):
+def query(client,hwnd,pid,selectors,*,roles=None):
     # Use only fixed SDK operations. Cache scoped properties in a single provider query.
     handles=[]
     def output(obj,index,params,*args):
@@ -79,15 +79,23 @@ def query(client,hwnd,pid,selectors):
         require(c.sizeof(_Variant)==24,'UIA_UNAVAILABLE')
         root=output(client.client,6,(t.HWND,),hwnd)
         cache=output(client.cache,5,())
-        for prop in (30005,SELECTED,TOGGLE):_invoke(cache,3,(c.c_int,),prop)
-        by_role={}
-        for v in selectors:by_role.setdefault(v['role'],[]).append(v['name_is'])
-        exact=[combine([equal(30003,KINDS[role]),combine([equal(30005,value) for value in names],28)],25)
-               for role,names in by_role.items()]
+        for prop in (SELECTED,TOGGLE):_invoke(cache,3,(c.c_int,),prop)
+        if roles is not None:
+            require(selectors is None and 1<=len(roles)<=4 and
+                    all(r in ('button','checkbox','radio','tab_item') for r in roles),'CHECK_CONTROL_ROLE')
+            # Role discovery caches no accessible name or value. Retrieve a
+            # requested label only after checking visibility, area and hit.
+            exact=[equal(30003,KINDS[role]) for role in roles]
+        else:
+            _invoke(cache,3,(c.c_int,),30005)
+            by_role={}
+            for v in selectors:by_role.setdefault(v['role'],[]).append(v['name_is'])
+            exact=[combine([equal(30003,KINDS[role]),combine([equal(30005,value) for value in names],28)],25)
+                   for role,names in by_role.items()]
         match=combine([combine(exact,28),equal(30002,pid),equal(30019,False),equal(30022,False)],25)
         hits=output(root,8,(c.c_int,V,V),4,match,cache)
         size=client._int(hits,3)
-        require(0<=size<=32,'TOO_MANY_MATCHES')
+        require(0<=size<=(256 if roles is not None else 32),'TOO_MANY_MATCHES')
         yield [output(hits,4,(c.c_int,),i) for i in range(size)]
     finally:
         for ptr in reversed(handles):_release(ptr)

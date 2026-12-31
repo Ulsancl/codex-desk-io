@@ -64,8 +64,12 @@ class Protocol(unittest.TestCase):
         out=[json.loads(line)['result'] for line in result.stdout.splitlines()]
         self.assertEqual(len(out),4)
         self.assertEqual(out[0]['protocolVersion'],'2025-06-18')
-        self.assertEqual([item['name'] for item in out[1]['tools']],['health','chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','document_progress','document_batch','document_set','run_goals','locate','observe','act','desktop_plan','desktop_run'])
-        self.assertFalse(out[1]['tools'][-1]['annotations']['readOnlyHint'])
+        self.assertEqual([item['name'] for item in out[1]['tools']],['health','chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','document_progress','document_batch','document_set','run_goals','locate','observe','act','desktop_plan','desktop_run','desktop_scan'])
+        by_name={t['name']:t['annotations']['readOnlyHint'] for t in out[1]['tools']}
+        self.assertFalse(by_name['act'])
+        self.assertFalse(by_name['desktop_run'])
+        self.assertTrue(by_name['desktop_plan'])
+        self.assertTrue(by_name['desktop_scan'])
         self.assertFalse(json.loads(out[2]['content'][0]['text'])['window_access'])
         self.assertEqual(out[3],{})
     def test_uninitialized_and_unknown(self):

@@ -18,8 +18,9 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan'},
             'CHECK_DESKTOP_GOAL')
+    require(type(args.get('use_scan',False)) is bool,'BAD_ARGUMENT')
     require(type(args.get('preview',False)) is bool,'BAD_ARGUMENT')
     target={k:args[k] for k in ('app','document','folder') if k in args}
     require(type(target['app']) is str and target['app'] in PROFILES and
@@ -50,6 +51,8 @@ class Desktop:
         self.read_only_end=False
         self.stats={'searches':0,'point_checks':0,'rediscoveries':0}
         self.previous=None
+        self.source=None
+        self.chosen=None
 
     def current(self):
         w=self.win
@@ -67,6 +70,11 @@ class Desktop:
             if str(exc)!='FOCUS_UNKNOWN' or self.delivery!='sent' or not self.sent_button or not self.final_step:raise
             return self.terminal_result()
         native.indicate(self.win,b,'observe')
+        if self.source is not None:
+            current=self.source.verify(self.win,b,self.model,self.chosen)
+            self.stats['verified_from_scan']=self.stats.get('verified_from_scan',0)+1
+            self.previous=current
+            return current
         if self.previous and not full:
             current=semantic_controls.refresh(self.win,b,self.model.targets,self.previous)
             if current is not None:
@@ -169,6 +177,7 @@ class Desktop:
             if ctrl:self.delivery=ctrl.delivery
             raise
         self.delivery='sent'
+        self.source=self.chosen=None
         return bool(result.get('changed')) if after is not None else None
 
 
@@ -264,7 +273,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                                          history[-1]['delivery']!='not_sent'))
 
 
-def plan(win,args):
+def plan(win,args,scope=None):
     from secrets import token_hex
     target,model=parse(deepcopy(args))
     selected=native.locate(win,dict(op='locate',**target))
@@ -275,12 +284,17 @@ def plan(win,args):
         _,title=native.named_target(win,target['app'],target['document'],h,target.get('folder'))
     b=native.exact_binding(win,h,target['app'],title)
     driver=Desktop(win,b,model)
+    if args.get('use_scan'):
+        require(scope is not None,'FRESH_SCAN_REQUIRED')
+        driver.chosen=scope.select(model)
+        driver.source=scope
     screen=driver.read()
     route=model.route(screen)
     result=dict(status='observed' if not model.goals else 'planned',read_only=True,
                 controls=screen,unresolved=sorted(model.targets.keys()-screen.keys()),
                 predicted=[] if not route else [step.name for step in route],
-                already_met=bool(model.goals and route==[]),max_steps=model.limit)
+                already_met=bool(model.goals and route==[]),max_steps=model.limit,
+                used_scan=driver.source is not None)
     if args.get('preview') and screen:
         b=driver.current()
         frame=native.stable_frame(win,b)
@@ -297,7 +311,7 @@ def plan(win,args):
         return None,result
     if not route:return None,result
     token=token_hex(16)
-    driver.deadline=stamp(win)
+    driver.deadline=driver.source.created if driver.source is not None else stamp(win)
     result.update(plan_id=token,ttl_ms=remaining(win,driver.deadline),
                   allowed_actions=[a.name for a in model.actions])
     return (token,driver,tuple(result['predicted'])),result

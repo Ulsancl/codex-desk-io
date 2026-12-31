@@ -8,12 +8,14 @@
 
 ## 시작하기
 
-**v49는 [현재 화면에서 목표 상태까지 경로를 계산](skills/jarvis-io/windows/references/desktop-goal.md)합니다.** 허용한 창 안에서 버튼, 탭과 체크박스를 이름으로 찾고 한 번 누른 뒤 결과를 확인합니다. 배치나 상태가 바뀌면 다음 동작을 다시 정합니다. [Word·Excel과 배치가 달라지는 실제 시험 창](bench/desktop-v49.md)
+**v50은 [처음 보는 화면의 도구를 찾아](skills/jarvis-io/windows/references/control-map.md) 현재 상태와 이름을 확인합니다.** 필요한 경우 컨트롤의 실제 픽셀과 접근성 이름을 대조합니다. [한글 Word·Excel의 탭 40개 확인 및 왕복](bench/discovery-v50.md)
 
-**v48에서는 [등록된 Chrome 확장의 파일 업데이트](skills/jarvis-io/references/extension-update.md)를 먼저 미리 볼 수 있습니다.** 연결 키와 사이트 권한을 그대로 유지하며 사용자가 승인한 경우에만 파일을 교체합니다. [격리된 설치 폴더 12개 시험](bench/extension-v48.md)
+**v49는 [현재 화면에서 목표 상태까지 경로를 계산](skills/jarvis-io/windows/references/desktop-goal.md)합니다.** 허용한 창 안에서 버튼, 탭과 체크박스를 이름으로 찾고 한 번 누른 뒤 결과를 확인합니다. 배치나 상태가 바뀌면 다음 동작을 다시 정합니다. [Word·Excel과 배치가 달라지는 실제 시험 창](bench/desktop-v49.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 탭 또는 버튼 이름부터 찾기 | [도구 영역 탐색](skills/jarvis-io/windows/references/control-map.md) · `desktop_scan` |
+| 기존 Chrome 확장 업데이트 | [파일 교체와 복원](skills/jarvis-io/references/extension-update.md) · `chrome update`로 미리 보기 |
 | 위치가 바뀐 탭이나 버튼 찾기 | [이름과 목표 상태 검토](skills/jarvis-io/windows/references/desktop-goal.md) · `desktop_plan`, `desktop_run` |
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
 | 여러 페이지의 수집 상태 확인 | [페이지별 묶음](skills/jarvis-io/references/capture-groups.md) |
