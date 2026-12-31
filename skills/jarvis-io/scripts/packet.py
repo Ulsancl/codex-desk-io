@@ -14,6 +14,7 @@ sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
 
 import batch
 import packet_guard
+import packet_steps
 from batch_records import APPS,Problem,digest
 from batch_store import Input,Store,publish
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
@@ -56,6 +57,11 @@ class Packet:
         if args.recover_worker_once:
             require(len(apps)>1 and args.close_copy and args.mode!='verify','WORKER_REQUIRES_CLOSED_COPIES')
         require(type(args.recover_editor_once) is bool,'CHECK_EDITOR_WATCH')
+        self.step=getattr(args,'step_app',None)
+        if self.step is not None:
+            require(type(self.step) is str and self.step in apps and args.close_copy and len(apps)>1
+                    and args.mode!='verify','CHECK_STEP_APP')
+            require(args.mode!='create' or self.step==apps[0],'STEP_OUT_OF_ORDER')
         if args.recover_editor_once:
             require(args.recover_worker_once,'CHECK_EDITOR_WATCH')
         if args.notepad_copy is not None:
@@ -88,6 +94,7 @@ class Packet:
                                 [[a,i.signature] for a,i in self.inputs.items()]]))
         self.reviewed=digest(encode([self.key,args.recover_app,args.close_copy,args.notepad_copy]))
         self.reviewed=watch_review(self.reviewed,args.recover_worker_once,args.recover_editor_once)
+        self.reviewed=packet_steps.review(self.reviewed,self.step)
         self.header=encode(dict(schema=1,key=self.key,apps=apps,positions=self.counts))+b'\n'
         if args.mode in ('create','resume'):
             require(args.reviewed is not None,'PACKET_PLAN_REQUIRED')
@@ -101,7 +108,7 @@ class Packet:
         files_match(self.source,self.index)
 
     def describe(self):
-        return dict(status='planned',opens_app=False,reviewed=self.reviewed,positions=self.counts,
+        return dict(status='planned',opens_app=False,reviewed=self.reviewed,positions=self.counts,step_app=self.step,
                     total=self.total,save_every={a:i.plan.every for a,i in self.inputs.items()},
                     apps=list(self.inputs),recover_app=self.args.recover_app,close_copy=self.args.close_copy,
                     recover_worker_once=self.args.recover_worker_once,recover_editor_once=self.args.recover_editor_once,
@@ -266,17 +273,23 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                 from packet_watch import safe_prefix,ONCE
                 validate_file(packet.out/ONCE,encode(prior_boundary)+b'\n','WORKER_RECEIPT_CHANGED')
                 safe_prefix(packet,stores,prior_boundary)
+            if packet.step:
+                packet_steps.before(packet,stores,live=live_point is not None)
             results=prior(packet,stores)
             reused=[r['app'] for r in results]
             progress.done=sum(r['positions'] for r in results)
-            for app,store in list(stores.items())[len(results):]:
+            through=list(stores).index(packet.step)+1 if packet.step else len(stores)
+            if packet.step and notify and results and prior_boundary is None and len(results)<through:
+                notify.start_step(packet,progress,results)
+            for app,store in list(stores.items())[len(results):through]:
                 active=app
+                require(not packet.step or packet.step==app,'STEP_OUT_OF_ORDER')
                 check()
                 for record in results:seal(packet.out,stores[record['app']])
                 require(args.mode in ('create','resume'),'INCOMPLETE_PACKET')
                 started=live_point['started'] if live_point else time.perf_counter_ns()
                 worker=argparse.Namespace(mode=args.mode,close_copy=args.close_copy,
-                    confirm_close=args.recover_worker_once,
+                    confirm_close=bool(args.recover_worker_once or packet.step),
                     timing=args.timing,
                     recover_app=args.recover_app,notepad_copy=args.notepad_copy if app=='notepad' else None,
                     events=args.events,started=getattr(args,'started',progress.start))
@@ -293,6 +306,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                         worker.witness=notify.witness
                     report=batch.execute(worker,store,window)
                 require(report.get('status')=='verified','INCOMPLETE_DOCUMENT')
+                if packet.step:require(packet_steps.closed(store),'CLOSE_UNCONFIRMED')
                 check()
                 record=seal(packet.out,store,write=True)
                 results.append(record)
@@ -300,12 +314,16 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                 progress.done=sum(r['positions'] for r in results)
                 timings[app]=round((time.perf_counter_ns()-started)/1000000,2)
                 batch.event(worker,store,'verified')
-                if notify and len(results)<len(stores):
+                if notify and not packet.step and len(results)<len(stores):
                     progress.stage='handoff'
                     notify(packet,progress,results,timings[app],profiles.get(app))
             active=None
             check()
             progress.stage='reopen'
+            if packet.step and through<len(stores):
+                answer=packet_steps.checkpoint(packet,stores,results,reused,timings,check,retained,measurements)
+                progress.stage='handoff'
+                return answer
             complete=[seal(packet.out,store) for store in stores.values()]
             require(complete==results,'PACKET_RESULT_CHANGED')
             target=packet.out/FINAL
@@ -315,7 +333,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
             check()
             progress.stage='complete'
             return dict(status='verified',documents=results,positions=packet.total,**measurements,
-                        retained=retained,
+                        retained=retained,**(dict(step_app=packet.step,complete=True,verified=True) if packet.step else {}),
                         interruptions={app:s.interruption_counts() for app,s in stores.items() if s.state['lost']},
                         editor_history={app:editor_history(s) for app,s in stores.items()
                                         if s.state.get('editor_handoffs')},
@@ -345,7 +363,7 @@ def run(args,cancelled=None,*,notify=None,prior_boundary=None):
     writing=args.mode!='verify'
     if writing:require(os.name=='nt','WINDOWS_REQUIRED')
     if args.recover_worker_once and notify is None:
-        require(args.mode=='create','NEW_PACKET_REQUIRED')
+        require(args.mode=='create' or packet.step and args.mode=='resume','NEW_PACKET_REQUIRED')
         from packet_watch import supervised
         return supervised(packet,cancelled)
     with Progress(packet.total,show=writing and not args.headless,timeout=args.timeout,cancelled=cancelled) as progress:
@@ -359,6 +377,7 @@ def parse(argv):
     p.add_argument('source')
     p.add_argument('--out',required=True)
     p.add_argument('--app',dest='apps',action='append',required=True,choices=list(APPS))
+    p.add_argument('--step-app',choices=list(APPS))
     p.add_argument('--reviewed')
     p.add_argument('--notepad-copy')
     p.add_argument('--recover-app',type=int,default=0)
@@ -374,13 +393,14 @@ def parse(argv):
 
 def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and {'mode','source','apps','out'}<=data.keys()<=
-            {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once','recover_editor_once'}
+            {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once','recover_editor_once','step_app'}
             and data['mode'] in MODES,'CHECK_PACKET_FIELDS')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in ('source','out')),
             'ABSOLUTE_BINDINGS_REQUIRED')
     require('reviewed' not in data or type(data['reviewed']) is str and SHA.fullmatch(data['reviewed']),
             'CHECK_PACKET_FIELDS')
-    fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,recover_editor_once=False,
+    require('step_app' not in data or type(data['step_app']) is str,'CHECK_STEP_APP')
+    fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,recover_editor_once=False,step_app=None,
                 reviewed=None,timeout=270,notepad_copy=None,
                 headless=False,events=False,timing=timing)|data
     return run(argparse.Namespace(**fields),cancelled=cancelled)
@@ -391,4 +411,4 @@ if __name__=='__main__':
     except Problem as e:answer=dict(status='stopped',reason=str(e),position=e.position)
     except Exception as e:answer=dict(status='rejected',reason=safe_error(e))
     sys.stdout.buffer.write(encode(answer)+b'\n')
-    sys.exit(0 if answer['status'] in ('verified','planned') else 2)
+    sys.exit(0 if answer['status'] in ('verified','planned','checkpoint') else 2)

@@ -71,8 +71,9 @@ def launch(program,message,progress,events,handler):
                     require(payload is None and type(data) is dict,'INVALID_WORKER_MESSAGE')
                     if set(data)=={'answer'}:
                         payload=data['answer']
-                        require(type(payload) is dict and payload.get('status') in
-                                ('rejected','stopped','verified'),'INVALID_WORKER_MESSAGE')
+                        require(type(payload) is dict and (payload.get('status') in ('rejected','stopped','verified')
+                                or payload.get('status')=='checkpoint' and program=='packet_watch.py'
+                                and message.get('config',{}).get('step_app')),'INVALID_WORKER_MESSAGE')
                         continue
                     handler(data,proc.pid)
                     try:
