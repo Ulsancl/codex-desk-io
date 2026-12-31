@@ -275,7 +275,8 @@ class Session:
         self.check()
         self.step('connect')
         cfg=chrome_link.load_config(chrome_link.home())
-        for group in self.job.groups:chrome_link.validate_requests(parts(group),cfg['sites'])
+        for group in self.job.groups:
+            chrome_link.validate_requests(parts(group),cfg['sites'],optional=cfg.get('optional_https') is True)
         if len(self.job.sites)>1:
             status=chrome_link.status(cfg,self.job.sites,live=True,cancelled=self.progress.stopped)
             grants=status.get('granted')
