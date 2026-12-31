@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v35는 앱을 열지 않고 저장본과 진행 기록을 대조합니다.** [중단 지점 확인](skills/jarvis-io/references/progress.md)으로 파일에는 저장됐지만 진행 기록에서 누락된 값을 구분합니다. [실제 중단 기록과 첫 응답 시간](bench/progress-v35.md)
+**v36은 Word에서 표 사이에 연속된 본문만 묶어서 확인합니다.** [실제 문서 비교](bench/word-v36.md)에서 전체 작성 시간이 42곳 문서에서는 13.7%, 73곳 문서에서는 8.6% 줄었습니다. 표와 미지정 문단을 건너뛰어 검사 범위를 넓히지 않습니다.
 
-**v34는 파일 저장 직후 담당 프로세스가 끊겨도 같은 창에서 검증된 저장을 이어받습니다.** [실제 세 앱 시험](bench/recovery-v34.md)에서 정상 실행 중앙값은 19.903초, 연속 장애 자동 완료 중앙값은 29.301초였습니다. 개발 중 멈춰 별도로 재개한 두 회차는 시간 비교에서 제외했습니다. [인계 조건](skills/jarvis-io/references/editor-handoff.md)
+**v35는 앱을 열지 않고 저장본과 진행 기록을 대조합니다.** [중단 지점 확인](skills/jarvis-io/references/progress.md)으로 파일에는 저장됐지만 진행 기록에서 누락된 값을 구분합니다. [실제 중단 기록과 첫 응답 시간](bench/progress-v35.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
@@ -23,6 +23,7 @@
 | Word 문단과 표의 칸을 함께 채우기 | [표 입력 예시](examples/batch-word-table.json) |
 | 여러 시트에서 같은 주소의 셀을 서로 다르게 채우기 | [시트별 계획 예시](examples/batch-sheets.json) |
 | 앱이나 제어기가 끊긴 작업 검증 | [복구 실측과 제한](bench/README.md) |
+| 저장 직후 끊긴 편집창을 이어받기 | [인계 조건](skills/jarvis-io/references/editor-handoff.md) · [세 앱의 연속 장애 실측](bench/recovery-v34.md) |
 | 제어기는 중단됐지만 편집창은 남은 경우 | [미저장 입력 보존](skills/jarvis-io/references/editor-handoff.md) |
 | 설치된 파일과 실제 응답 구분, 옮긴 결과물 검증 | [상태 점검과 읽기 전용 검산](skills/jarvis-io/references/check-results.md) |
 | 앱을 열고 입력하고 저장하는 데 걸린 시간 | [구간별 시간 확인](skills/jarvis-io/references/timing.md) |
