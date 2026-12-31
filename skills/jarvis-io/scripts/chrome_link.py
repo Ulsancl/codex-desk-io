@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 import hmac
-from http.server import BaseHTTPRequestHandler,HTTPServer
 import os
 from pathlib import Path
 import re
@@ -154,6 +153,7 @@ class Exchange:
 
 
 def receiver(exchange,timeout,cancelled=None):
+    from http.server import BaseHTTPRequestHandler,HTTPServer
     js=asset(WEB/'auto'/'handoff.js').decode()
     deadline=time.monotonic()+timeout
 

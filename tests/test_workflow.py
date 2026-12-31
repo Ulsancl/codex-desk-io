@@ -190,7 +190,16 @@ class Workflow(unittest.TestCase):
         self.assertEqual(calls,self.base['apps'])
         self.assertFalse(self.case.reader.called)
         self.assertEqual(self.call('create',reviewed=ready['reviewed'])['reason'],'DOCUMENTS_ALREADY_STARTED')
+        checked=self.call('inspect')
+        self.assertTrue(checked['progress']['complete'])
+        self.assertEqual(checked['progress']['matched_on_disk'],r['positions'])
+        marker=self.root/workflow.FINAL
+        prior=marker.read_bytes()
+        marker.write_bytes(b'{}')
+        self.assertEqual(self.call('inspect')['reason'],'WORKFLOW_CHECKPOINT_CHANGED')
+        marker.write_bytes(prior)
         (self.docs/'word/result.docx').write_bytes(b'changed')
+        self.assertEqual(self.call('inspect')['reason'],'FINAL_CHANGED')
         self.assertEqual(self.call('verify')['status'],'stopped')
 
     def test_escape_is_terminal_for_this_call_then_explicit_resume_reuses_first(self):
@@ -200,6 +209,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual((stop['reason'],first),('ESC_STOPPED',['excel','word']))
         self.assertEqual(stop['completed'],['excel'])
         self.assertFalse(stop['automatic_retry'] or (self.root/workflow.FINAL).exists())
+        progress=self.call('inspect')['progress']
+        self.assertEqual(progress['pending_app'],'word')
+        self.assertEqual(progress['recorded'],ready['document_plan']['positions']['excel'])
         later=self.fill()
         again=self.call('resume',reviewed=ready['reviewed'])
         self.assertEqual((again['status'],later),('verified',['word','notepad']))

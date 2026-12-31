@@ -194,8 +194,10 @@ class Job:
         return dict(status='stopped',phase=self.stage,reason=report.get('reason','WORKFLOW_INCOMPLETE'),
                     automatic_retry=False,completed=report.get('completed',[]),
                     completed_tables=report.get('completed_tables'),app=report.get('app'),
-                    position=report.get('position'),verified_positions=report.get('verified_positions'),
-                    app_stage=report.get('app_stage'),opening_rechecks=report.get('opening_rechecks'),
+                    position=report.get('position'),
+                    verified_positions=report.get('verified_positions',report.get('verified_checkpoint')),
+                    app_stage=report.get('app_stage',report.get('stage')),
+                    opening_rechecks=report.get('opening_rechecks'),
                     app_restarts=report.get('app_restarts'))
 
     def execute(self):
@@ -224,10 +226,21 @@ class Job:
             plan,review=self.prepared(source,allow_new=initial)
             self.check()
             if initial or self.operation=='inspect':
+                progress=None
+                if self.operation=='inspect' and os.path.lexists(self.docs):
+                    import document_progress
+                    progress=self.trial('check_progress',lambda:document_progress.from_mcp(dict(
+                            source=str(self.source),out=str(self.docs),apps=self.apps),self.cancelled))
+                    if progress.get('status')!='inspected':return self.stop(progress)
+                if os.path.lexists(self.root/FINAL):
+                    require(progress and progress['complete'],'WORKFLOW_INCOMPLETE')
+                    checkpoint(self.root/FINAL,dict(schema=1,job=self.key,source=source['receipt'],
+                               plan=review,documents=progress['set_receipt']))
+                self.check()
                 return dict(status='prepared',reviewed=review,opens_app=False,
                             document_plan={k:v for k,v in plan.items() if k!='reviewed'},
                             research=first or source,output=CONTENT+'/'+research.STUDY,
-                            read_only=not initial,
+                            read_only=not initial,progress=progress,
                             started=os.path.lexists(self.docs),complete_record=os.path.lexists(self.root/FINAL))
             before=os.path.lexists(self.root/FINAL)
             if self.operation=='verify':require(before,'WORKFLOW_INCOMPLETE')

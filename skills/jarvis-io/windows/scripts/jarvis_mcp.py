@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='34.0.0'
+VERSION='35.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -150,6 +150,11 @@ TOOLS=[
               'expected':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},['evidence']),True),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
          obj({'plan':GOAL_PLAN,'timing':TIMING},['plan']),True),
+    tool('document_progress','Read-only reconciliation of a selected private run. Supply absolute source and out, plus either the original batch request or ordered study apps. Current files only. Never opens or resumes an editor, never repairs a record or authorizes a retry.',
+         obj({'source':STR,'out':STR,'request':STR,
+              'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
+                      'items':{'type':'string','enum':['excel','word','notepad']}},'timing':TIMING},
+             ['source','out']),True),
     tool('document_batch','Plan, write, resume or verify authorized entries in a private Excel, Word or Notepad copy, up to 512 positions. Excel schema 2 supports 2-16 visible sheets with one active anchor. Word schema 2 supports body paragraphs and simple table cells, numbered independently. Use plan first, inspect locations and literal values and pass the returned reviewed digest for create or resume. Use absolute paths. verify checks a result file without opening apps. recover_app permits reopening after a confirmed abnormal app exit, never kills processes. No secrets.',
          obj({'mode':{'type':'string','enum':['plan','create','resume','verify']},'request':STR,'source':STR,'result':STR,
               'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},
@@ -195,6 +200,7 @@ def capabilities():
                             'catalog':True,'offline_questions':True,'sum_of':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False}
+    result['document_progress']={'read_only':True,'batch':True,'study_set':True,'opens_app':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
                             'verified_boundary_recovery':True,'live_editor_handoff':True,'verified_save_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
@@ -251,7 +257,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_progress','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         preceding,self.workflow_clock=self.workflow_clock,None
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
@@ -288,14 +294,16 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_batch','document_set'):
+        if name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_progress','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
             if scripts not in sys.path:sys.path.insert(0,scripts)
-            from engine import from_mcp
             from local_files import safe_error
             try:
+                if name=='document_progress':
+                    from document_progress import from_mcp as inspect_progress
+                    return inspect_progress(args,self.cancelled)
                 if name in ('document_batch','document_set'):
                     if name=='document_set':from packet import from_mcp as batch_request
                     else:from batch import from_mcp as batch_request
@@ -323,6 +331,7 @@ class Session:
                     require(set(args)=={'tables','out'} and type(args['out']) is str and
                             Path(args['out']).is_absolute(),'ABSOLUTE_OUTPUT_REQUIRED')
                     return collect(load_config(home()),args['tables'],args['out'],cancelled=self.cancelled)
+                from engine import from_mcp
                 return from_mcp(name,args,self.cancelled)
             except Exception as exc:raise ValueError(safe_error(exc)) from None
         require(name in ('locate','observe','act'),'UNKNOWN_TOOL')
@@ -536,7 +545,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','review_files','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','review_files','document_progress','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -562,7 +571,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','review_files','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','review_files','document_progress','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()
