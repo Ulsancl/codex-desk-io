@@ -10,12 +10,13 @@ from types import SimpleNamespace
 
 from batch_records import digest
 from batch_store import publish
-from evidence import schema
+from evidence import as_date,schema
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from run_state import Progress,exclusive
 import study
 import study_report
 import source_groups
+import study_index
 
 FOLDER='catalog'
 MAX_REPORT=32*MIB
@@ -110,13 +111,17 @@ def write(session):
     return data
 
 
-def selected(questions,meta):
+def selected(questions,meta,*,study_receipt=None):
     schema(questions,('schema','title','evidence','metrics'),('overview','word_layout','prepare_documents',
-                                                          'require_agreement','minimum_sources'))
+                                                          'require_agreement','minimum_sources','capture_kind',
+                                                          'captured_since'))
     source_groups.minimum(questions)
     require(type(questions['schema']) is int and questions['schema']==1 and
             type(questions['metrics']) is list and 1<=len(questions['metrics'])<=32,'CHECK_QUESTIONS')
-    require(questions['evidence']==digest(packed(meta)),'WRONG_CATALOG')
+    catalog=study_receipt is None
+    require(questions.get('capture_kind','catalog')==('catalog' if catalog else 'study'),'CHECK_CAPTURE_KIND')
+    require(questions['evidence']==study_index.binding(meta,study_receipt,catalog),
+            'WRONG_CATALOG' if catalog else 'WRONG_STUDY_CAPTURE')
     require(all(type(questions.get(k,False)) is bool for k in
                 ('prepare_documents','require_agreement')),'CHECK_RESEARCH_OPTIONS')
     used=set()
@@ -133,6 +138,9 @@ def selected(questions,meta):
     plan={k:v for k,v in questions.items() if k in ('schema','title','metrics','overview','word_layout')}
     plan['sources']={k:v for k,v in meta['sources'].items() if k in used}
     study.validate(plan,{k:v['url'] for k,v in plan['sources'].items()})
+    if 'captured_since' in questions:
+        since=as_date(questions['captured_since'])
+        require(all(v['accessed']>=since for v in plan['sources'].values()),'CAPTURE_TOO_OLD')
     return plan
 
 
@@ -151,7 +159,8 @@ def analyze(args,cancelled=None):
     questions=decode(original)
     source=argparse.Namespace(**(vars(args)|dict(mode='verify',out=str(capture),capture=None,questions=None)))
     job=research.Request(source)
-    require(job.catalog,'CATALOG_REQUIRED')
+    require(type(questions) is dict and questions.get('capture_kind','catalog')==
+            ('catalog' if job.catalog else 'study'),'CHECK_CAPTURE_KIND')
     with exclusive(capture,True) as root,Progress(len(job.items)+4,show=not args.headless and not check_only,
                                               timeout=args.timeout,cancelled=cancelled) as progress:
         session=research.Session(job,root,progress)
@@ -160,7 +169,7 @@ def analyze(args,cancelled=None):
             info=session.run()
             require(info['status']=='verified',info.get('reason','UNVERIFIED_CAPTURE'))
             meta=inventory(session)
-            plan=selected(questions,meta)
+            plan=selected(questions,meta,study_receipt=None if job.catalog else info['receipt'])
             keys=list(plan['sources'])
             session.step('compare')
             data=study.analyze(plan,{k:session.pages[k] for k in keys},session.check)
@@ -184,15 +193,22 @@ def analyze(args,cancelled=None):
                 require(session.report()['receipt']==info['receipt'],'CAPTURE_CHANGED')
                 session.clock.mark('verify_receipt' if check_only else 'publish')
                 proof=read_local(folder/research.STUDY/'verified.json',{'.json'},8192)
-                receipt=packed(dict(schema=1,catalog=info['evidence'],questions=digest(original),
-                                    capture=info['receipt'],study=digest(proof)))
+                if job.catalog:
+                    receipt=packed(dict(schema=1,catalog=info['evidence'],questions=digest(original),
+                                        capture=info['receipt'],study=digest(proof)))
+                else:
+                    receipt=packed(dict(schema=2,source_study=info['evidence'],index=questions['evidence'],
+                                        questions=digest(original),capture=info['receipt'],study=digest(proof)))
                 check()
+                study_index.confirm(session,info)
                 if not check_only:publish(folder/research.FINAL,receipt)
                 require(read_local(folder/research.FINAL,{'.json'},8192)==receipt,'ANALYSIS_CHANGED')
                 check()
+                study_index.confirm(session,info)
             result=dict(status='verified',verified=True,receipt=digest(receipt),report=research.STUDY,
                         evidence=digest(packed(data)),study_sha256=digest(proof),prepared=built['prepared'],summary=data['summary'],
-                        sources_used=keys,skipped=len(job.items)-len(keys))
+                        sources_used=keys,skipped=len(job.items)-len(keys),capture_kind='catalog' if job.catalog else 'study',
+                        source_receipt=info['receipt'],captured_dates=study_index.dates(meta,keys))
             progress.done=progress.total
             progress.stage='complete'
         except Exception as exc:

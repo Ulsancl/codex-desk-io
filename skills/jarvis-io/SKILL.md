@@ -21,7 +21,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 여러 사이트에서 표를 새로 수집해 비교 | [조사 계획](references/research-set.md)의 `research_set` 또는 `research` | URL과 표 번호를 검토한다. [사이트와 실제 근거 수](references/source-coverage.md), 새 수집과 재사용을 구분한다. |
 | 일부 페이지에서 표가 늦게 표시되거나 중단됨 | [페이지별 수집](references/capture-groups.md)의 `by_page` | 처음 검토한 묶음만 재개한다. 가려진 표는 우회해 읽지 않는다. |
 | 조사부터 실제 앱 저장까지 | [하나의 조사 작업](references/workflow.md)의 `study_workflow` 또는 `workflow` | 조사 범위와 문서 입력값을 각각 확인한다. `prepared`에서 자료를 검토한 뒤에만 앱을 연다. |
-| 처음 보는 표나 수집 후 추가 질문 | [원표 목록](references/catalog.md)의 `catalog` → `analyze` | 원문과 열람일을 확인한다. 기존 자료의 분석은 새 수집으로 표시하지 않는다. |
+| 처음 보는 표나 수집 후 추가 질문 | [원표와 후속 질문](references/catalog.md)의 `catalog` 또는 완료된 조사의 `index` → `analyze` | 원문과 열람일을 확인한다. `question_binding`으로 원표를 고정한다. 기존 자료의 분석은 새 수집으로 표시하지 않는다. |
 | 단위와 기준, 분모가 다른 자료 | [자료 검산](references/study.md)의 `study` | 분자와 분모 위치를 보존한다. 재게시 자료는 동일한 근거로 묶는다. |
 | 합계 검산과 중복 집계 방지 | [합산 범위](references/study-sum.md)의 `sum_of` | 한 표의 상위 항목과 세부 내역이 겹치는지 확인하고 한쪽만 명시한다. |
 | 비교 결과를 여러 앱에서 저장 | [여러 문서](references/document-set.md)의 `document_set` 또는 `packet` | `prepare_documents: true`로 준비한 서식과 입력값을 검토한다. 승인된 앱만 순서대로 실행한다. |

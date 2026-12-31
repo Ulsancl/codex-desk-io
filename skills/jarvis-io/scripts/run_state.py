@@ -88,6 +88,7 @@ def badge(stage,done,total,elapsed):
     draw.text((307,8),f'{done}/{total}    {elapsed}s     Esc',font=title,anchor='ra',fill='#B5D7F0')
     app,_,stage=stage.rpartition('/')
     text={'batch_open':'작업 사본 열기','batch_write':'입력 위치와 내용 대조','batch_save':'저장본 확인 중',
+          'batch_focus':'같은 작업 창이 준비되길 기다리는 중',
           'batch_recover':'앱 종료 감지 · 저장 위치 확인',
           'handoff':'저장 확인 · 다음 앱 준비',
           'editor_verify':'편집창과 미저장 입력 확인',

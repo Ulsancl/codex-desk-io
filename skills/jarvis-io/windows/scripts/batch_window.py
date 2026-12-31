@@ -227,20 +227,25 @@ class Window:
         opening=desktop_goal.local_document(self.path,self.spec)
         require(digest(raw)==opening[1],'WORKING_FILE_CHANGED')
         with native.active_request(win):
-            t=desktop_goal.ensure_window(win,self.spec,self.check,opening=opening,focus=True,launcher=self.launch,timeout=25)
+            office=self.plan.app in ('excel','word')
+            t=desktop_goal.ensure_window(win,self.spec,self.check,opening=opening,focus=not office,launcher=self.launch,timeout=25)
             require(self.proc is not None and t['launched'],'NEW_WINDOW_REQUIRED')
             hwnd=t['hwnd']
-            until=time.monotonic()+3
-            while True:
-                self.check()
-                try:
-                    _,title=native.named_target(win,self.plan.app,self.path.name,hwnd)
-                    b=native.exact_binding(win,hwnd,self.plan.app,title)
-                    require(b.focus_class in native.EDITORS[self.plan.app],'WAIT_EDITOR')
-                    break
-                except ValueError as error:
-                    if str(error) not in ('GUI_BUSY','FOCUS_UNKNOWN','WAIT_EDITOR') or time.monotonic()>=until:raise
-                    time.sleep(.05)
+            if office:
+                from office_opening import acquire
+                b=acquire(self,hwnd)
+            else:
+                until=time.monotonic()+3
+                while True:
+                    self.check()
+                    try:
+                        _,title=native.named_target(win,self.plan.app,self.path.name,hwnd)
+                        b=native.exact_binding(win,hwnd,self.plan.app,title)
+                        require(b.focus_class in native.EDITORS[self.plan.app],'WAIT_EDITOR')
+                        break
+                    except ValueError as error:
+                        if str(error) not in ('GUI_BUSY','FOCUS_UNKNOWN','WAIT_EDITOR') or time.monotonic()>=until:raise
+                        time.sleep(.05)
             if self.plan.app=='word':
                 require(b.target.pid==self.proc.pid and hwnd==self.proc.hwnd and b.process_start>=self.proc.since,
                         'WORD_NOT_ISOLATED')
