@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='45.0.0'
+VERSION='46.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -130,9 +130,9 @@ TOOLS=[
          obj({'tables':{'type':'array','minItems':1,'maxItems':3,
                         'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
               'out':STR,'timing':TIMING},['tables','out']),False),
-    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Absolute request file and output folder. Check approved URLs and table numbers, then use reviewed from plan. Multiple hosts require a live permission check. Coverage in plan is an estimate. Optional minimum_sources in the request or questions requires non-overlapping comparable sources. No grants. Use index on a completed study or catalog for its offline question_binding and captured_dates. Follow-up questions can set captured_since (inclusive). Verification is offline and no mode opens Office.',
-         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','index','analyze','verify-analysis']},
-              'capture':{'type':'string','description':'For offline analyze and verify-analysis only. Absolute directory of a completed study or catalog previously checked with index.'},
+    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Absolute request file and output folder. Check approved URLs and table numbers, then use reviewed from plan. Multiple hosts require a live permission check. Coverage in plan is an estimate. Optional minimum_sources in the request or questions requires non-overlapping comparable sources. No grants. Use index on a completed study or catalog for its offline question_binding and captured_dates. Follow-up questions can set captured_since (inclusive). Use resume-analysis with the identical paths to inspect or complete a staged offline report. Verification is offline and no mode opens Office.',
+         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','index','analyze','verify-analysis','resume-analysis']},
+              'capture':{'type':'string','description':'For offline analyze, resume-analysis and verify-analysis only. Absolute directory of a completed study or catalog previously checked with index.'},
               'questions':{'type':'string','description':'Absolute file with reviewed metrics, capture_kind and evidence from index. Optional captured_since is the earliest accepted local capture date.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),

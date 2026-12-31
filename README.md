@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v45 배포본에는 [Chrome 확장 20.2.0](skills/jarvis-io/references/automatic-chrome.md)이 포함됩니다.** 요청한 사이트의 권한을 먼저 확인하고 같은 주소의 표를 함께 읽습니다. 사용 중인 확장은 자동 교체하지 않습니다. [기존 원표 재검증과 모의 시험의 범위](bench/chrome-v45.md)
+**v46은 [기존 원표의 후속 분석](skills/jarvis-io/references/catalog.md) 중 실행기가 종료되면 준비하던 문서부터 이어갈 수 있습니다.** 이미 검증된 파일은 그대로 두고 남은 파일만 작성합니다. [여섯 시점의 실제 중단과 재개](bench/preparation-v46.md)
 
-**v44는 Excel과 Word 입력 중 [다른 창이 잠깐 앞으로 오면](skills/jarvis-io/references/office-pause.md) 같은 창이 돌아오기를 기다립니다.** 이미 실행한 편집이나 저장 명령은 다시 보내지 않습니다. [실제 창 전환 9회와 두 앱 종료 실측](bench/foreground-v44.md)
+**v45 배포본에는 [Chrome 확장 20.2.0](skills/jarvis-io/references/automatic-chrome.md)이 포함됩니다.** 요청한 사이트의 권한을 먼저 확인하고 같은 주소의 표를 함께 읽습니다. 사용 중인 확장은 자동 교체하지 않습니다. [기존 원표 재검증과 모의 시험의 범위](bench/chrome-v45.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
-from types import SimpleNamespace
 
 from batch_records import digest
 from batch_store import publish
@@ -145,12 +144,13 @@ def selected(questions,meta,*,study_receipt=None):
 
 
 def analyze(args,cancelled=None):
-    import research
+    import research,analysis_delivery
     t0=time.perf_counter()
     require(args.mode in research.ANALYSES and args.capture and args.questions and args.reviewed is None,'CHECK_ANALYSIS_FIELDS')
     check_only=args.mode=='verify-analysis'
     capture=checked_path(args.capture,directory=True)
-    out=checked_path(args.out,directory=True,destination=not check_only)
+    new=args.mode=='analyze'
+    out=checked_path(args.out,directory=True,destination=new)
     questions_file=checked_path(args.questions)
     require(not capture.is_relative_to(out) and not out.is_relative_to(capture)
             and not questions_file.is_relative_to(out) and not Path(args.request).absolute().is_relative_to(out),
@@ -177,38 +177,37 @@ def analyze(args,cancelled=None):
             source_groups.enforce(coverage)
             if questions.get('require_agreement'):require(data['summary']['review']==0,'REVIEW_REQUIRED')
             require(read_local(questions_file,{'.json'},MIB)==original,'QUESTIONS_CHANGED')
-            with exclusive(out,check_only) as folder:
+            with exclusive(out,not new) as folder:
                 marker=folder.stat()
                 def check():
                     session.check()
                     require(os.path.samestat(marker,checked_path(folder,directory=True).stat()),'OUTPUT_CHANGED')
                     require(read_local(questions_file,{'.json'},MIB)==original,'QUESTIONS_CHANGED')
                 check()
-                ctx=SimpleNamespace(journal=SimpleNamespace(root=folder,published={'research'} if check_only else set()),
-                                    resume=check_only,check=check)
-                goal=SimpleNamespace(key='research',spec=dict(prepare_documents=questions.get('prepare_documents',False)))
-                def step(name):session.step('review_report' if name=='compose' and check_only else name)
-                built=study_report.write(data,goal,ctx,step)
+                scope=(job.job,info['receipt'],str(questions_file),digest(original),digest(packed(data)))
+                delivery=analysis_delivery.Delivery(folder,args.mode,scope,check)
+                check_only=delivery.finished
+                def step(name):session.step('review_report' if name=='compose' and delivery.reused else name)
+                built=delivery.build(data,questions.get('prepare_documents',False),step)
                 session.recheck_files()
                 require(session.report()['receipt']==info['receipt'],'CAPTURE_CHANGED')
                 session.clock.mark('verify_receipt' if check_only else 'publish')
-                proof=read_local(folder/research.STUDY/'verified.json',{'.json'},8192)
+                def confirm():
+                    session.recheck_files()
+                    study_index.confirm(session,info)
                 if job.catalog:
-                    receipt=packed(dict(schema=1,catalog=info['evidence'],questions=digest(original),
-                                        capture=info['receipt'],study=digest(proof)))
+                    fields=dict(schema=1,catalog=info['evidence'],questions=digest(original),capture=info['receipt'])
                 else:
-                    receipt=packed(dict(schema=2,source_study=info['evidence'],index=questions['evidence'],
-                                        questions=digest(original),capture=info['receipt'],study=digest(proof)))
-                check()
-                study_index.confirm(session,info)
-                if not check_only:publish(folder/research.FINAL,receipt)
-                require(read_local(folder/research.FINAL,{'.json'},8192)==receipt,'ANALYSIS_CHANGED')
-                check()
-                study_index.confirm(session,info)
+                    fields=dict(schema=2,source_study=info['evidence'],index=questions['evidence'],
+                                questions=digest(original),capture=info['receipt'])
+                receipt,proof=delivery.commit(fields,confirm)
             result=dict(status='verified',verified=True,receipt=digest(receipt),report=research.STUDY,
                         evidence=digest(packed(data)),study_sha256=digest(proof),prepared=built['prepared'],summary=data['summary'],
                         sources_used=keys,skipped=len(job.items)-len(keys),capture_kind='catalog' if job.catalog else 'study',
-                        source_receipt=info['receipt'],captured_dates=study_index.dates(meta,keys))
+                        source_receipt=info['receipt'],captured_dates=study_index.dates(meta,keys),
+                        reused_report=delivery.kept>=2,reused_templates=delivery.reused_templates,
+                        existing_files=delivery.kept,report_files=len(delivery.files),
+                        recovery_point=delivery.point if args.mode=='resume-analysis' else None)
             progress.done=progress.total
             progress.stage='complete'
         except Exception as exc:

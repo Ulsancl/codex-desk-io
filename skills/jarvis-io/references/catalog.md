@@ -58,6 +58,16 @@ MCP의 `research_set`에서는 `request`가 원래의 목록 또는 조사 요�
 
 새 질문의 `prepare_documents: true`로 세 서식과 입력 계획을 준비할 수 있다. 실제 앱 입력은 [별도 검토](document-set.md)를 거친다. `verify-analysis`는 수집 원문과 결과물을 모두 다시 읽고, 변경된 파일을 복구하거나 새로 만들지 않는다.
 
+## 후속 보고서 준비 중 실행기가 종료되면
+
+새로운 인터넷 요청을 만들 필요 없이 원래 `request`, `capture`, `questions`, `out`을 그대로 사용한다. **기존 조사 시점이 유효하고 그 작업의 재개가 허용된 경우에만** 다음 동작을 선택한다. 중단 요청이나 접근 제한이 있으면 그대로 멈춘다.
+
+- `research analyze`로 시작했다면 원래 인자 그대로 `research resume-analysis`를 사용한다. MCP의 경우 `research_set`의 `mode`가 `resume-analysis`다. 완료한 결과를 읽기만 할 때는 `verify-analysis`가 적합하다.
+- `workflow`로 시작했다면 [통합 작업](workflow.md)의 `resume-prepare`를 처음 검토했던 범위와 옵션으로 요청한다. 결과가 `prepared`이어도 아직 편집기를 열지 않았다. 근거와 문서 입력 계획을 검토한 뒤에만 다음 단계로 넘어간다.
+- 원표와 질문, 문서 형식, 기존 출력 경로가 같아야 한다. `recovery_point`는 입력 준비 `input`, 서식 생성 직후 `payload`, 일부 파일 작성 `partial`, 전체 임시 파일 완성 `draft`, 보고서 위치 확정 `report`, 최종 확인 `complete`를 구분한다. `existing_files`는 기존 파일을 몇 개 보존했는지, `report_files`는 검증한 파일 수를 나타낸다. `reused_templates`는 이전 서식을 재사용했는지 알려 준다.
+- 작성하는 동안 `analysis-payload.bin`에 서식 파일의 원래 바이트를 일시 보관한다. `study-draft`에 순서대로 작성한 파일을 모두 대조한 뒤 같은 작업의 임시 자료만 정리하고 `study-research` 이름으로 공개한다. 완성된 폴더와 임시 폴더가 공존하거나 파일이 달라졌거나 중간에 빠진 위치가 있으면 보류한다. `analysis-input.json`과 `analysis-ready.json`은 다음 점검을 위해 유지한다.
+- 작업이 끝난 뒤 재개하면 파일을 쓰지 않는다. 이전 공개본으로 완성한 결과도 원래 위치에서 검증한다. 연결이 끊겼을 때의 모든 임시 파일을 임의로 복원하지는 않는다. 검증할 수 없는 이전 버전의 미완성 폴더나 외부 파일이 섞인 경우에는 원래 파일을 그대로 두고 검토한다.
+
 ## 전체에서 차지하는 비율
 
 값을 직접 대조하는 계열과 나누어 계산하는 계열을 함께 쓸 수 있다. 다음은 `series` 안의 계열 하나다. 같은 지표의 다른 계열에는 자료가 제공하는 공식 비율 등을 지정한다.

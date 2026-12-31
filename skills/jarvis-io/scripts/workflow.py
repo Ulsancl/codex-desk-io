@@ -296,8 +296,7 @@ class Job:
                 if os.path.lexists(self.root/READY):require(available,'WORKFLOW_INCOMPLETE')
                 if not available:
                     if self.offline:
-                        require(not os.path.lexists(self.material),'REVIEW_INCOMPLETE_ANALYSIS')
-                        mode='analyze'
+                        mode='resume-analysis' if os.path.lexists(self.material) else 'analyze'
                     else:mode='resume' if os.path.lexists(self.material) else 'collect'
                     first=self.trial('research',lambda:self.read(mode))
                     if first.get('status')!='verified':return self.stop(first)
