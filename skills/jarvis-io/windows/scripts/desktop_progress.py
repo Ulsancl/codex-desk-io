@@ -20,13 +20,14 @@ from local_files import checked_path,read_local
 from state_write import Record
 
 FILE='desktop-state.json'
+RESUME='desktop-resume.json'
 LIMIT=4096
 HEX=re.compile('[a-f0-9]{64}')
 
 
-def checkpoint(raw):
+def checkpoint(raw,names=(FILE,)):
     require(type(raw) is str and len(raw)<=2048 and Path(raw).is_absolute()
-            and Path(raw).name==FILE,'DESKTOP_RECORD_PATH')
+            and Path(raw).name in names,'DESKTOP_RECORD_PATH')
     return raw
 
 
@@ -49,14 +50,19 @@ def scope(target,model):
 
 
 def validate(data):
-    require(type(data) is dict and type(data.get('schema')) is int and data['schema'] in (1,2),
+    require(type(data) is dict and type(data.get('schema')) is int and data['schema'] in (1,2,3,4),
             'BAD_DESKTOP_RECORD')
     columns={'schema','scope','owner','count','state','confirmed','pending','delivery'}
-    if data['schema']==2:
+    if data['schema']>=2:
         columns.update(('required_via','reached'))
         total,seen=data.get('required_via'),data.get('reached')
-        require(type(total) is int and type(seen) is int and 1<=total<=5 and 0<=seen<=total and
+        minimum=1 if data['schema']==2 else 0
+        require(type(total) is int and type(seen) is int and minimum<=total<=5 and 0<=seen<=total and
                 (data.get('state')!='verified' or seen==total),'BAD_DESKTOP_RECORD')
+    if data['schema']==3:
+        columns.add('guard')
+        require(type(data.get('guard')) is str and HEX.fullmatch(data['guard']),'BAD_DESKTOP_RECORD')
+    if data['schema']==4:columns.update(('excluded','prior_pending'))
     require(data.keys()==columns,'BAD_DESKTOP_RECORD')
     for key in ('scope','owner'):
         require(type(data[key]) is str and HEX.fullmatch(data[key]),'BAD_DESKTOP_RECORD')
@@ -71,11 +77,19 @@ def validate(data):
     require((pending is None and delivery=='none') or
             (type(pending) is int and 1<=pending<=count and pending not in done and
              len(done)<8 and delivery in ('sent','unknown') and phase!='verified'),'BAD_DESKTOP_RECORD')
+    if data['schema']==4:
+        excluded=data['excluded']
+        prior=data['prior_pending']
+        require(type(excluded) is list and 1<=len(excluded)<=8 and
+                all(type(n) is int and 1<=n<=count for n in excluded) and len(set(excluded))==len(excluded)
+                and not set(done)&set(excluded) and pending not in excluded and
+                len(done)+len(excluded)+int(pending is not None)<=8 and
+                (prior is None or type(prior) is int and prior==excluded[-1]),'BAD_DESKTOP_RECORD')
 
 
 class Journal:
     """Construction does not create a file. Only an accepted run may call save()."""
-    def __init__(self,raw,target,driver):
+    def __init__(self,raw,target,driver,*,continuation=False):
         self.key=secrets.token_bytes(32)
         self.failed=False
         self.writes=0
@@ -86,7 +100,7 @@ class Journal:
         self.reached=0
         if driver.model.via:self.header.update(schema=2,required_via=len(driver.model.via))
         try:
-            self.record=Record(Path(checkpoint(raw)),False)
+            self.record=Record(Path(checkpoint(raw,(RESUME,) if continuation else (FILE,))),False)
             self.root=self.record.path.parent
             self.directory=self.root.lstat()
         except OSError:raise ValueError('DESKTOP_RECORD_PATH') from None
@@ -112,7 +126,7 @@ class Journal:
                     pending=n
                     delivery=event['delivery']
             data=dict(self.header,state=state,confirmed=confirmed,pending=pending,delivery=delivery)
-            if self.header['schema']==2:data['reached']=self.reached
+            if self.header['schema']>=2:data['reached']=self.reached
             validate(data)
             text=compact(dict(data=data,mac=tag(self.key,b'record',data)))
             require(len(text)<=LIMIT,'BAD_DESKTOP_RECORD')
@@ -130,7 +144,7 @@ class Journal:
 def inspect_record(args):
     require(type(args) is dict and {'checkpoint','receipt_key'}<=args.keys()<=
             {'checkpoint','receipt_key','inspect'},'CHECK_DESKTOP_PROGRESS')
-    raw=checkpoint(args['checkpoint'])
+    raw=checkpoint(args['checkpoint'],(FILE,RESUME))
     token=args['receipt_key']
     require(type(token) is str and HEX.fullmatch(token),'CHECK_DESKTOP_PROGRESS')
     key=bytes.fromhex(token)
@@ -141,6 +155,7 @@ def inspect_record(args):
                 compact(envelope)==payload,'BAD_DESKTOP_RECORD')
         data=envelope['data']
         validate(data)
+        require((Path(raw).name==RESUME)==(data['schema']==4),'BAD_DESKTOP_RECORD')
         require(type(envelope['mac']) is str and HEX.fullmatch(envelope['mac']) and
                 hmac.compare_digest(tag(key,b'record',data),envelope['mac']),'BAD_DESKTOP_RECORD')
     except Exception:raise ValueError('DESKTOP_RECORD_UNVERIFIED') from None
@@ -149,6 +164,8 @@ def inspect_record(args):
 
 def history(data):
     return dict(status='recorded',read_only=True,screen_checked=False,recorded_state=data['state'],
+                continuation_record=data['schema']==4,excluded_steps=list(data.get('excluded',[])),
+                prior_pending=data.get('prior_pending'),recovery_opt_in=data['schema']==3,
                 observed_via_at_record=data.get('reached',0),required_via=data.get('required_via',0),
                 completed_at_record=data['state']=='verified',confirmed_steps=list(data['confirmed']),
                 pending_step=data['pending'],pending_delivery=data['delivery'],
@@ -172,7 +189,7 @@ def reconcile(driver,data):
     pending=data['pending']
     active=model.actions[pending-1] if pending else None
     matched=satisfies(current,active.expect) if active else None
-    spent={model.actions[n-1].press for n in steps}
+    spent={model.actions[n-1].press for n in steps+data.get('excluded',[])}
     if active:spent.add(active.press)
     plan=None
     if observed:decision='goal_observed'
@@ -197,7 +214,7 @@ def query(args,win=None):
     require(data['state']!='stopped','STOPPED_RECORD_ONLY')
     import desktop_control as ctl
     request=args['inspect']
-    require(type(request) is dict and not request.keys() & {'preview','use_scan','checkpoint','timing'},
+    require(type(request) is dict and not request.keys() & {'preview','use_scan','checkpoint','timing','resume_from','recover_once'},
             'CHECK_DESKTOP_INSPECTION')
     target,model=ctl.parse(request)
     require(model.goals and hmac.compare_digest(data['scope'],tag(key,b'scope',scope(target,model))),

@@ -8,7 +8,7 @@ import time
 
 from local_files import MIB,checked_path,read_local,require
 
-LIMITS={'progress.json':MIB,'batch-state.json':65536,'desktop-state.json':4096}
+LIMITS={'progress.json':MIB,'batch-state.json':65536,'desktop-state.json':4096,'desktop-resume.json':4096}
 DELAYS=(.012,.024,.048,.096,.16,.20)
 
 

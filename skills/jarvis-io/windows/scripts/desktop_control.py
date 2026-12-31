@@ -19,7 +19,7 @@ def safe_code(error):
 
 def parse(args):
     required={'app','hwnd','selectors'}
-    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint','band','via'},
+    require(type(args) is dict and required<=args.keys()<=required|{'document','folder','goal','actions','max_steps','settle_ms','preview','use_scan','return_wait_ms','checkpoint','band','via','recover_once','resume_from'},
             'CHECK_DESKTOP_GOAL')
     if 'checkpoint' in args:
         from desktop_progress import checkpoint
@@ -44,6 +44,9 @@ def parse(args):
                 all(v['role']=='tab_item' and 'within' not in v for v in model.targets.values()),
                 'CHECK_RIBBON_SCOPE')
         model.band='top'
+    if 'recover_once' in args or 'resume_from' in args:
+        from desktop_resume import policy
+        policy(args,model)
     return target,model
 
 
@@ -235,16 +238,18 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     cutoff=started+18
     gate=ReturnGate(driver,now,cutoff,pause)
     journal=getattr(driver,'journal',None)
-    used=set()
+    previous=getattr(driver,'source_record',None)
+    used=set(previous.spent) if previous else set()
     history=[]
-    witnessed=[]
+    witnessed=[dict(id=name,after_clicks=None,inherited=True)
+               for name,_ in model.via[:previous.reached]] if previous else []
     images=[]
     def remember(count,scene):
         if count>len(witnessed) and model.previews:
             from control_images import collect
             images.extend(collect(driver,model,scene,len(witnessed),count,sum(len(v['png']) for v in images)))
         for index in range(len(witnessed),count):
-            witnessed.append(dict(id=model.via[index][0],after_clicks=len(used)))
+            witnessed.append(dict(id=model.via[index][0],after_clicks=len(history)))
         if journal is not None and model.via:journal.reached=len(witnessed)
     predictions=list(proposed)
     replans=0
@@ -253,6 +258,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
     recheck_until=None
     screen={}
     def result(status,**fields):
+        if previous:fields['continuation']=previous.summary()
         if model.via:fields.update(observed_via=witnessed,required_via=len(model.via))
         if journal is not None:
             try:journal.save(history,status)
@@ -276,6 +282,7 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
         screen=gate.read('start',full=True)
         while True:
             require(now()<cutoff,'GOAL_TIMEOUT')
+            if previous and not history:require(screen==previous.snapshot,'SCENE_CHANGED')
             if len(witnessed)<len(model.via):
                 count=model.advance(values(screen),len(witnessed))
                 if count>len(witnessed):
@@ -380,13 +387,23 @@ def bind(win,args,target,model):
 def plan(win,args,scope=None):
     from secrets import token_hex
     target,model=parse(deepcopy(args))
-    driver=bind(win,args,target,model)
+    previous=None
+    if 'resume_from' in args:
+        from desktop_resume import Source,planning
+        previous=Source(args['resume_from'],target,model,args.get('return_wait_ms',2000))
+        with planning(win,previous):
+            driver=bind(win,args,target,model)
+            screen=previous.observe(driver)
+    else:driver=bind(win,args,target,model)
     if args.get('use_scan'):
         require(scope is not None,'FRESH_SCAN_REQUIRED')
         driver.chosen=scope.select(model)
         driver.source=scope
-    screen=driver.read()
-    route=model.route(screen)
+    if previous:
+        route=model.route(screen,previous.spent,reached=previous.reached)
+    else:
+        screen=driver.read()
+        route=model.route(screen)
     if model.via and route==[]:
         time.sleep(.03)
         require(driver.read(full=True)==screen,'INTERMEDIATE_GOAL_CHANGED')
@@ -397,9 +414,14 @@ def plan(win,args,scope=None):
                 used_scan=driver.source is not None,return_wait_ms=driver.return_wait_ms,
                 perception=dict(getattr(driver,'stats',{})))
     if getattr(driver,'band',None) is not None:result['area']=driver.band.copy()
+    if previous:
+        result['continuation']=previous.summary()
+        result['action_order']=[a.name for a in model.actions]
     if model.via:
         result['via_ids']=[name for name,_ in model.via]
         if route==[]:result['observed_via']=[dict(id=name,after_clicks=0) for name,_ in model.via]
+        if previous and route==[]:
+            for row in result['observed_via'][:previous.reached]:row.update(after_clicks=None,inherited=True)
     if model.previews:
         result['requested_previews']=[name+'.'+key for name,_ in model.via for key in model.previews.get(name,())]
     if args.get('preview') and screen:
@@ -423,7 +445,11 @@ def plan(win,args,scope=None):
             previews.extend(collect(driver,model,screen,0,len(model.via),sum(len(v['png']) for v in previews)))
             result['preview_ids']=[v['id'] for v in previews]
         return None,result
-    if 'checkpoint' in args:
+    if previous or args.get('recover_once'):
+        from desktop_resume import arm
+        arm(driver,args.get('checkpoint'),target,previous)
+        result.update(receipt_key=driver.journal.key.hex(),recovery_opt_in=not previous)
+    elif 'checkpoint' in args:
         from desktop_progress import Journal
         driver.journal=Journal(args['checkpoint'],target,driver)
         result['receipt_key']=driver.journal.key.hex()
@@ -431,7 +457,7 @@ def plan(win,args,scope=None):
     token=token_hex(16)
     driver.deadline=driver.source.created if driver.source is not None else stamp(win)
     result.update(plan_id=token,ttl_ms=remaining(win,driver.deadline),
-                  allowed_actions=[a.name for a in model.actions])
+                  allowed_actions=[a.name for a in model.actions if not previous or a.press not in previous.spent])
     return (token,driver,tuple(result['predicted'])),result
 
 
@@ -442,4 +468,9 @@ def run(win,args,pending):
     _,driver,proposed=pending
     require(win is driver.win,'TARGET_CHANGED')
     remaining(win,driver.deadline)
+    if getattr(driver,'recovery_guard',None):
+        from desktop_resume import running
+        with running(driver):
+            remaining(win,driver.deadline)
+            return execute(driver.model,driver,proposed=proposed)
     return execute(driver.model,driver,proposed=proposed)
