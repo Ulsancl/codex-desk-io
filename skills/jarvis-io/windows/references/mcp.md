@@ -1,5 +1,7 @@
 # CLI 전용 Windows MCP
 
+v50의 [도구 영역 탐색](control-map.md)은 원하는 컨트롤 이름을 모르는 경우에 사용한다. `desktop_scan`은 조회만 한다. 실제로 조작하려면 목표와 대상 검토를 별도로 거쳐야 한다.
+
 v49부터는 지원하는 앱에서 [조작 대상 이름과 목표 상태](desktop-goal.md)를 확인한 경우 `desktop_plan`과 `desktop_run`을 사용할 수 있다. 대상 위치만 아는 경우에는 기존 `observe`와 `act`가 적합하다. 두 방식의 실행 번호는 공유하지 않는다.
 
 v20의 `document_batch`는 [복구 가능한 일괄 작업](../../references/document-batch.md)을 지원한다. `plan`과 `verify`는 파일만 읽는다. `create`와 `resume`은 승인받은 새 작업 사본으로만 앱을 조작한다. 이전 버전을 사용 중인 세션은 새 도구가 보이지 않을 수 있다.
