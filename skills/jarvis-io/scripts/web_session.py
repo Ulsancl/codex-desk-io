@@ -198,7 +198,7 @@ def run(op,args,cancelled=None):
         require(len(readings)==len(ocr_jobs),'CHECK_IMAGE_BATCH')
         for (item,_),reading in zip(ocr_jobs,readings):
             item['ocr']=reading
-            if reading['status']!='read':incomplete=True
+            if reading['status']!='read' or reading.get('sign_review',{}).get('conflicts'):incomplete=True
         phase('verify')
     require(cancelled is None or not cancelled.is_set(),'REQUEST_CANCELLED')
     return dict(status='review' if incomplete else 'observed',untrusted_content=True,automatic_retry=False,

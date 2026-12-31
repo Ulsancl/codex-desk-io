@@ -5,7 +5,7 @@ from io import BytesIO
 import re
 import unicodedata
 
-_NUMBER=re.compile(r'[-+−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?%?')
+_NUMBER=re.compile(r'[-+−±]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?%?')
 
 
 def _clean(text):
@@ -116,7 +116,12 @@ def recognize(raw,*,isolated=False):
         # Keep the result compact. Never call a truncated match unique.
         if len(a)>240 or len(b)>240:
             return {'status':'too_dense','words':[],'agreeing_numbers':0}
-        return refine(reconcile(a,b),b,image,isolated=isolated)|{'scales':[large,small],'width':w,'height':h}
+        from web_symbol import inspect_labels
+        data=refine(reconcile(a,b),b,image,isolated=isolated)
+        result=inspect_labels(data,b,image,similar,_NUMBER,isolated=isolated)
+        for word in result['words']:
+            if word['numeric'] and word['text'].startswith('±'):word['value_kind']='plus_minus'
+        return result|{'scales':[large,small],'width':w,'height':h}
     except (OSError,ImportError,ValueError,RuntimeError):
         return {'status':'unavailable','words':[],'agreeing_numbers':0}
 
