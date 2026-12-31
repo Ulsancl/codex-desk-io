@@ -62,7 +62,7 @@ export async function doctor({quick=false}={}){
       study:has(here,['study.py','study_ratio.py','study_sum.py','study_report.py','study_templates.py','study_book.mjs','page_bridge.py','goal_graph.py']),
       research:has(here,['research.py','research_catalog.py','study.py','study_report.py','chrome_link.py','page_bridge.py','run_state.py']),
       workflow:has(here,['workflow.py','research.py','research_catalog.py','packet.py','packet_guard.py','document_progress.py']),
-      offlineReview:has(here,['review_files.py','packet_guard.py','study_ratio.py','study_templates.py','batch_records.py','batch_formula.py']),
+      offlineReview:has(here,['review_files.py','print_compare.py','packet_guard.py','study_ratio.py','study_templates.py','batch_records.py','batch_formula.py']),
       phaseTiming:has(here,['phase_clock.py','batch.py','packet.py','research.py']),
       wordTables:has(here,['word_cells.py','batch_records.py','study_word_tables.py'])&&has(desktop,['word_grid.py','batch_office.py','word_runs.py','word_revisions.py']),
       documentSet:has(here,['packet.py','packet_guard.py','packet_steps.py','packet_watch.py','watch_channel.py','editor_watch.py','recovery.py','batch.py','batch_store.py','run_state.py','state_write.py']),
@@ -78,7 +78,7 @@ export async function doctor({quick=false}={}){
                       'matrix_source.py','marker_map.py','local_files.py']),
       report:has(here,['report.py','report_model.py','report_book.mjs','report_word.py','report_check.py']),
       grid:has(here,['grid_check.py','read_cached.py'])&&has(desktop,['grid_digits.py','table_vision.py','label_ink.py']),
-      pdf:has(here,['pdf_reader.py']),word:has(here,['word.py']),sheet:has(here,['sheet.mjs'])
+      pdf:has(here,['pdf_reader.py','print_compare.py']),word:has(here,['word.py']),sheet:has(here,['sheet.mjs'])
     },
     runtimeFound:{documents:Boolean(files),vision:Boolean(vision)},
     windowsUI:'not tested',chrome:'not tested',server:'not tested',

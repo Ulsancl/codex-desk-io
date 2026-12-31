@@ -25,6 +25,8 @@ node jarvis.mjs chrome status --diagnose --live --site https://www.usgs.gov
 
 ## 폴더를 옮긴 뒤의 읽기 전용 검산
 
+Word에서 내보낸 PDF가 있으면 [출력본 대조](print-comparison.md)에서 지원하는 형식을 확인한다. `--word-pdf`는 Word 본문과 쪽 번호, `--reference-pdf`는 별도의 기준 출력까지 확인한다.
+
 다른 폴더에 복사하거나 이름을 바꾼 자료는 `review_files` 또는 `review`로 확인한다. 조사를 실행한 원래 작업 폴더, 입력 계획, 승인 기록이나 앱 실행은 필요 없다. 원래 경로에 고정된 `resume`이나 `verify`의 범위를 바꾸지 않는다.
 
 실행할 때는 `evidence.json`과 최소한 하나의 비교 대상을 지정한다. 모든 형식을 지정해야 하는 것은 아니다. 실제로 넣은 파일만 검증했음을 명시한다. 아래 파일 이름은 예시다.

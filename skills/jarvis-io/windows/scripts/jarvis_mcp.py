@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='38.0.0'
+VERSION='39.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -145,8 +145,14 @@ TOOLS=[
               'recover_app':{'type':'integer','minimum':0,'maximum':3},'close_copy':BOOL,
               'recover_worker_once':BOOL,'recover_editor_once':BOOL,'timing':TIMING},
              ['mode','request','out','apps']),False),
-    tool('review_files','Offline read-only comparison of moved study evidence and selected outputs. Give absolute paths to the evidence and at least one matching raw table bundle, report or document. A previously retained expected receipt checks exact bytes regardless of path. No web, desktop or execution grants.',
-         obj({'evidence':STR,'tables':STR,'report':STR,'excel':STR,'word':STR,'notepad':STR,
+    tool('compare_pdf','Read-only comparison of two named local PDFs. Supply absolute reference and actual paths and either pages or all_pages:true. Check text layers and rendered pixels without exposing content. Does not render annotations, open viewers or follow links. A different result is not a verified match.',
+         obj({'reference':STR,'actual':STR,'all_pages':{'type':'boolean','const':True},
+              'pages':{'type':'array','minItems':1,'maxItems':16,'uniqueItems':True,
+                       'items':{'type':'integer','minimum':1,'maximum':10000}},
+              'dpi':{'type':'integer','minimum':72,'maximum':216},'timing':TIMING},
+             ['reference','actual']),True),
+    tool('review_files','Offline read-only comparison of moved study evidence and selected outputs. Give absolute paths to the evidence and at least one matching raw table bundle, report or document. Optionally compare the study Word file with word_pdf and a separate reference_pdf. A previously retained expected receipt checks exact bytes regardless of path. No web, desktop or execution grants.',
+         obj({'evidence':STR,'tables':STR,'report':STR,'excel':STR,'word':STR,'notepad':STR,'word_pdf':STR,'reference_pdf':STR,
               'pages':{'type':'array','minItems':1,'maxItems':12,'items':obj({'id':STR,'path':STR},['id','path'])},
               'expected':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},['evidence']),True),
     tool('plan_goals','Validate a Jarvis IO schema 1 goal graph and list required bindings. No files or desktop access.',
@@ -202,6 +208,7 @@ def capabilities():
                             'catalog':True,'offline_questions':True,'sum_of':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False,'app_steps':True}
+    result['compare_pdf']={'max_pages':16,'text_layer':True,'default_dpi':144,'annotations':False,'opens_app':False}
     result['document_progress']={'read_only':True,'batch':True,'study_set':True,'opens_app':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,'app_steps':True,
                             'verified_boundary_recovery':True,'live_editor_handoff':True,'verified_save_handoff':True}
@@ -261,7 +268,7 @@ class Session:
             self.win.control.close()
 
     def call(self,name,args,*,received_ns=None):
-        tracked=name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_progress','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
+        tracked=name in ('chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','run_goals','document_progress','document_batch','document_set','locate','observe','act') and isinstance(args,dict)
         preceding,self.workflow_clock=self.workflow_clock,None
         self.metrics=Metrics(tracked and args.get('timing') is True,received_ns)
         with self.metrics:
@@ -301,7 +308,7 @@ class Session:
             result.update(escape_stopped=bool(control and control.stopped.is_set()),
                           activity='revalidate',effects='target-window')
             return result
-        if name in ('chrome_tables','research_set','study_workflow','review_files','plan_goals','run_goals','document_progress','document_batch','document_set'):
+        if name in ('chrome_tables','research_set','study_workflow','compare_pdf','review_files','plan_goals','run_goals','document_progress','document_batch','document_set'):
             self.discard()
             phase('plan' if name=='plan_goals' else 'execute')
             scripts=str(Path(__file__).resolve().parents[2]/'scripts')
@@ -318,6 +325,9 @@ class Session:
                     if control and args.get('mode') in ('create','resume'):
                         require(not control.stopped.is_set(),'ESC_STOPPED')
                     return batch_request(args,self.cancelled,timing=self.metrics.enabled)
+                if name=='compare_pdf':
+                    from print_compare import from_mcp as print_request
+                    return print_request(args,self.cancelled)
                 if name=='review_files':
                     from review_files import from_mcp as review_request
                     return review_request(args,self.cancelled)
@@ -552,7 +562,7 @@ def serve(reader,writer):
                         if type(rid) in (str,int) and rid in active:
                             active[rid].set()
                 elif (req.get('method')=='tools/call' and type(req.get('id')) in (str,int)
-                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','review_files','document_progress','document_batch','document_set')):
+                      and isinstance(params,dict) and params.get('name') in ('locate','observe','act','run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set')):
                     key=req['id']
                     with lock:
                         if key in active:break
@@ -578,7 +588,7 @@ UNPARSABLE=object()
 
 def respond(session,req,writer,received_ns=None):
     engine=(isinstance(req,dict) and req.get('method')=='tools/call' and
-            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','review_files','document_progress','document_batch','document_set'))
+            isinstance(req.get('params'),dict) and req['params'].get('name') in ('run_goals','chrome_tables','research_set','study_workflow','compare_pdf','review_files','document_progress','document_batch','document_set'))
     timer=threading.Timer(360 if engine else 12,os._exit,args=(124,))
     timer.daemon=True
     timer.start()

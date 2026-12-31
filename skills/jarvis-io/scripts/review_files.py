@@ -18,7 +18,8 @@ import study_report
 import study_templates
 
 ROLES={'evidence':('.json',6*MIB+1),'tables':('.json',16*MIB),'report':('.html',32*MIB),
-       **{a:(ext,32*MIB) for a,(ext,_) in APPS.items()}}
+       **{a:(ext,32*MIB) for a,(ext,_) in APPS.items()},
+       'word_pdf':('.pdf',32*MIB),'reference_pdf':('.pdf',32*MIB)}
 
 
 def positions(plan,raw,model):
@@ -40,6 +41,8 @@ def review(files,expected=None,cancelled=None,pages=None):
     require(type(files) is dict and 'evidence' in files and (len(files)>1 or pages) and
             files.keys()<=ROLES.keys(),'REVIEW_FILES_REQUIRED')
     require(expected is None or type(expected) is str and re.fullmatch('[0-9a-f]{64}',expected),'CHECK_RECEIPT')
+    require(('word_pdf' not in files or 'word' in files) and
+            ('reference_pdf' not in files or 'word_pdf' in files),'PAIR_WORD_PDF')
     roles=ROLES.copy()
     files=files.copy()
     if pages is not None:
@@ -71,6 +74,8 @@ def review(files,expected=None,cancelled=None,pages=None):
             paths[key]=path
             total+=path.lstat().st_size
             require(total<=128*MIB,'REVIEW_TOO_LARGE')
+        if 'reference_pdf' in paths:
+            require(not paths['reference_pdf'].samefile(paths['word_pdf']),'REPEATED_FILE')
         for role in paths:hashes[role]=digest(read(role))
 
         def confirmed(role):
@@ -95,6 +100,14 @@ def review(files,expected=None,cancelled=None,pages=None):
             for app in APPS:
                 if app in paths:
                     docs[app]=positions(Plan.parse(plans[app]),confirmed(app),model)
+        printed=None
+        if 'word_pdf' in paths:
+            from print_compare import verify_study
+            word=confirmed('word')
+            actual=confirmed('word_pdf')
+            baseline=confirmed('reference_pdf') if 'reference_pdf' in paths else None
+            current='word_pdf'
+            printed=verify_study(word,actual,baseline,check)
         for role in paths:confirmed(role)
         check()
         receipt=digest(encode(['jarvis-review-v1',sorted(hashes.items())]))
@@ -105,6 +118,7 @@ def review(files,expected=None,cancelled=None,pages=None):
                     documents=docs,
                     positions=sum(v['positions'] for v in docs.values()),source_tables=count,
                     comparisons=data['summary']['comparisons'],review=data['summary']['review'])
+        if printed is not None:result['print_check']=printed
         if matched is False:result['reason']='FILE_BYTES_CHANGED'
     except Exception as exc:
         reason=str(exc) if isinstance(exc,Problem) else safe_error(exc)
@@ -137,7 +151,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     p.add_argument('evidence')
     for role in ROLES:
-        if role!='evidence':p.add_argument('--'+role,action='append')
+        if role!='evidence':p.add_argument('--'+role.replace('_','-'),action='append')
     p.add_argument('--expected',action='append')
     p.add_argument('--page',action='append',nargs=2,metavar=('ID','JSON'))
     args=p.parse_args()

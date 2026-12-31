@@ -8,15 +8,16 @@
 
 ## 시작하기
 
-**v38은 Excel에서 여러 시트의 집계·절댓값·반올림 수식을 [다시 계산해 확인](skills/jarvis-io/references/excel-verification.md)합니다.** [실제 Excel 시험](bench/excel-v38.md)에서 저장본 9개를 검산하고, 값과 수식 기록을 바꾼 별도 시험 파일도 검사했습니다.
+**v39는 [PDF 출력본](skills/jarvis-io/references/print-comparison.md)의 글자층과 화면 차이를 구별합니다.** Word 조사 보고서와 출력본을 함께 확인하거나 기준 PDF와 바뀐 위치를 비교할 수 있습니다. [실제 출력 14쪽 검사](bench/print-v39.md)
 
-**v37은 짧은 요청 제한에 맞춰 [한 앱씩 이어서 작성](skills/jarvis-io/references/steps.md)할 수 있습니다.** [세 앱 연속 장애 시험](bench/steps-v37.md)에서 전체 29.310초 중 가장 길었던 앱 요청은 12.994초였습니다. 한 번에 전부 실행하는 기본 방식도 유지합니다.
+**v38은 Excel에서 여러 시트의 집계·절댓값·반올림 수식을 [다시 계산해 확인](skills/jarvis-io/references/excel-verification.md)합니다.** [실제 Excel 시험](bench/excel-v38.md)에서 저장본 9개를 검산하고, 값과 수식 기록을 바꾼 별도 시험 파일도 검사했습니다.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
 | Chrome에서 승인한 표 수집 | [사이트 권한과 자동 연결](skills/jarvis-io/references/automatic-chrome.md), [여러 표를 한 번에 조사](skills/jarvis-io/references/research-set.md) |
 | 처음 본 표의 구조와 원문 확인 | [원표와 후속 질문](skills/jarvis-io/references/catalog.md) |
 | 조사부터 저장본 검증까지 | [한 폴더에서 조사와 문서 작업](skills/jarvis-io/references/workflow.md) |
+| 요청 제한이 짧은 경우 | [한 앱씩 이어서 작성](skills/jarvis-io/references/steps.md) · [세 앱 실측](bench/steps-v37.md) |
 | 단위와 기준이 다른 자료 대조 | [공개 표 대조 예제](skills/jarvis-io/references/study.md) |
 | 합계 검산과 중복 확인 | [합산할 항목을 원표에서 직접 선택](skills/jarvis-io/references/study-sum.md) |
 | Excel, Word, 메모장에 입력하고 저장 | [여러 앱 연결](skills/jarvis-io/references/document-set.md) 또는 [한 앱의 여러 위치 입력](skills/jarvis-io/references/document-batch.md) |
