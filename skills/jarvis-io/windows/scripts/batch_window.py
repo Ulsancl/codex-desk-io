@@ -132,7 +132,7 @@ class Window:
 
     def check_handoff(self):
         """No activation or input while proving identity across a short worker loss."""
-        require(self.handoff is not None and 0<=time.monotonic_ns()-self.handoff['time']<=5_000_000_000,
+        require(self.handoff is not None and 0<=time.perf_counter_ns()-self.handoff['time']<=5_000_000_000,
                 'LIVE_BINDING_EXPIRED')
         self.binding()
         require(self.win.activity()[0]==self.handoff['activity'],'EDITOR_INTERACTION_CHANGED')

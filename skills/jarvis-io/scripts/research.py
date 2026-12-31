@@ -24,6 +24,7 @@ from evidence import label,schema
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
 from page_bridge import page_data,public_url
 from run_state import Progress,exclusive
+from phase_clock import Phases
 
 MODES=('plan','collect','resume','verify')
 ANALYSES=('analyze','verify-analysis')
@@ -175,6 +176,7 @@ def reading(directory,job,number,chain):
 class Session:
     def __init__(self,job,root,progress):
         self.job=job
+        self.clock=Phases(getattr(job.args,'timing',False))
         self.root=root
         self.progress=progress
         self.identity=root.stat()
@@ -202,7 +204,10 @@ class Session:
         require(os.path.samestat(self.identity,checked_path(self.root,directory=True).stat()),'OUTPUT_CHANGED')
         require(read_local(self.root/HEADER,{'.json'},8192)==self.seal,'RESEARCH_SCOPE_CHANGED')
 
-    def step(self,phase):self.progress.stage=phase
+    def step(self,phase):
+        self.progress.stage=phase
+        if phase not in ('complete','blocked'):
+            self.clock.mark('verify_capture' if phase=='verify' else phase)
 
     def path(self,i):return self.root/('tables-'+str(i+1).zfill(2))
 
@@ -267,6 +272,7 @@ class Session:
             stage=Path(scratch)/'ready'
             result=chrome_link.collect(cfg,parts(selection),stage,cancelled=self.progress.stopped)
             captured=stamp()
+            self.clock.mark('verify_capture')
             require(chrome_link.load_config(chrome_link.home())==cfg,'CHROME_CONFIGURATION_CHANGED')
             require(result.get('connected') and result.get('verified') and len(result['pages'])==len(selection),
                     'UNCONFIRMED_CAPTURE')
@@ -310,7 +316,7 @@ class Session:
         self.step('compare')
         if self.job.catalog:
             import research_catalog
-            self.step('catalog')
+            self.step('review_catalog' if os.path.lexists(self.root/research_catalog.FOLDER) else 'catalog')
             data=research_catalog.write(self)
             self.summary=dict(tables=len(data['tables']),sources=len(data['sources']))
             self.progress.done+=1
@@ -322,8 +328,11 @@ class Session:
             self.progress.done+=1
             if self.job.strict:require(data['summary']['review']==0,'REVIEW_REQUIRED')
             goal=SimpleNamespace(key='research',spec=dict(prepare_documents=self.job.prepare))
-            prepared=study_report.write(data,goal,self,self.step)['prepared']
+            checking=os.path.lexists(self.root/STUDY)
+            def step(name):self.step('review_report' if name=='compose' and checking else name)
+            prepared=study_report.write(data,goal,self,step)['prepared']
             report=STUDY
+        self.clock.mark('verify_receipt' if self.done else 'publish')
         self.recheck_files()
         proof=read_local(self.root/report/'verified.json',{'.json'},8192)
         seal=packed(dict(schema=1,job=self.job.job,chain=self.chain,study=digest(proof)))
@@ -369,11 +378,12 @@ def run(args,cancelled=None):
     with exclusive(job.out,args.mode!='collect') as root:
         with Progress(len(job.items)+2,show=not args.headless and args.mode!='verify',
                       timeout=args.timeout,cancelled=cancelled) as progress:
-            result=Session(job,root,progress).run()
+            source=Session(job,root,progress)
+            result=source.run()|source.clock.result()
     return result|dict(overlay=progress.overlay,ms=round((time.perf_counter()-start)*1000,2))
 
 
-def from_mcp(data,cancelled=None):
+def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and data.get('mode') in MODES+ANALYSES,'CHECK_RESEARCH_FIELDS')
     paths={'request','out'}
     if data['mode'] in ANALYSES:
@@ -384,7 +394,7 @@ def from_mcp(data,cancelled=None):
             'ABSOLUTE_BINDINGS_REQUIRED')
     require('reviewed' not in data or type(data['reviewed']) is str and HEX.fullmatch(data['reviewed']),
             'CHECK_RESEARCH_FIELDS')
-    fields=dict(reviewed=None,capture=None,questions=None,timeout=270,headless=False,events=False)|data
+    fields=dict(reviewed=None,capture=None,questions=None,timeout=270,headless=False,events=False,timing=timing)|data
     return run(argparse.Namespace(**fields),cancelled)
 
 
@@ -399,6 +409,7 @@ def parse(argv):
     cli.add_argument('--timeout',type=int,default=270)
     cli.add_argument('--headless',action='store_true')
     cli.add_argument('--events',action='store_true')
+    cli.add_argument('--timing',action='store_true')
     return cli.parse_args(argv)
 
 

@@ -14,6 +14,7 @@ from local_files import encode,read_local,require,safe_error
 from batch_records import Problem,compare,digest
 from batch_store import Input,Store
 from run_state import Progress,exclusive
+from phase_clock import Phases
 
 NO_RESTART={'CANCELLED','ESC_STOPPED','REQUEST_CANCELLED','TIMEOUT','USER_ACTIVE','OTHER_OPERATOR',
             'ACCESS_DENIED','FILE_ACCESS_DENIED','APPROVAL_REQUIRED','UNEXPECTED_DISK_CHANGE',
@@ -30,6 +31,7 @@ def abnormal(code):
 
 
 def event(args,store,stage,**extra):
+    store.clock.event(stage)
     if not args.events:return
     s=store.state
     info=dict(stage=stage,app=store.plan.app,generation=s['generation'],committed=s['committed'],
@@ -74,6 +76,8 @@ def edit(ctx,store,progress,args):
     s=store.state
     win=ctx.win
     plan=store.plan
+    profile=store.clock
+    profile.mark('inspect')
     with native.active_request(win),win.exclusive():
         with ctx.adapter() as editor:
             handoff=ctx.handoff
@@ -82,6 +86,7 @@ def edit(ctx,store,progress,args):
             editor.verify(initial,store.count,empty=True)
             between(store,progress)
             if handoff:
+                profile.mark('recover_editor')
                 from editor_watch import verify_attempt
                 verify_attempt(store,handoff)
                 ctx.check_handoff()
@@ -94,8 +99,11 @@ def edit(ctx,store,progress,args):
                     progress.stage='batch_save'
                     ctx.check_handoff()
                     store.write('saving')
+                    profile.mark('save')
                     editor.save()
+                    profile.mark('read_back')
                     saved=verify_written(ctx,store,initial)
+                    profile.mark('checkpoint')
                     store.advance(saved,initial)
                 store.write('active',editor_handoffs=1,retained=retained)
                 ctx.handoff=None
@@ -105,12 +113,14 @@ def edit(ctx,store,progress,args):
             progress.stage='batch_write'
             event(args,store,'app_ready',**ctx.pin)
             while s['committed']<store.count:
+                profile.mark('prepare')
                 start=s['committed']
                 end=min(store.count,start+plan.every)
                 between(store,progress)
                 progress.stage='batch_write'
                 native.indicate(win,ctx.binding(),'act')
                 offset=start
+                profile.mark('write')
                 group=editor.writing(start,end) if plan.app=='word' else nullcontext(editor.write)
                 with group as write:
                     for item,run in editor.groups(start,end):
@@ -133,8 +143,10 @@ def edit(ctx,store,progress,args):
                         offset+=amount
                         require(offset<=end,'SAVE_BOUNDARY_CHANGED')
                         require(ctx.owner.exit_code() is None,'APP_EXITED')
+                        profile.mark('record')
                         store.write('writing',attempted=offset,writes=s['writes']+amount,
                                     transfers=s.get('transfers',0)+1)
+                        profile.mark('write')
                         if run:write(item,run)
                         else:write(item)
                         store.acknowledged(offset)
@@ -142,17 +154,22 @@ def edit(ctx,store,progress,args):
                         event(args,store,'live_match',locations=amount,**location)
                         observe_point(args,store,ctx)
                 require(offset==end,'MISSING_LOCATIONS')
+                profile.mark('pre_save')
                 editor.verify(start,end)
                 between(store,progress)
                 store.write('saving')
                 event(args,store,'before_save')
                 progress.stage='batch_save'
+                profile.mark('save')
                 editor.save()
+                profile.mark('read_back')
                 data=verify_written(ctx,store,end)
+                profile.mark('checkpoint')
                 store.advance(data,end)
                 event(args,store,'checkpoint')
                 observe_point(args,store,ctx)
             if args.close_copy:
+                profile.mark('close_copy')
                 between(store,progress)
                 editor.close_copy()
             win.control.finish()
@@ -165,10 +182,13 @@ def edit(ctx,store,progress,args):
 
 def execute(args,store,progress):
     from batch_window import Window
-    store.editor_started=time.monotonic_ns()
+    store.editor_started=time.perf_counter_ns()
+    store.clock=Phases(getattr(args,'timing',False))
     plan=store.plan
     s=store.state
-    if s['committed']==store.count:return store.finish()
+    if s['committed']==store.count:
+        store.clock.mark('reopen')
+        return store.finish()
     require(not os.path.lexists(store.final),'UNEXPECTED_OUTPUT')
     if args.mode=='resume':
         # Automatic app exit recovery happens in the supervising process. A
@@ -189,10 +209,12 @@ def execute(args,store,progress):
         progress.check()
         progress.done=s['committed']
         progress.stage='batch_open'
+        store.clock.mark('prepare')
         raw=store.begin()
         event(args,store,'opening')
         ctx=Window(store,progress,notepad_copy=args.notepad_copy)
         try:
+            store.clock.mark('open_editor')
             ctx.attach(raw)
             edit(ctx,store,progress,args)
         except Exception as error:
@@ -203,6 +225,7 @@ def execute(args,store,progress):
             if not abnormal(code):raise
             progress.check()
             left-=1
+            store.clock.mark('reconcile')
             progress.stage='batch_recover'
             event(args,store,'app_exit',exit_code=code)
             store.reconcile(crash=True)
@@ -213,6 +236,7 @@ def execute(args,store,progress):
             store.marker_rechecks+=getattr(ctx,'marker_rechecks',0)
             ctx.close()
     progress.check()
+    store.clock.mark('publish')
     return store.finish()
 
 
@@ -271,10 +295,11 @@ def _run(args,*,cancelled=None):
                 event(args,store,'stopped',reason=reason)
                 position={'position':e.position} if isinstance(e,Problem) else {}
                 return dict(status='stopped',app=plan.app,reason=reason,stage=store.state['stage'],**position,
+                            **store.clock.result(),
                             verified_positions=store.state['committed'],restart_count=store.state['restarts'],
                             automatic_retry=False,ms=round(1000*(time.perf_counter()-args.started),2))
     formulas=result['formulas']
-    return result|plan.dimensions()|dict(formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),
+    return result|plan.dimensions()|store.clock.result()|dict(formulas_complete=not (formulas.get('unsupported') or formulas.get('no_cache')),
                        overlay=progress.overlay,marker_rechecks=store.marker_rechecks,record_waits=store.record.waits,
                        ms=round(1000*(time.perf_counter()-args.started),2))
 
@@ -292,12 +317,13 @@ def parse(argv):
     p.add_argument('--recover-editor-once',action='store_true')
     p.add_argument('--close-copy',action='store_true')
     p.add_argument('--events',action='store_true')
+    p.add_argument('--timing',action='store_true')
     p.add_argument('--headless',action='store_true')
     p.add_argument('--timeout',type=int,default=240)
     return p.parse_args(argv)
 
 
-def from_mcp(data,cancelled=None):
+def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and {'mode','request','source'}<=data.keys()<=
             {'mode','request','source','out','recover_app','close_copy','reviewed','result','recover_editor_once'}
             and data['mode'] in ('plan','create','resume','verify'),'CHECK_BATCH_FIELDS')
@@ -319,7 +345,7 @@ def from_mcp(data,cancelled=None):
                             out=data.get('out'),recover_app=data.get('recover_app',0),
                             close_copy=data.get('close_copy',False),reviewed=data.get('reviewed'),
                             result=data.get('result'),notepad_copy=None,headless=False,events=False,timeout=240,
-                            recover_editor_once=watch)
+                            recover_editor_once=watch,timing=timing)
     return run(args,cancelled=cancelled)
 
 

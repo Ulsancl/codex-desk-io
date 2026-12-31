@@ -158,7 +158,7 @@ def analyze(args,cancelled=None):
             meta=inventory(session)
             plan=selected(questions,meta)
             keys=list(plan['sources'])
-            progress.stage='compare'
+            session.step('compare')
             data=study.analyze(plan,{k:session.pages[k] for k in keys},session.check)
             if questions.get('require_agreement'):require(data['summary']['review']==0,'REVIEW_REQUIRED')
             require(read_local(questions_file,{'.json'},MIB)==original,'QUESTIONS_CHANGED')
@@ -172,9 +172,11 @@ def analyze(args,cancelled=None):
                 ctx=SimpleNamespace(journal=SimpleNamespace(root=folder,published={'research'} if check_only else set()),
                                     resume=check_only,check=check)
                 goal=SimpleNamespace(key='research',spec=dict(prepare_documents=questions.get('prepare_documents',False)))
-                built=study_report.write(data,goal,ctx,session.step)
+                def step(name):session.step('review_report' if name=='compose' and check_only else name)
+                built=study_report.write(data,goal,ctx,step)
                 session.recheck_files()
                 require(session.report()['receipt']==info['receipt'],'CAPTURE_CHANGED')
+                session.clock.mark('verify_receipt' if check_only else 'publish')
                 proof=read_local(folder/research.STUDY/'verified.json',{'.json'},8192)
                 receipt=packed(dict(schema=1,catalog=info['evidence'],questions=digest(original),
                                     capture=info['receipt'],study=digest(proof)))
@@ -190,5 +192,5 @@ def analyze(args,cancelled=None):
         except Exception as exc:
             progress.stage='blocked'
             result=dict(status='stopped',reason=progress.reason or safe_error(exc),automatic_retry=False)
-    return result|dict(opens_browser=False,opens_app=False,read_only=check_only,reused=session.reused,
+    return result|session.clock.result()|dict(opens_browser=False,opens_app=False,read_only=check_only,reused=session.reused,
                        collected=0,ms=round((time.perf_counter()-t0)*1000,2))

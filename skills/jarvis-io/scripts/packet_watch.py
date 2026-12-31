@@ -22,7 +22,7 @@ from run_state import Progress
 
 ONCE='worker-recovery.json'
 FIELDS={'mode','apps','source','out','timeout','close_copy','events','headless','notepad_copy',
-        'reviewed','recover_app','recover_worker_once','recover_editor_once'}
+        'reviewed','recover_app','recover_worker_once','recover_editor_once','timing'}
 
 
 def token(job,results):
@@ -91,6 +91,7 @@ def invoke(job,progress,prior=None):
     checkpoint=None
     active=None
     app_ms={}
+    profiles={}
     count=0 if prior is None else prior['completed']
     def boundary(data,pid):
         nonlocal count,checkpoint,active
@@ -105,7 +106,7 @@ def invoke(job,progress,prior=None):
             progress.check()
             active=current
             return
-        require(set(data)=={'boundary','ms','pid'} and type(data['boundary']) is dict
+        require(set(data)=={'boundary','ms','pid','profile'} and type(data['boundary']) is dict
                 and data['boundary'].get('completed')==count+1 and count+1<len(args.apps)
                 and type(data['pid']) is int and 0<data['pid']<=0xffffffff
                 and type(data['ms']) in (float,int) and isfinite(data['ms']) and data['ms']>=0,
@@ -116,10 +117,13 @@ def invoke(job,progress,prior=None):
         validate_handoff(job,data['boundary'])
         progress.check()
         app_ms[app]=data['ms']
+        if args.timing:
+            from phase_clock import safe_summary
+            profiles[app]=safe_summary(data['profile'])
         checkpoint=data['boundary']
         active=None
     status,payload=launch('packet_watch.py',dict(config=config,prior=prior),progress,args.events,boundary)
-    return status,payload,checkpoint,app_ms,active
+    return status,payload,checkpoint,app_ms,active,profiles
 
 
 def supervised(job,cancelled):
@@ -132,7 +136,7 @@ def supervised(job,cancelled):
     saved=[]
     with Progress(job.total,show=False,timeout=args.timeout,cancelled=cancelled) as progress:
         try:
-            status,answer,checkpoint,times,active=invoke(job,progress)
+            status,answer,checkpoint,times,active,profiles=invoke(job,progress)
             if answer is None and can_restart(status,b'',progress.stopped.is_set()):
                 require(checkpoint is not None or active is not None,'NO_SAFE_WORKER_BOUNDARY')
                 progress.check()
@@ -152,9 +156,10 @@ def supervised(job,cancelled):
                     answer=packet.run_packet(resuming,progress,prior_boundary=checkpoint,live_point=active)
                     answer['overlay']=progress.overlay
                     status=0 if answer.get('status')=='verified' else 2
-                else:status,answer,_,_,_=invoke(job,progress,checkpoint)
+                else:status,answer,_,_,_,_=invoke(job,progress,checkpoint)
                 if answer is not None:
                     answer['app_ms']=times|answer.get('app_ms',{})
+                    if args.timing:answer['profiles']=profiles|answer.get('profiles',{})
                     resumed=answer.get('reused',[])==saved and answer.get('status')=='verified'
             require(answer is not None,'WORKER_EXIT')
             require((status==0)==(answer['status']=='verified'),'WORKER_RESULT_UNCERTAIN')
@@ -182,8 +187,8 @@ def child():
     require(args.mode==('resume' if request['prior'] is not None else 'create')
             and args.recover_worker_once is True and type(args.events) is bool and type(args.headless) is bool,
             'INVALID_WORKER_MESSAGE')
-    def boundary(job,progress,results,ms):
-        inform(dict(boundary=token(job,results),pid=os.getpid(),ms=ms),progress.check)
+    def boundary(job,progress,results,ms,profile):
+        inform(dict(boundary=token(job,results),pid=os.getpid(),ms=ms,profile=profile),progress.check)
     if args.recover_editor_once:
         from editor_watch import observer
         boundary.witness=observer(inform)

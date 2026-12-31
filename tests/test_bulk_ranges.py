@@ -35,8 +35,11 @@ class Runs(unittest.TestCase):
             self.assertEqual([i for group in blocks for i in group.items],items)
             for group in blocks:
                 self.assertLessEqual(len(group.items),limit)
-                self.assertTrue(group.rows==1 or group.columns==1)
+                self.assertTrue(group.rows>=1 and group.columns>=1)
                 self.assertEqual(group.columns*group.rows,len(group.items))
+                for n,item in enumerate(group.items):
+                    row,col=Cells.index(group,n)
+                    self.assertEqual(coordinates(item.position),(group.x+col-1,group.y+row-1))
                 self.assertEqual({coordinates(i.position) for i in group.items},
                     {(group.x+a,group.y+b) for a in range(group.columns) for b in range(group.rows)})
                 self.assertEqual(len({isinstance(i.value,str) for i in group.items}),1)
@@ -49,6 +52,36 @@ class Runs(unittest.TestCase):
             checked(Run((Item('A1',1),Item('D1',2)),1,1,4,1))
         for k in (0,False,33):
             with self.assertRaises(ValueError):list(runs(items,k))
+
+    def test_complete_row_and_column_rectangles_and_no_widening(self):
+        for by_column in (True,False):
+            points=[(x,y) for y in range(5,8) for x in range(25,29)]
+            if by_column:points.sort()
+            block=[Item(column(x)+str(y),100*x+y) for x,y in points]
+            result=list(runs(block))
+            self.assertEqual(len(result),1)
+            run=result[0]
+            self.assertEqual((run.address,run.rows,run.columns,run.by_column),('Y5:AB7',3,4,by_column))
+            checked(run)
+            for i,(x,y) in enumerate(points):
+                self.assertEqual(list(Cells.index(run,i)),[y-4,x-24])
+            for cut in range(1,len(block)):
+                trimmed=block[:cut]+block[cut+1:]
+                pieces=list(runs(trimmed))
+                self.assertEqual([i for p in pieces for i in p.items],trimmed)
+                self.assertTrue(all(p.address!='Y5:AB7' for p in pieces))
+            with self.assertRaises(ValueError):
+                checked(Run(run.items,run.x,run.y,run.columns,run.rows,not by_column))
+
+    def test_matrix_does_not_span_worksheets_types_or_save_limit(self):
+        data=[Item(column(x)+str(y),3,'one') for y in range(1,5) for x in range(1,5)]
+        self.assertEqual([len(r.items) for r in runs(data,9)],[8,8])
+        for changed in (Item('B2','3','one'),Item('B2',3,'two')):
+            changed_items=data[:5]+[changed]+data[6:]
+            for segment in runs(changed_items):
+                self.assertEqual(len({a.worksheet for a in segment.items}),1)
+                self.assertEqual(len({type(a.value) for a in segment.items}),1)
+                if len(segment.items)>1:checked(segment)
 
     def test_text_offsets_preserve_newlines_and_utf16_positions(self):
         values=['💧 물','','','끝']
@@ -74,6 +107,16 @@ class Runs(unittest.TestCase):
         client=SimpleNamespace(oa=oa,clear=api(oa,'VariantClear',c.c_long,c.POINTER(_Variant)),
                                length=api(oa,'SysStringLen',c.c_uint,V))
         cells=Cells(client)
+        for by_column in (False,True):
+            coords=[(x,y) for y in range(1,6) for x in range(1,4)]
+            if by_column:coords.sort()
+            for text in (True,False):
+                seq=[Item(column(x)+str(y),str(x)+'💧'+str(y) if text else 100*y+x) for x,y in coords]
+                group=next(runs(seq))
+                with cells.build(group) as matrix:
+                    cells.compare(matrix,group,False)
+                    opposite=sorted(seq,key=lambda v:coordinates(v.position)[::-1]) if by_column else sorted(seq,key=lambda v:coordinates(v.position))
+                    cells.compare(matrix,next(runs(opposite)),False)
         for row in [True,False]:
             for values in ([1,0,-2,5.33,0.9654],['00012','한글','B2','💧','Z!!']):
                 items=[Item(column(i+2)+'1' if row else 'D'+str(i+2),v) for i,v in enumerate(values)]

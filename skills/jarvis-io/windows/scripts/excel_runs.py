@@ -1,4 +1,4 @@
-"""Transfer only contiguous, homogeneous runs in Excel, preserving requested order."""
+"""Transfer fully selected, homogeneous lines and rectangles in the supplied order."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -25,6 +25,7 @@ class Run:
     y:int
     columns:int
     rows:int
+    by_column:bool=False
 
     @property
     def address(self):return self.items[0].position+':'+self.items[-1].position
@@ -51,7 +52,19 @@ def runs(items,limit=32):
                 dx,dy=u-x,v-y
             if (u,v)!=(x+dx*(i-start),y+dy*(i-start)):break
             i+=1
-        yield Run(tuple(items[start:i]),x,y,1+dx*(i-start-1),1+dy*(i-start-1))
+        span=i-start
+        count=1
+        # Only consume a wrap if every cell of the next row/column is
+        # explicitly present. Never infer cells inside an enclosing box.
+        while span>=2 and i+span<=len(items) and (count+1)*span<=limit:
+            line=items[i:i+span]
+            if not all(v.worksheet==items[start].worksheet and (type(v.value) is str)==textual
+                       and coordinates(v.position)==(x+dx*k+dy*count,y+dy*k+dx*count)
+                       for k,v in enumerate(line)):break
+            i+=span
+            count+=1
+        columns,rows=((count,span) if dy else (span,count))
+        yield Run(tuple(items[start:i]),x,y,columns,rows,by_column=bool(dy and count>1))
 
 
 def checked(run):
@@ -83,6 +96,8 @@ class Cells:
 
     @staticmethod
     def index(run,i):
+        require(type(i) is int and 0<=i<len(run.items),'BAD_CELL_MATRIX')
+        if run.by_column:return (t.LONG*2)(1+i%run.rows,1+i//run.rows)
         return (t.LONG*2)(1+i//run.columns,1+i%run.columns)
 
     @contextmanager

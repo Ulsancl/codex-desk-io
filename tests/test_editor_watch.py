@@ -39,8 +39,8 @@ class EditorHandoff(unittest.TestCase):
         self.s.write('writing',attempted=2,writes=2)
         self.t=dict(generation=1,committed=0,attempted=2,stage='writing',
                     signature=self.input.signature,record=digest(self.s.record.previous),
-                    pin=dict(hwnd=1,pid=2,started=3,focus=4),time=time.monotonic_ns(),
-                    started=time.monotonic_ns()-10000000,activity=7)
+                    pin=dict(hwnd=1,pid=2,started=3,focus=4),time=time.perf_counter_ns(),
+                    started=time.perf_counter_ns()-10000000,activity=7)
         self.spec=dict(mode='plan',request=str(self.plan),source=str(self.doc),out=str(self.out),
                        close_copy=True,recover_editor_once=True)
 
@@ -88,7 +88,7 @@ class EditorHandoff(unittest.TestCase):
         for pin in (self.t['pin']|dict(hwnd=False),{'pid':2},self.t['pin']|dict(pid=0),self.t['pin']|dict(extra='x')):
             with self.assertRaisesRegex(ValueError,'BAD_LIVE_BINDING'):
                 editor_watch.validate(self.t|dict(pin=pin),self.input)
-        with patch.object(editor_watch.time,'monotonic_ns',return_value=self.t['time']+5_000_000_001):
+        with patch.object(editor_watch.time,'perf_counter_ns',return_value=self.t['time']+5_000_000_001):
             with self.assertRaisesRegex(ValueError,'LIVE_BINDING_EXPIRED'):
                 editor_watch.verify_attempt(self.s,self.t)
 

@@ -15,7 +15,7 @@ from local_files import encode
 from test_study import fixture
 import packet_guard,study,study_templates,study_word_tables
 from word_cells import parse_position,segment
-from word_grid import rows,row_text
+from word_grid import approved_span,rows,row_text
 
 
 def save(doc):
@@ -116,6 +116,31 @@ class WordTable(unittest.TestCase):
         self.assertEqual(row_text(items[:8],4,False).count('\r\x07'),10)
         other=items[:4]+[Item('T2R1C1','another table')]
         self.assertEqual(len(list(rows(other,((5,4),(1,2))))),2)
+
+    def test_checkpoint_inside_a_complete_row_validates_both_sides(self):
+        original=tuple(Item(f'T1R2C{c}',str(c)) for c in range(1,5))
+        for first,last,empty,expected in [(0,1,False,['1','','','']),(2,4,True,['1','2','','']),
+                                          (1,4,False,['1','2','3','4'])]:
+            actual=approved_span(original,((2,4),),first,last,empty)
+            self.assertEqual([v.value for v in actual],expected)
+        self.assertEqual([v.value for v in original],['1','2','3','4'])
+
+    def test_checkpoint_never_extends_a_sparse_or_reordered_plan(self):
+        group=[Item(f'T1R2C{c}',str(c)) for c in (1,3,2,4)]
+        for block in (group,group[:3],group[1:]):
+            self.assertEqual(approved_span(block,((3,4),),1,2,False),(block[1],))
+        with self.assertRaisesRegex(ValueError,'BAD_WORD_RANGE'):
+            approved_span(group,((3,4),),0,5,False)
+
+    def test_all_checkpoint_pairs_preserve_approved_values_and_future_blanks(self):
+        source=tuple(Item(f'T1R{r}C{c}',f'값 {r},{c}') for r in range(2,10) for c in range(1,6))
+        for left in range(len(source)):
+            for right in range(left+1,len(source)+1):
+                checked=approved_span(source,((9,5),),left,right,False)
+                selected=source[left//5*5:(right+4)//5*5]
+                self.assertEqual([v.position for v in checked],[v.position for v in selected])
+                for i,v in enumerate(checked,left//5*5):
+                    self.assertEqual(v.value,source[i].value if i<right else '')
 
     def test_mcp_preview_and_disk_validation_only(self):
         with tempfile.TemporaryDirectory() as d:

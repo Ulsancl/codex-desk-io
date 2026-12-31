@@ -227,6 +227,8 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
     results=[]
     reused=[]
     timings={}
+    profiles={}
+    measurements={'profiles':profiles} if args.timing else {}
     active=None
     retained=None
     with ExitStack() as stack:
@@ -251,9 +253,10 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                 check()
                 for record in results:seal(packet.out,stores[record['app']])
                 require(args.mode in ('create','resume'),'INCOMPLETE_PACKET')
-                started=live_point['started'] if live_point else time.monotonic_ns()
+                started=live_point['started'] if live_point else time.perf_counter_ns()
                 worker=argparse.Namespace(mode=args.mode,close_copy=args.close_copy,
                     confirm_close=args.recover_worker_once,
+                    timing=args.timing,
                     recover_app=args.recover_app,notepad_copy=args.notepad_copy if app=='notepad' else None,
                     events=args.events,started=getattr(args,'started',progress.start))
                 window=Span(progress,progress.done,app)
@@ -271,12 +274,13 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
                 check()
                 record=seal(packet.out,store,write=True)
                 results.append(record)
+                if args.timing:profiles[app]=store.clock.summary()
                 progress.done=sum(r['positions'] for r in results)
-                timings[app]=round((time.monotonic_ns()-started)/1000000,2)
+                timings[app]=round((time.perf_counter_ns()-started)/1000000,2)
                 batch.event(worker,store,'verified')
                 if notify and len(results)<len(stores):
                     progress.stage='handoff'
-                    notify(packet,progress,results,timings[app])
+                    notify(packet,progress,results,timings[app],profiles.get(app))
             active=None
             check()
             progress.stage='reopen'
@@ -288,7 +292,7 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
             validate_file(target,body,'PACKET_RESULT_CHANGED')
             check()
             progress.stage='complete'
-            return dict(status='verified',documents=results,positions=packet.total,
+            return dict(status='verified',documents=results,positions=packet.total,**measurements,
                         retained=retained,
                         interruptions={app:s.interruption_counts() for app,s in stores.items() if s.state['lost']},
                         editor_history={app:dict(handoffs=s.state['editor_handoffs'],positions=s.state['retained'])
@@ -301,8 +305,10 @@ def run_packet(packet,progress,*,notify=None,prior_boundary=None,live_point=None
             code=progress.reason or (str(e) if isinstance(e,Problem) else safe_error(e))
             extra=dict(position=e.position) if isinstance(e,Problem) else {}
             if active:extra.update(verified_positions=stores[active].state['committed'])
+            if args.timing and active and stores[active].clock.enabled:
+                profiles[active]=stores[active].clock.summary()
             return dict(status='stopped',reason=code,app=active,completed=[r['app'] for r in results],
-                        app_ms=timings,automatic_retry=False,**extra)
+                        app_ms=timings,automatic_retry=False,**extra,**measurements)
 
 
 def run(args,cancelled=None,*,notify=None,prior_boundary=None):
@@ -334,12 +340,13 @@ def parse(argv):
     p.add_argument('--recover-editor-once',action='store_true')
     p.add_argument('--close-copy',action='store_true')
     p.add_argument('--events',action='store_true')
+    p.add_argument('--timing',action='store_true')
     p.add_argument('--headless',action='store_true')
     p.add_argument('--timeout',type=int,default=270)
     return p.parse_args(argv)
 
 
-def from_mcp(data,cancelled=None):
+def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and {'mode','source','apps','out'}<=data.keys()<=
             {'mode','source','apps','out','reviewed','recover_app','close_copy','recover_worker_once','recover_editor_once'}
             and data['mode'] in MODES,'CHECK_PACKET_FIELDS')
@@ -349,7 +356,7 @@ def from_mcp(data,cancelled=None):
             'CHECK_PACKET_FIELDS')
     fields=dict(recover_app=0,close_copy=False,recover_worker_once=False,recover_editor_once=False,
                 reviewed=None,timeout=270,notepad_copy=None,
-                headless=False,events=False)|data
+                headless=False,events=False,timing=timing)|data
     return run(argparse.Namespace(**fields),cancelled=cancelled)
 
 
