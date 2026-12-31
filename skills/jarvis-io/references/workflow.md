@@ -30,7 +30,7 @@ node $cmd workflow create @job --reviewed '문서 검토값'
 node $cmd workflow verify @job
 ```
 
-- **수집을 마친 원표가 있으면** `$job`에 `'--capture', '기존 원표 폴더', '--questions', '후속 질문.json'`을 추가한다. 이때 `조사.json`은 기존 `catalog` 요청이며 후속 질문 파일에 `prepare_documents: true`와 해당 원표의 `evidence`가 필요하다. 새 조사 결과는 원표 폴더 밖의 새 경로로 지정한다. 이때 Chrome은 열리지 않는다.
+- **수집을 마친 원표가 있으면** `$job`에 `'--capture', '기존 원표 폴더', '--questions', '후속 질문.json'`을 추가한다. 이때 `조사.json`은 기존 `catalog` 또는 `study` 요청이다. [완료된 조사 확인](catalog.md)의 `index`를 실행하고 `question_binding`의 두 필드를 질문 파일에 복사한다. `prepare_documents: true`를 지정하고 필요하면 `captured_since`를 설정한다. `captured_dates`에 수집 당시 날짜가 표시되며 새로 조회한 표 수 `collected`는 0이다. 새 조사 결과는 원표 폴더 밖의 새 경로로 지정한다. 이때 Chrome은 열리지 않는다.
 - **메모장도 요청했다면** 처음부터 `--app notepad`를 추가한다. 선택한 앱만 열린다. 앱으로 넘기기 위한 세 가지 빈 서식은 조사 결과 안에 함께 있다. 메모장에 기존 개인 탭이 있을 수 있으므로 전체 프로세스를 종료하지 않는다.
 - **재실행을 요청받았다면** `plan`과 `prepare`, `create`에 같은 옵션을 넣는다. `--recover-app 1`은 앱별 비정상 종료를 확인한 경우에만 한 번 다시 연다. `--close-copy`는 작업 사본만 닫는다. 앱이 둘 이상이며 사본을 닫을 때 `--recover-worker-once`와 [편집기 인계](editor-handoff.md)의 `--recover-editor-once`를 선택할 수 있다. 별도 요청이 없으면 네 옵션은 모두 꺼져 있다.
 - `inspect`와 `verify`에는 검토값이나 복구·닫기 옵션을 붙이지 않는다. 같은 입력 경로와 앱 순서가 필요하다.

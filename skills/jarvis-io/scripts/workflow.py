@@ -29,6 +29,10 @@ CONTENT='research'
 DOCS='documents'
 
 
+class CaptureReviewError(ValueError):
+    """A previously recorded source could not be verified before opening the workflow."""
+
+
 def checkpoint(path,value,*,allow_new=False):
     raw=encode(value)+b'\n'
     if not os.path.lexists(path):
@@ -92,6 +96,7 @@ class Job:
         self.tables=len(intent.items)
         self.requires_agreement=intent.strict
         self.coverage=intent.coverage
+        self.provenance={}
         self.window=intent.window
         if self.offline:
             self.capture=checked_path(args.capture,directory=True)
@@ -99,18 +104,37 @@ class Job:
                     'SEPARATE_RESEARCH_FOLDER')
             self.questions=self.bind(args.questions)
             question=decode(self.saved[self.questions])
-            require(intent.catalog and type(question) is dict and question.get('prepare_documents') is True,
+            require(type(question) is dict and question.get('prepare_documents') is True,
                     'PREPARE_DOCUMENTS_REQUIRED')
-            self.bind(self.capture/research.FINAL)
+            require(question.get('capture_kind','catalog')==('catalog' if intent.catalog else 'study'),
+                    'CHECK_CAPTURE_KIND')
+            receipt_file=self.bind(self.capture/research.FINAL)
             self.requires_agreement=question.get('require_agreement',False)
-            inventory=self.bind(self.capture/'catalog/inventory.json')
-            meta=decode(self.saved[inventory])
+            import study_index
+            try:
+                meta,_,info=self.trial('review_capture',lambda:study_index.inspect(
+                    self.capture,self.request,self.cancelled))
+            except Exception as error:
+                self.check()
+                raise CaptureReviewError(safe_error(error)) from None
+            require(digest(self.saved[receipt_file])==info['receipt'],'WORKFLOW_INPUT_CHANGED')
+            original=None
+            if intent.catalog:
+                inventory=self.bind(self.capture/'catalog/inventory.json')
+                require(digest(self.saved[inventory])==info['evidence'],'WORKFLOW_INPUT_CHANGED')
+            else:
+                proof=self.bind(self.capture/research.STUDY/'verified.json')
+                original=info['receipt']
+                require(digest(self.saved[proof])==info['study_sha256'],'WORKFLOW_INPUT_CHANGED')
             from research_catalog import selected
-            chosen=selected(question,meta)
+            chosen=selected(question,meta,study_receipt=original)
+            self.provenance=dict(uses_capture=True,capture_kind='catalog' if intent.catalog else 'study',
+                                 captured_dates=study_index.dates(meta,chosen['sources']),collected=0,opens_browser=False)
             self.coverage=source_groups.summarize(chosen,stage='plan',required=source_groups.minimum(question))
         else:require(not intent.catalog and intent.prepare,'PREPARE_DOCUMENTS_REQUIRED')
         self.key=digest(encode(['study-job-v1',str(self.root),self.apps,
                                 [[str(p),digest(raw)] for p,raw in self.saved.items()]]))
+        self.stage='scope'
         self.check()
 
     def bind(self,raw):
@@ -344,17 +368,22 @@ class Job:
                         uses_capture=self.offline,sites=self.origins,tables=self.tables,
                         by_page=self.by_page,capture_groups=self.layout,
                         apps=self.apps,options=self.options,require_agreement=self.requires_agreement,
-                        coverage=self.coverage,capture_window_seconds=self.window)
+                        coverage=self.coverage,capture_window_seconds=self.window)|self.provenance
         try:answer=self.execute()
         except Exception as e:
             answer=dict(status='stopped',reason=safe_error(e),phase=self.stage,automatic_retry=False)
         answer['ms']=round((time.perf_counter()-self.start)*1000,3)
         if self.args.timing:answer['phases_ms']=dict(self.times)
-        return answer
+        return answer|self.provenance
 
 
 def run(args,cancelled=None):
-    return Job(args,cancelled).run()
+    require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    try:job=Job(args,cancelled)
+    except CaptureReviewError as error:
+        return dict(status='stopped',phase='verify_source',reason=str(error),automatic_retry=False,
+                    read_only=True,opens_browser=False,opens_app=False,collected=0)
+    return job.run()
 
 
 def parse(argv):

@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='41.0.0'
+VERSION='42.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -130,13 +130,13 @@ TOOLS=[
          obj({'tables':{'type':'array','minItems':1,'maxItems':3,
                         'items':obj({'url':STR,'index':{'type':'integer','minimum':1,'maximum':30}},['url','index'])},
               'out':STR,'timing':TIMING},['tables','out']),False),
-    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Absolute request file and output folder. Check approved URLs and table numbers, then use reviewed from plan. Multiple hosts require a live permission check. Coverage in plan is an estimate. Optional minimum_sources in the request or questions requires non-overlapping comparable sources. No grants. Verification is offline and no mode opens Office.',
-         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','analyze','verify-analysis']},
-              'capture':{'type':'string','description':'For offline analyze and verify-analysis only. Absolute completed catalog directory.'},
-              'questions':{'type':'string','description':'Absolute file with reviewed metrics and evidence hash from the catalog.'},
+    tool('research_set','Plan, collect, resume or verify a bounded public study with the paired Chrome extension. Absolute request file and output folder. Check approved URLs and table numbers, then use reviewed from plan. Multiple hosts require a live permission check. Coverage in plan is an estimate. Optional minimum_sources in the request or questions requires non-overlapping comparable sources. No grants. Use index on a completed study or catalog for its offline question_binding and captured_dates. Follow-up questions can set captured_since (inclusive). Verification is offline and no mode opens Office.',
+         obj({'mode':{'type':'string','enum':['plan','collect','resume','verify','index','analyze','verify-analysis']},
+              'capture':{'type':'string','description':'For offline analyze and verify-analysis only. Absolute directory of a completed study or catalog previously checked with index.'},
+              'questions':{'type':'string','description':'Absolute file with reviewed metrics, capture_kind and evidence from index. Optional captured_since is the earliest accepted local capture date.'},
               'request':STR,'out':STR,'reviewed':{'type':'string','pattern':'^[a-f0-9]{64}$'},'timing':TIMING},
              ['mode','request','out']),False),
-    tool('study_workflow','Coordinate one approved Chrome study or existing catalog and an ordered list of private app copies. Absolute file paths only. Use plan, review the exact request, then prepare or resume-prepare with its digest. Inspect generated content and proposed documents separately. Only create or resume with the second reviewed digest and identical options. To execute just one approved app after closing its private copy, use mode step with the exact step_app and reviewed in next_step. checkpoint is partial. inspect and verify are offline. No grants, no secrets.',
+    tool('study_workflow','Coordinate one approved Chrome study or previously indexed catalog or study and an ordered list of private app copies. Absolute file paths only. Use plan, review the exact request, then prepare or resume-prepare with its digest. Inspect generated content and proposed documents separately. Only create or resume with the second reviewed digest and identical options. To execute just one approved app after closing its private copy, use mode step with the exact step_app and reviewed in next_step. checkpoint is partial. inspect and verify are offline. No grants, no secrets.',
          obj({'mode':{'type':'string','enum':['plan','prepare','resume-prepare','inspect','create','resume','step','verify']},
               'step_app':{'type':'string','enum':['excel','word','notepad']},
               'request':STR,'out':STR,'apps':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
@@ -208,7 +208,7 @@ def capabilities():
                       'desktop_in_run':False}
     result['research_set']={'max_tables':12,'max_sites':8,'plan_required':True,'desktop_input':False,
                             'catalog':True,'offline_questions':True,'sum_of':True,'source_coverage':True,
-                            'by_page':True,'capture_sheet_overlap':True}
+                            'by_page':True,'capture_sheet_overlap':True,'capture_index':True}
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False,'app_steps':True}
     result['compare_pdf']={'max_pages':16,'text_layer':True,'default_dpi':144,'annotations':False,'opens_app':False}

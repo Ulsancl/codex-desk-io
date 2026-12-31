@@ -30,6 +30,7 @@ from phase_clock import Phases
 
 MODES=('plan','collect','resume','verify')
 ANALYSES=('analyze','verify-analysis')
+COMMANDS=MODES+ANALYSES+('index',)
 HEADER='scope.json'
 FINAL='complete.json'
 STUDY='study-research'
@@ -385,6 +386,7 @@ class Session:
             self.inspect()
             with ExitStack() as stack:
                 if len(self.pages)<len(self.job.items):
+                    require(not self.verify,'INCOMPLETE_RESEARCH')
                     cfg=self.connect()
                     if self.job.prepare:
                         from study_templates import during_capture
@@ -412,6 +414,9 @@ class Session:
 def run(args,cancelled=None):
     start=time.perf_counter()
     require(not cancelled or not cancelled.is_set(),'REQUEST_CANCELLED')
+    if args.mode=='index':
+        from study_index import report
+        return report(args,cancelled)
     if args.mode in ANALYSES:
         from research_catalog import analyze
         return analyze(args,cancelled)
@@ -431,7 +436,7 @@ def run(args,cancelled=None):
 
 
 def from_mcp(data,cancelled=None,*,timing=False):
-    require(type(data) is dict and data.get('mode') in MODES+ANALYSES,'CHECK_RESEARCH_FIELDS')
+    require(type(data) is dict and data.get('mode') in COMMANDS,'CHECK_RESEARCH_FIELDS')
     paths={'request','out'}
     if data['mode'] in ANALYSES:
         paths.update(('questions','capture'))
@@ -447,7 +452,7 @@ def from_mcp(data,cancelled=None,*,timing=False):
 
 def parse(argv):
     cli=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    cli.add_argument('mode',choices=MODES+ANALYSES)
+    cli.add_argument('mode',choices=COMMANDS)
     cli.add_argument('request')
     cli.add_argument('--out',required=True)
     cli.add_argument('--reviewed')
