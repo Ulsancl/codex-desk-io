@@ -424,6 +424,11 @@ def apply_once(win,proof,action,timeout=700,verify=None,*,handoff=None,click_gua
     require(type(proof) is dict and proof.pop('v',None)==1,'INVALID_TICKET')
     require('paint_repeat' not in proof,'PAINT_REPEAT_ONLY')
     require('paint_live' not in proof,'PAINT_DRAWING_ONLY')
+    if 'viewport_guard' in proof:
+        require(proof.get('editor') and proof.get('guard_hit') and proof.get('app') in ('word','excel')
+                and type(action) is dict and action.get('op')=='scroll' and
+                all(x is None for x in (verify,handoff,click_guard,cell_guard,caret_request,drag_offer,finish_offer)),
+                'CHECK_SCROLL_SURFACE')
     if finish_offer is not None:
         require(callable(finish_offer) and not any((handoff,drag_offer,verify,click_guard))
                 and type(action) is dict and action.get('op')=='type' and
@@ -505,7 +510,10 @@ def _preflight(win,proof,action,verify,baseline,click_guard=None,cell_guard=None
         require(proof.get('hwpx_edit') is True,'HWPX_EDIT_REQUIRED')
         anchored_hwpx(scope)
     if scope:
-        require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
+        if 'viewport_guard' in proof:
+            from desktop_seek import verify_wheel
+            verify_wheel(win,b,scope,proof,action)
+        else:require(action['op'] in ('save','commit_cell','type','navigate'),'EDITOR_ONLY')
         require(same_editor(b,scope,_editor(win,b,caret_request is not None or 'finish_only' in proof)),'CARET_CHANGED')
     if cell_guard is not None:
         import excel_cell
@@ -631,14 +639,14 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                     continue
             # A semantic plan owns the whole pause budget. Drop this proof
             # and let it read a new layout, even for a pre-dispatch race.
-            if 'control_state' in proof or not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
+            if 'control_state' in proof or 'viewport_guard' in proof or not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
                 raise
         else:
             try:
                 count=dispatch_reviewed(win,b,action,baseline,proof)
                 break
             except InputRace:
-                if 'control_state' in proof:raise ValueError('USER_ACTIVE') from None
+                if 'control_state' in proof or 'viewport_guard' in proof:raise ValueError('USER_ACTIVE') from None
                 if not control:raise
         # Only the known pre-dispatch branch can arrive here. A fresh frame must
         # still match the reviewed frame, process, editor, selection and caret.
