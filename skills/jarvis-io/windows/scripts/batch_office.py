@@ -99,7 +99,7 @@ def _paragraph(client,doc,n,check):
 
 
 @contextmanager
-def _at(client,items,n,check,*,boundary=False):
+def _at(client,items,n,check,*,boundary=False,guard=None,doc=None):
     require(type(n) is int and 1<=n<=10000,'BAD_POSITION')
     require(n<=client.scalar(items,'Count'),'MISSING_PARAGRAPH')
     value=_Variant()
@@ -109,9 +109,11 @@ def _at(client,items,n,check,*,boundary=False):
         with client.child(V(value.value.pointer),'Range') as r:
             require(client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
             if not boundary:
-                for section in ('Tables','Fields','ContentControls','Revisions'):
+                from word_revisions import target
+                for section in ('Tables','Fields','ContentControls'):
                     with client.child(r,section) as group:
                         require(client.scalar(group,'Count')==0,'COMPLEX_WORD_TARGET')
+                target(client,r,guard,doc)
             yield r
     finally:client.clear(c.byref(value))
 
@@ -275,13 +277,13 @@ class Adapter:
     def writing(self,start,end):
         if self.layout:
             from word_grid import scope
-            with scope(self,start,end) as targets:yield targets.write
+            with scope(self,start,end,writing=True) as targets:yield targets.write
             return
         if self.excel or end-start<2:
             yield self.write
             return
         from word_runs import writer
-        with writer(self) as write:yield write
+        with writer(self,self.ctx.plan.items[start:end]) as write:yield write
 
     def verify(self,start,end,*,empty=False):
         if start==end:return

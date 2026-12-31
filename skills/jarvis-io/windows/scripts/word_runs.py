@@ -130,9 +130,10 @@ def replace_blanks(editor,doc,items,check):
 
 
 @contextmanager
-def writer(editor):
+def writer(editor,items):
     """Keep the same verified objects alive only until the next save boundary."""
     from batch_office import _arg,_at,_invoke,_word_value
+    from word_revisions import write_group
     client=editor.client
     require(not editor.excel and editor.ctx.plan.app=='word','WORD_ONLY')
     name=ntpath.normcase(str(editor.ctx.path))
@@ -144,6 +145,8 @@ def writer(editor):
         paragraphs=use(doc,'Paragraphs')
         stack.enter_context(client.resolved_names(client.obj,doc,documents,windows,paragraphs))
         total=client.scalar(paragraphs,'Count')
+        individual=sum(run is None for _,run in runs(items,editor.plain))
+        guard=stack.enter_context(write_group(editor,doc,individual))
 
         def check():
             editor.check()
@@ -162,10 +165,11 @@ def writer(editor):
                 require(type(run) is BlankBlock and run.items[0]==item,'WORD_RUN_MISMATCH')
                 replace_blanks(editor,doc,run.items,check)
                 return
-            with _at(client,paragraphs,item.position,editor.check) as r:
+            with _at(client,paragraphs,item.position,editor.check,guard=guard,doc=doc) as r:
                 with _arg(client,item.value) as value:
                     def blank():
                         check()
+                        if guard:guard.confirm(client,doc)
                         require(_word_value(client,r,item)=='blank','TARGET_NOT_EMPTY')
                         editor.check()
                     _invoke(r,'InsertBefore',blank,argument=value)

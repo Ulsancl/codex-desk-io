@@ -160,6 +160,13 @@ class Desktop(Win):
         age=(self.tick64()-last.tick)&0xffffffff
         return 250<=age<0x80000000
 
+    def last_input_tick(self):
+        """Invalidation signal for read results only. Never a permit to send input."""
+        check(self)
+        last=LastInput(c.sizeof(LastInput),0)
+        require(self.last(c.byref(last)), "INPUT_STATE_UNKNOWN")
+        return last.tick
+
     def activity(self):
         check(self)
         # Query only escape, modifiers and mouse buttons. No input hook or key history.

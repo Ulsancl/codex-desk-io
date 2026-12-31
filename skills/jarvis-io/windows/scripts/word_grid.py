@@ -107,7 +107,7 @@ def geometry(client,table,size,check,recheck=None):
 
 
 @contextmanager
-def _cell(client,table,row,col,check,members=None):
+def _cell(client,table,row,col,check,members=None,*,guard=None,doc=None):
     require(type(row) is int and type(col) is int and 1<=row<=500 and 1<=col<=63,'BAD_WORD_CELL')
     null=Guid()
     member=c.c_long()
@@ -136,10 +136,12 @@ def _cell(client,table,row,col,check,members=None):
                 'WORD_CELL_CHANGED')
         with client.child(point,'Range') as r:
             require(client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
-            for area in ('Fields','ContentControls','Revisions','Paragraphs','Cells'):
+            from word_revisions import target
+            for area in ('Fields','ContentControls','Paragraphs','Cells'):
                 with client.child(r,area) as group:
                     require(client.scalar(group,'Count')==(1 if area in ('Paragraphs','Cells') else 0),
                             'COMPLEX_WORD_TARGET')
+            target(client,r,guard,doc)
             yield r
     finally:client.clear(c.byref(out))
 
@@ -149,6 +151,7 @@ class Locations:
         self.editor=editor
         self.client=client=editor.client
         self.doc=doc
+        self.guard=None
         self.stack=stack
         self.layout=editor.layout
         self.gaps,self.sizes=self.layout
@@ -190,7 +193,8 @@ class Locations:
             table=self.table(t)
             rows,cols=self.sizes[t-1]
             require(y<=rows and x<=cols,'MISSING_WORD_POSITION')
-            with _cell(client,table,y,x,self.editor.check,self.members) as r:yield r,'\r\x07'
+            with _cell(client,table,y,x,self.editor.check,self.members,guard=self.guard,doc=self.doc) as r:
+                yield r,'\r\x07'
         else:
             # Main-story Paragraphs also contains the paragraphs in cells.
             # Recompute the segment between two tables each time text shifts.
@@ -201,7 +205,7 @@ class Locations:
                 with client.child(self.doc,'Content') as content:b=client.scalar(content,'End')
             with _range(client,self.doc,a,b,self.editor.check) as span,client.child(span,'Paragraphs') as group:
                 require(client.scalar(group,'Count')==count,'PARAGRAPH_COUNT_CHANGED')
-                with _at(client,group,local,self.editor.check) as r:
+                with _at(client,group,local,self.editor.check,guard=self.guard,doc=self.doc) as r:
                     require(a<=client.scalar(r,'Start')<client.scalar(r,'End')<=b,'WORD_RANGE_CHANGED')
                     yield r,'\r'
 
@@ -259,6 +263,7 @@ class Locations:
                         ntpath.normcase(client.scalar(self.doc,'FullName'))==self.path and
                         client.scalar(self.doc,'ReadOnly') is False and client.scalar(self.doc,'ProtectionType')==-1
                         and client.scalar(self.doc,'TrackRevisions') is False,'WORD_NOT_EDITABLE')
+                if self.guard:self.guard.confirm(client,self.doc)
                 if field(client,r,'Text',end)!='match':raise Problem('TARGET_NOT_EMPTY',item.position)
                 self.editor.check()
             _invoke(r,'InsertBefore',blank,argument=value)
@@ -268,10 +273,12 @@ class Locations:
 
 
 @contextmanager
-def scope(editor,start,end):
+def scope(editor,start,end,*,writing=False):
+    from word_revisions import write_group
     with editor.document() as (doc,_),ExitStack() as stack:
         points=Locations(editor,doc,stack,editor.ctx.plan.items[start:end])
         stack.enter_context(editor.client.resolved_names(editor.client.obj,doc,points.tables))
+        if writing:points.guard=stack.enter_context(write_group(editor,doc,end-start))
         yield points
         require(editor.client.scalar(points.tables,'Count')==len(points.sizes),'WORD_TABLE_COUNT_CHANGED')
         editor.check()
