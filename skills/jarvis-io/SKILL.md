@@ -70,6 +70,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 표 안의 반복 아이콘 집계 | [범례와 상태표 판독](references/visual.md)의 `markers`와 `marker_grid` | 표 안에서 보이는 수, 가림·중복·칸 경계와 실제 상태의 구분 |
 | 기호가 있는 표와 기록표 비교, 행·열 순서가 다른 교차표 대조 | [교차표와 그림 대조](references/matrix.md)에서 `layout`을 `matrix`로 지정 | 범례와 머리글 확인, 원래 위치, 가린 칸, Excel 전체 목록과 Word 확인 목록 |
 | PDF 본문·스캔·그림·표 확인 | [페이지별 판독](references/pdf.md)으로 허용된 페이지를 묶어 조회 | 실제 쪽수, 글자층과 이미지 구분, 문구 위치와 표의 축·단위 |
+| 복구 전후 PDF와 Word 출력 비교 | [출력 대조](references/print-comparison.md)의 `compare_pdf` 또는 `review_files` | 승인된 쪽과 해상도를 명시한다. 글자층과 화면, 파일 검증값을 구분한다. |
 | 한글 HWP 5·HWPX·PowerPoint 저장본 분석 | [구역과 슬라이드 선택](references/office.md)으로 문단·표 조회. HWPX·PPTX는 그림도 지원 | 문서 순서, 병합 기준 셀, 저장된 값과 현재 표시값의 구분 |
 | DOCX·HWPX·PPTX 사본의 문구 수정 | [지정 문단과 표 셀 수정](references/office.md)에서 `edit check` 후 `edit create` | 원본 유지, 사본 재판독, 문구 위치와 줄바꿈 |
 | 표의 행마다 안내문이나 문서 사본 작성 | [양식의 위치와 원본 열 연결](references/fill.md) 후 `fill check`, `create`, `verify` | 대상 행, 빈칸과 0, 사본별 확인, 문서 발송은 별도 |
