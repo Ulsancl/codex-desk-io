@@ -22,6 +22,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 | 일부 페이지에서 표가 늦게 표시되거나 중단됨 | [페이지별 수집](references/capture-groups.md)의 `by_page` | 처음 검토한 묶음만 재개한다. 가려진 표는 우회해 읽지 않는다. |
 | Excel·Word 입력이나 저장 중 창 전환 | [같은 작업 창 확인](references/office-pause.md)을 자동으로 적용 | 이미 전달한 명령은 반복하지 않는다. 창이 돌아오지 않거나 다른 문서로 바뀌면 중단한다. |
 | 조사부터 실제 앱 저장까지 | [하나의 조사 작업](references/workflow.md)의 `study_workflow` 또는 `workflow` | 조사 범위와 문서 입력값을 각각 확인한다. `prepared`에서 자료를 검토한 뒤에만 앱을 연다. |
+| 승인된 원표에서 후속 보고서를 만들다 중단될 수 있음 | [준비 실행기 복구](references/prepare-watch.md)를 계획 단계에서 선택 | `recover_prepare_once`는 상위 요청 안에서만 한 번 동작한다. 준비와 실제 입력 검토를 분리한다. |
 | 처음 보는 표나 수집 후 추가 질문 | [원표와 후속 질문](references/catalog.md)의 `catalog` 또는 완료된 조사의 `index` → `analyze` | 원문과 열람일을 확인한다. `question_binding`으로 원표를 고정한다. 기존 자료의 분석은 새 수집으로 표시하지 않는다. |
 | 단위와 기준, 분모가 다른 자료 | [자료 검산](references/study.md)의 `study` | 분자와 분모 위치를 보존한다. 재게시 자료는 동일한 근거로 묶는다. |
 | 합계 검산과 중복 집계 방지 | [합산 범위](references/study-sum.md)의 `sum_of` | 한 표의 상위 항목과 세부 내역이 겹치는지 확인하고 한쪽만 명시한다. |

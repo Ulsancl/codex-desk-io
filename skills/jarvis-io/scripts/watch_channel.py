@@ -44,7 +44,7 @@ def receive(inp,records):
 
 
 def launch(program,message,progress,events,handler):
-    require(program in ('packet_watch.py','editor_watch.py'),'UNKNOWN_WORKER')
+    require(program in ('packet_watch.py','editor_watch.py','analysis_watch.py'),'UNKNOWN_WORKER')
     progress.check()
     payload=None
     error=None

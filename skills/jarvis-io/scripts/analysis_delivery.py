@@ -32,7 +32,9 @@ def read(path):return read_local(path,{'.json'},LIMIT)
 
 class Delivery:
     """Only local generated files. Flags come from verified disk states, never from a job's text."""
-    def __init__(self,folder,mode,scope,check):
+    def __init__(self,folder,mode,scope,check,boundary=None):
+        self.boundary=boundary
+        require(boundary is None or mode=='analyze' and callable(boundary),'INVALID_WORKER_MESSAGE')
         self.root=folder
         self.input=folder/INTENT
         self.ready=folder/READY
@@ -57,6 +59,7 @@ class Delivery:
         if new:
             self.names({LOCK})
             publish(self.input,self.intent)
+            self.note('input')
         if self.legacy:
             require(not new and not exists(self.spool) and not exists(self.draft) and exists(self.target),'ANALYSIS_CHANGED')
             self.point='complete'
@@ -91,6 +94,11 @@ class Delivery:
         self.proof=read(self.directory()/'verified.json')
         self.ready_bytes=self.binding(self.proof)
         self.check()
+
+    def note(self,phase):
+        if self.boundary:
+            self.check()
+            self.boundary(phase,digest(self.intent),self.check)
 
     def expected(self):
         names={LOCK,INTENT,READY,self.directory().name}
@@ -132,6 +140,7 @@ class Delivery:
             publish(self.ready,bound)
         self.ready_bytes=bound
         self.check()
+        self.note('payload')
         if not exists(target):
             self.names({INTENT,LOCK,READY,analysis_payload.NAME})
             checked_path(target,directory=True,destination=True).mkdir(mode=0o700)
@@ -152,6 +161,7 @@ class Delivery:
             else:
                 require(not exists(path),'ANALYSIS_DRAFT_CHANGED')
                 publish(path,assets[name])
+                if index+1==min(4,len(order)-1):self.note('partial')
 
     def build(self,data,documents,step):
         self.check()
@@ -199,6 +209,7 @@ class Delivery:
         encoded=packed(body)
         if not self.finished:
             if source==self.draft:
+                self.note('draft')
                 if self.payload:
                     confirm()
                     self.check()
@@ -211,6 +222,7 @@ class Delivery:
                 os.rename(source,self.target)
                 require(self.verify_at(self.target)==proof,'ANALYSIS_CHANGED')
             self.names({LOCK,INTENT,READY,TARGET})
+            self.note('report')
             self.check()
             confirm()
             self.check()
@@ -219,4 +231,5 @@ class Delivery:
         if not self.legacy:self.names({LOCK,INTENT,READY,TARGET,FINAL})
         self.check()
         confirm()
+        self.note('complete')
         return encoded,proof

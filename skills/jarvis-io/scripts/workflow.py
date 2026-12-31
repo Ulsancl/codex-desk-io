@@ -43,7 +43,8 @@ def checkpoint(path,value,*,allow_new=False):
 
 
 def validate_options(options,apps):
-    require(type(options) is dict and set(options)==set(OPTIONS)
+    require(type(options) is dict and set(OPTIONS)<=options.keys()<=(set(OPTIONS)|{'recover_prepare_once'})
+            and ('recover_prepare_once' not in options or options['recover_prepare_once'] is True)
             and type(options['recover_app']) is int and 0<=options['recover_app']<=3
             and all(type(options[key]) is bool for key in OPTIONS[1:]),'CHECK_WORKFLOW_OPTIONS')
     if options['recover_worker_once']:
@@ -76,6 +77,9 @@ class Job:
         self.identity=None
         self.saved={}
         self.options={k:getattr(args,k) for k in OPTIONS}
+        watch=getattr(args,'recover_prepare_once',False)
+        require(type(watch) is bool and (not watch or self.offline),'OFFLINE_ANALYSIS_REQUIRED')
+        if watch:self.options['recover_prepare_once']=True
         validate_options(self.options,self.apps)
         self.step=getattr(args,'step_app',None)
         if self.operation=='step':
@@ -159,6 +163,7 @@ class Job:
             require(type(record) is dict,'WORKFLOW_CHECKPOINT_CHANGED')
             self.options=record.get('options')
             validate_options(self.options,self.apps)
+            require(self.offline or 'recover_prepare_once' not in self.options,'OFFLINE_ANALYSIS_REQUIRED')
         return checkpoint(self.root/META,dict(schema=1,job=self.key,apps=self.apps,options=self.options),
                           allow_new=self.operation=='prepare')
 
@@ -181,13 +186,17 @@ class Job:
             req['reviewed']=bound.job
         fields=dict(reviewed=None,capture=None,questions=None,timeout=270,headless=self.args.headless,
                     events=False,timing=self.args.timing)|req
-        return research.run(argparse.Namespace(**fields),self.cancelled)
+        config=argparse.Namespace(**fields)
+        if mode=='analyze' and self.operation=='prepare' and self.options.get('recover_prepare_once'):
+            from analysis_watch import supervisor
+            return supervisor(config,self.cancelled,self.check)
+        return research.run(config,self.cancelled)
 
     def editors(self,mode,*,manual=False,reviewed=None,step=None):
         params=dict(mode=mode,apps=self.apps,source=str(self.source),out=str(self.docs))
         if step is not None:params['step_app']=step
         if mode!='verify':
-            params.update(self.options)
+            params.update({k:self.options[k] for k in OPTIONS})
             # A manual resume cannot re-arm a consumed watcher or reuse a live editor.
             if manual:params.update(recover_worker_once=False,recover_editor_once=False)
         if reviewed is not None:params['reviewed']=reviewed
@@ -276,6 +285,7 @@ class Job:
                     app_stage=report.get('app_stage',report.get('stage')),
                     opening_rechecks=report.get('opening_rechecks'),
                     focus_review=report.get('focus_review'),
+                    prepare_recovery=report.get('prepare_recovery'),
                     app_restarts=report.get('app_restarts'))
 
     def execute(self):
@@ -397,14 +407,14 @@ def parse(argv):
     p.add_argument('--step-app',choices=tuple(APPS))
     p.add_argument('--reviewed')
     p.add_argument('--recover-app',type=int,default=0)
-    for flag in ('close-copy','recover-worker-once','recover-editor-once','timing','headless'):
+    for flag in ('close-copy','recover-worker-once','recover-editor-once','recover-prepare-once','timing','headless'):
         p.add_argument('--'+flag,action='store_true')
     return p.parse_args(argv)
 
 
 def from_mcp(data,cancelled=None,*,timing=False):
     require(type(data) is dict and {'mode','request','out','apps'}<=data.keys()<=
-            {'mode','apps','reviewed','step_app',*PATHS,*OPTIONS},'CHECK_WORKFLOW_FIELDS')
+            {'mode','apps','reviewed','step_app','recover_prepare_once',*PATHS,*OPTIONS},'CHECK_WORKFLOW_FIELDS')
     require('step_app' not in data or type(data['step_app']) is str,'CHECK_STEP_APP')
     require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in PATHS if k in data),
             'ABSOLUTE_BINDINGS_REQUIRED')
