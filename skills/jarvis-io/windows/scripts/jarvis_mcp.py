@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='37.0.0'
+VERSION='38.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -207,6 +207,8 @@ def capabilities():
                             'verified_boundary_recovery':True,'live_editor_handoff':True,'verified_save_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,'word_table_cells':True,
+                              'numeric_validation':{'functions':['SUM','COUNT','AVERAGE','MIN','MAX','ABS','ROUND'],
+                                                    'range_limit':512,'selected_sheets_only':True},
                               'live_editor_handoff':True,'verified_save_handoff':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
