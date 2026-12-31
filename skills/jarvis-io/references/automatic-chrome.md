@@ -16,6 +16,10 @@ node jarvis.mjs chrome pair --extension $id --site https://www.usgs.gov
 
 키가 든 `jarvis-pair.json`은 설치한 PC에만 보관한다. 폴더를 통째로 복사하거나 Git에 올리지 않는다. 다른 컴퓨터에는 배포본을 설치하고 별도로 연결한다. 이전 판을 업데이트할 때는 먼저 확장 폴더를 보호된 곳에 백업하고 배포본의 팝업 파일들을 현재 폴더에 맞춘다. 경로와 프로필을 바꾸지 않는다. 연결을 중단하려면 Chrome에서 이 확장을 사용 중지한다.
 
+## 이전에 연결한 확장 파일 업데이트
+
+연결 키와 기존 사이트 권한을 유지하려면 [같은 프로필의 파일 업데이트](extension-update.md)를 먼저 확인한다. `node jarvis.mjs chrome update`는 읽기 전용 미리 보기다. 업데이트 중 파일 조합이 불완전하면 Chrome을 열어 연결하지 않는다.
+
 ## 설치 파일과 실행 상태 구분
 
 `node jarvis.mjs chrome status --diagnose`는 Chrome을 열지 않는다. `local.disk_version`은 확장 폴더에 있는 판본, `packaged_version`은 현재 스킬에 포함된 판본이다. `files_verified`는 확인된 배포 파일과 지정한 권한 범위가 일치한다는 뜻이다. `previous_release`와 `extension_update_available`이 참이면 이전 판본의 파일을 확인한 것이다. 버전 문자열만으로 이전 판본을 인정하지 않는다. `code_matches`가 참인지 따로 확인한다.

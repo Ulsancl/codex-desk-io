@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v47은 기존 원표로 보고서를 준비할 때 [한 번 자동 복구](skills/jarvis-io/references/prepare-watch.md)를 선택할 수 있습니다.** 처음 요청이 살아 있는 동안 중단된 준비 실행기의 진행 상황을 대조합니다. [한 요청 안의 18회 복구와 추가 비용](bench/supervisor-v47.md)
+**v48에서는 [등록된 Chrome 확장의 파일 업데이트](skills/jarvis-io/references/extension-update.md)를 먼저 미리 볼 수 있습니다.** 연결 키와 사이트 권한을 그대로 유지하며 사용자가 승인한 경우에만 파일을 교체합니다. [격리된 설치 폴더 12개 시험](bench/extension-v48.md)
 
-**v46은 [기존 원표의 후속 분석](skills/jarvis-io/references/catalog.md) 중 실행기가 종료되면 준비하던 문서부터 이어갈 수 있습니다.** 이미 검증된 파일은 그대로 두고 남은 파일만 작성합니다. [여섯 시점의 실제 중단과 재개](bench/preparation-v46.md)
+**v47은 기존 원표로 보고서를 준비할 때 [한 번 자동 복구](skills/jarvis-io/references/prepare-watch.md)를 선택할 수 있습니다.** 처음 요청이 살아 있는 동안 중단된 준비 실행기의 진행 상황을 대조합니다. [한 요청 안의 18회 복구와 추가 비용](bench/supervisor-v47.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|
