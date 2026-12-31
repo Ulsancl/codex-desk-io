@@ -1,0 +1,314 @@
+"""One scoped study job, with distinct reviews before collecting and before opening editors."""
+from __future__ import annotations
+import argparse
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+HERE=Path(__file__).resolve().parent
+sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
+
+import packet
+import research
+from batch_records import APPS,digest
+from batch_store import publish
+from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
+from run_state import exclusive
+
+MODES=('plan','prepare','resume-prepare','inspect','create','resume','verify')
+OPTIONS=('recover_app','close_copy','recover_worker_once','recover_editor_once')
+PATHS=('request','out','capture','questions')
+META='workflow.json'
+READY='prepared.json'
+FINAL='verified.json'
+CONTENT='research'
+DOCS='documents'
+
+
+def checkpoint(path,value,*,allow_new=False):
+    raw=encode(value)+b'\n'
+    if not os.path.lexists(path):
+        require(allow_new,'WORKFLOW_INCOMPLETE')
+        publish(path,raw)
+    require(read_local(path,{'.json'},16384)==raw,'WORKFLOW_CHECKPOINT_CHANGED')
+    return digest(raw)
+
+
+def validate_options(options,apps):
+    require(type(options) is dict and set(options)==set(OPTIONS)
+            and type(options['recover_app']) is int and 0<=options['recover_app']<=3
+            and all(type(options[key]) is bool for key in OPTIONS[1:]),'CHECK_WORKFLOW_OPTIONS')
+    if options['recover_worker_once']:
+        require(options['close_copy'] and len(apps)>1,'WORKER_REQUIRES_CLOSED_COPIES')
+    if options['recover_editor_once']:require(options['recover_worker_once'],'CHECK_EDITOR_WATCH')
+
+
+class Job:
+    def __init__(self,args,cancelled):
+        self.args=args
+        self.start=time.perf_counter()
+        self.cancelled=cancelled
+        self.stage='scope'
+        self.times={}
+        self.apps=args.apps
+        self.operation=args.mode
+        require(self.operation in MODES and type(self.apps) is list and 1<=len(self.apps)<=len(APPS)
+                and all(type(k) is str and k in APPS for k in self.apps)
+                and len(set(self.apps))==len(self.apps),'SELECT_APPS')
+        require((args.capture is None)==(args.questions is None),'PAIR_CAPTURE_AND_QUESTIONS')
+        self.offline=args.capture is not None
+        self.read_only=self.operation in ('plan','inspect','verify')
+        require(args.reviewed is None if self.read_only else
+                type(args.reviewed) is str and re.fullmatch('[0-9a-f]{64}',args.reviewed),
+                'CHECK_WORKFLOW_REVIEW')
+        self.root=checked_path(args.out,directory=True,destination=not os.path.lexists(args.out))
+        self.material=self.root/CONTENT
+        self.docs=self.root/DOCS
+        self.source=self.material/research.STUDY
+        self.identity=None
+        self.saved={}
+        self.options={k:getattr(args,k) for k in OPTIONS}
+        validate_options(self.options,self.apps)
+        self.options_from_record=self.operation in ('inspect','verify')
+        if self.options_from_record:require(not any(self.options.values()),'READ_ONLY_WORKFLOW')
+        self.request=self.bind(args.request)
+        self.capture=None
+        self.questions=None
+        cfg=research.parse(['plan',str(self.request),'--out',str(self.root)])
+        intent=research.Request(cfg)
+        require(intent.raw==self.saved[self.request],'WORKFLOW_INPUT_CHANGED')
+        self.origins=intent.sites
+        self.tables=len(intent.items)
+        self.requires_agreement=intent.strict
+        self.window=intent.window
+        if self.offline:
+            self.capture=checked_path(args.capture,directory=True)
+            require(not self.capture.is_relative_to(self.root) and not self.root.is_relative_to(self.capture),
+                    'SEPARATE_RESEARCH_FOLDER')
+            self.questions=self.bind(args.questions)
+            question=decode(self.saved[self.questions])
+            require(intent.catalog and type(question) is dict and question.get('prepare_documents') is True,
+                    'PREPARE_DOCUMENTS_REQUIRED')
+            self.bind(self.capture/research.FINAL)
+            self.requires_agreement=question.get('require_agreement',False)
+            inventory=self.bind(self.capture/'catalog/inventory.json')
+            meta=decode(self.saved[inventory])
+            from research_catalog import selected
+            selected(question,meta)
+        else:require(not intent.catalog and intent.prepare,'PREPARE_DOCUMENTS_REQUIRED')
+        self.key=digest(encode(['study-job-v1',str(self.root),self.apps,
+                                [[str(p),digest(raw)] for p,raw in self.saved.items()]]))
+        self.check()
+
+    def bind(self,raw):
+        path=checked_path(raw)
+        require(not path.is_relative_to(self.root) and path not in self.saved,'SEPARATE_RESEARCH_FOLDER')
+        self.saved[path]=read_local(path,{'.json'},MIB)
+        return path
+
+    def check(self):
+        require(not self.cancelled or not self.cancelled.is_set(),'REQUEST_CANCELLED')
+        if self.identity is not None:
+            require(os.path.samestat(self.identity,checked_path(self.root,directory=True).stat()),'OUTPUT_CHANGED')
+        for file,raw in self.saved.items():
+            require(read_local(file,{'.json'},MIB)==raw,'WORKFLOW_INPUT_CHANGED')
+
+    def scope(self):
+        return digest(encode(['study-scope-v1',self.key,self.options]))
+
+    def header(self):
+        if self.options_from_record:
+            record=decode(read_local(self.root/META,{'.json'},16384))
+            require(type(record) is dict,'WORKFLOW_CHECKPOINT_CHANGED')
+            self.options=record.get('options')
+            validate_options(self.options,self.apps)
+        return checkpoint(self.root/META,dict(schema=1,job=self.key,apps=self.apps,options=self.options),
+                          allow_new=self.operation=='prepare')
+
+    def trial(self,name,command):
+        self.stage=name
+        self.check()
+        t=time.perf_counter()
+        try:result=command()
+        finally:self.times[name]=round(self.times.get(name,0)+(time.perf_counter()-t)*1000,3)
+        self.check()
+        return result
+
+    def read(self,mode):
+        req=dict(mode=mode,request=str(self.request),out=str(self.material))
+        if self.offline:
+            req.update(capture=str(self.capture),questions=str(self.questions))
+        elif mode in ('collect','resume'):
+            bound=research.Request(research.parse(['plan',str(self.request),'--out',str(self.material)]))
+            require(bound.raw==self.saved[self.request],'WORKFLOW_INPUT_CHANGED')
+            req['reviewed']=bound.job
+        fields=dict(reviewed=None,capture=None,questions=None,timeout=270,headless=self.args.headless,
+                    events=False,timing=self.args.timing)|req
+        return research.run(argparse.Namespace(**fields),self.cancelled)
+
+    def editors(self,mode,*,manual=False,reviewed=None):
+        params=dict(mode=mode,apps=self.apps,source=str(self.source),out=str(self.docs))
+        if mode!='verify':
+            params.update(self.options)
+            # A manual resume cannot re-arm a consumed watcher or reuse a live editor.
+            if manual:params.update(recover_worker_once=False,recover_editor_once=False)
+        if reviewed is not None:params['reviewed']=reviewed
+        cfg=packet.parse([mode,str(self.source),'--out',str(self.docs),
+                         *[a for name in self.apps for a in ('--app',name)]])
+        for k,v in params.items():setattr(cfg,k,v)
+        cfg.timing=self.args.timing
+        cfg.headless=self.args.headless
+        return packet.run(cfg,self.cancelled)
+
+    def prepared(self,research_result,*,allow_new=False):
+        proposal=self.trial('document_plan',lambda:self.editors('plan'))
+        self.stage='check_plan'
+        require(proposal['status']=='planned' and proposal['evidence']==research_result['evidence']
+                and proposal['study_sha256']==research_result['study_sha256'],
+                'WORKFLOW_EVIDENCE_CHANGED')
+        seal=checkpoint(self.root/READY,dict(schema=1,job=self.key,scope=self.scope(),
+                        source_receipt=research_result['receipt'],study=research_result['study_sha256'],
+                        evidence=proposal['evidence'],plan=proposal['reviewed'],positions=proposal['positions']),
+                        allow_new=allow_new)
+        return proposal,digest(encode(['document-review-v1',self.key,seal]))
+
+    def verify_source(self,phase):
+        return self.trial(phase,lambda:self.read('verify-analysis' if self.offline else 'verify'))
+
+    def check_results(self,verification):
+        self.check()
+        rows=verification['documents']
+        require([r['app'] for r in rows]==self.apps,'PACKET_ORDER_CHANGED')
+        require(digest(read_local(self.docs/packet.FINAL,{'.json'},8192))==verification['receipt'],
+                'PACKET_RESULT_CHANGED')
+        for row in rows:
+            name=row['app']
+            extension=APPS[name][0]
+            file=self.docs/name/('result'+extension)
+            require(row['output']==name+'/'+file.name and digest(read_local(file,{extension}))==row['sha256'],
+                    'FINAL_CHANGED')
+
+    def stop(self,report):
+        return dict(status='stopped',phase=self.stage,reason=report.get('reason','WORKFLOW_INCOMPLETE'),
+                    automatic_retry=False,completed=report.get('completed',[]),
+                    completed_tables=report.get('completed_tables'),app=report.get('app'),
+                    position=report.get('position'),verified_positions=report.get('verified_positions'))
+
+    def execute(self):
+        initial=self.operation in ('prepare','resume-prepare')
+        if initial:require(self.scope()==self.args.reviewed,'WORKFLOW_SCOPE_CHANGED')
+        with exclusive(self.root,self.operation!='prepare') as folder:
+            self.identity=folder.stat()
+            self.check()
+            self.header()
+            first=None
+            if initial:
+                require(not os.path.lexists(self.docs) and not os.path.lexists(self.root/FINAL),
+                        'DOCUMENTS_ALREADY_STARTED')
+                available=os.path.lexists(self.material/research.FINAL)
+                if os.path.lexists(self.root/READY):require(available,'WORKFLOW_INCOMPLETE')
+                if not available:
+                    if self.offline:
+                        require(not os.path.lexists(self.material),'REVIEW_INCOMPLETE_ANALYSIS')
+                        mode='analyze'
+                    else:mode='resume' if os.path.lexists(self.material) else 'collect'
+                    first=self.trial('research',lambda:self.read(mode))
+                    if first.get('status')!='verified':return self.stop(first)
+            source=self.verify_source('verify_source')
+            if source.get('status')!='verified':return self.stop(source)
+            if first:require(first['receipt']==source['receipt'],'WORKFLOW_EVIDENCE_CHANGED')
+            plan,review=self.prepared(source,allow_new=initial)
+            self.check()
+            if initial or self.operation=='inspect':
+                return dict(status='prepared',reviewed=review,opens_app=False,
+                            document_plan={k:v for k,v in plan.items() if k!='reviewed'},
+                            research=first or source,output=CONTENT+'/'+research.STUDY,
+                            read_only=not initial,
+                            started=os.path.lexists(self.docs),complete_record=os.path.lexists(self.root/FINAL))
+            before=os.path.lexists(self.root/FINAL)
+            if self.operation=='verify':require(before,'WORKFLOW_INCOMPLETE')
+            else:
+                require(review==self.args.reviewed,'DOCUMENT_REVIEW_CHANGED')
+                require(self.operation!='create' or not before,'DOCUMENTS_ALREADY_STARTED')
+            result=None
+            if self.operation!='verify' and not before:
+                manual=self.operation=='resume'
+                if manual:
+                    require(os.path.lexists(self.docs),'NOTHING_TO_RESUME')
+                    previous=plan
+                    plan=self.trial('resume_plan',lambda:self.editors('plan',manual=True))
+                    require(packet.watch_review(plan['reviewed'],self.options['recover_worker_once'],
+                                                self.options['recover_editor_once'])==previous['reviewed'],
+                            'WORKFLOW_EVIDENCE_CHANGED')
+                result=self.trial('documents',lambda:self.editors(self.operation,manual=manual,reviewed=plan['reviewed']))
+                if result.get('status')!='verified':return self.stop(result)
+            verification=self.trial('verify_documents',lambda:self.editors('verify'))
+            if verification.get('status')!='verified':return self.stop(verification)
+            if result:require(result['receipt']==verification['receipt'],'PACKET_RESULT_CHANGED')
+            final=self.verify_source('final_source')
+            if final.get('status')!='verified':return self.stop(final)
+            require(final['receipt']==source['receipt'],'WORKFLOW_EVIDENCE_CHANGED')
+            self.check()
+            self.header()
+            require(self.prepared(final)[1]==review,'DOCUMENT_REVIEW_CHANGED')
+            self.stage='seal'
+            self.check_results(verification)
+            proof=checkpoint(self.root/FINAL,dict(schema=1,job=self.key,source=final['receipt'],
+                             plan=review,documents=verification['receipt']),
+                             allow_new=not before and self.operation!='verify')
+            self.check_results(verification)
+            return dict(status='verified',verified=True,receipt=proof,positions=verification['positions'],
+                        source_receipt=source['receipt'],summary=source['summary'],reports=verification['documents'],
+                        reused=(result or verification)['reused'],read_only=self.operation=='verify' or before,
+                        execution=result,output='documents')
+
+    def run(self):
+        if self.operation=='plan':
+            return dict(status='planned',reviewed=self.scope(),opens_browser=False,opens_app=False,
+                        uses_capture=self.offline,sites=self.origins,tables=self.tables,
+                        apps=self.apps,options=self.options,require_agreement=self.requires_agreement,
+                        capture_window_seconds=self.window)
+        try:answer=self.execute()
+        except Exception as e:
+            answer=dict(status='stopped',reason=safe_error(e),phase=self.stage,automatic_retry=False)
+        answer['ms']=round((time.perf_counter()-self.start)*1000,3)
+        if self.args.timing:answer['phases_ms']=dict(self.times)
+        return answer
+
+
+def run(args,cancelled=None):
+    return Job(args,cancelled).run()
+
+
+def parse(argv):
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    p.add_argument('mode',choices=MODES)
+    p.add_argument('request')
+    p.add_argument('--capture')
+    p.add_argument('--questions')
+    p.add_argument('--out',required=True)
+    p.add_argument('--app',dest='apps',action='append',required=True,choices=tuple(APPS))
+    p.add_argument('--reviewed')
+    p.add_argument('--recover-app',type=int,default=0)
+    for flag in ('close-copy','recover-worker-once','recover-editor-once','timing','headless'):
+        p.add_argument('--'+flag,action='store_true')
+    return p.parse_args(argv)
+
+
+def from_mcp(data,cancelled=None,*,timing=False):
+    require(type(data) is dict and {'mode','request','out','apps'}<=data.keys()<=
+            {'mode','apps','reviewed',*PATHS,*OPTIONS},'CHECK_WORKFLOW_FIELDS')
+    require(all(type(data[k]) is str and Path(data[k]).is_absolute() for k in PATHS if k in data),
+            'ABSOLUTE_BINDINGS_REQUIRED')
+    config=dict(capture=None,questions=None,reviewed=None,recover_app=0,close_copy=False,
+                recover_worker_once=False,recover_editor_once=False,headless=False,timing=timing)|data
+    return run(argparse.Namespace(**config),cancelled)
+
+
+if __name__=='__main__':
+    try:out=run(parse(sys.argv[1:]))
+    except Exception as exc:out=dict(status='rejected',reason=safe_error(exc))
+    sys.stdout.buffer.write(encode(out)+b'\n')
+    sys.exit(0 if out['status'] in ('verified','prepared','planned') else 2)

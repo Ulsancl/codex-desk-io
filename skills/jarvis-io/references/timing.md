@@ -1,5 +1,7 @@
 # 실제 지연과 확인 범위 측정
 
+`study_workflow`에서 `timing: true`를 사용하면 `phases_ms`에 자료 준비, 검증, 문서 작업 시간이 구분된다. 같은 MCP 연결에서 연속된 두 요청이 같은 검토값을 정상적으로 확인하면 `timing.review_gap_ms`에 검토와 전송을 포함한 구간이 나온다. 최초 준비와 실제 입력의 간격을 따로 확인한다. 다른 도구를 부르거나 새로 연결하면 이어서 재지 않는다.
+
 `document_batch`, `document_set`, `research_set`의 MCP 요청에 `timing: true`를 추가한다. CLI에서는 `batch`, `packet`, `research` 명령에 `--timing`을 추가한다. 계획만 확인하는 단계에서는 앱이나 Chrome을 열지 않는다. 측정을 위해 승인 범위를 넓히거나 확인된 입력을 반복하지 않는다.
 
 ## 읽는 방법

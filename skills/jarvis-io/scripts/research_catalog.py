@@ -185,7 +185,7 @@ def analyze(args,cancelled=None):
                 require(read_local(folder/research.FINAL,{'.json'},8192)==receipt,'ANALYSIS_CHANGED')
                 check()
             result=dict(status='verified',verified=True,receipt=digest(receipt),report=research.STUDY,
-                        evidence=digest(packed(data)),prepared=built['prepared'],summary=data['summary'],
+                        evidence=digest(packed(data)),study_sha256=digest(proof),prepared=built['prepared'],summary=data['summary'],
                         sources_used=keys,skipped=len(job.items)-len(keys))
             progress.done=progress.total
             progress.stage='complete'

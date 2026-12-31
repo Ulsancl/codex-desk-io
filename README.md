@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v30은 문서를 열고 쓰고 저장하는 데 걸린 시간을 따로 보여 줍니다.** [구간별 측정](skills/jarvis-io/references/timing.md)을 켜면 가장 오래 걸리는 단계와 앱 복구에 소요된 시간을 확인할 수 있습니다. [실제 Excel·Word 비교](bench/stages-v30.md)에서 전체 시간 중앙값은 각각 29.0%, 4.5% 줄었습니다.
+**v31은 조사한 자료와 앱에서 저장한 문서를 [한 폴더에서 확인](skills/jarvis-io/references/workflow.md)합니다.** 조사 범위를 정하고, 작성할 값을 검토한 뒤 선택한 앱만 엽니다. [실제 Chrome·Excel·Word 3회](bench/workflow-v31.md)에서 213곳과 수식 39개를 대조했습니다.
 
-**v29는 Word 본문과 표를 한 문서에서 작성하고, 중단되면 저장된 위치부터 이어갑니다.** [표를 포함한 문서 작성](skills/jarvis-io/references/word-tables.md) · [실제 Word에서 복구한 결과](bench/word-tables-v29.md)
+**v30은 문서를 열고 쓰고 저장하는 데 걸린 시간을 따로 보여 줍니다.** [구간별 측정](skills/jarvis-io/references/timing.md)을 켜면 가장 오래 걸리는 단계와 앱 복구에 소요된 시간을 확인할 수 있습니다. [실제 Excel·Word 비교](bench/stages-v30.md)에서 전체 시간 중앙값은 각각 29.0%, 4.5% 줄었습니다.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
