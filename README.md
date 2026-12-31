@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v56은 [비정상 종료 뒤 남은 선택만 이어갑니다](skills/jarvis-io/windows/references/desktop-resume.md).** 원래 실행에서 복구를 선택하고 같은 창의 상태를 확인한 뒤 새 계획을 검토합니다. [Word·Excel에서 제어기를 종료한 여섯 건](bench/continuation-v56.md)
+**v57은 [Word와 Excel에서 화면 밖의 문구를 찾습니다](skills/jarvis-io/windows/references/desktop-seek.md).** 실제 휠로 이동한 방향을 본문에서 확인하고 두 방식으로 읽은 문구와 위치를 대조합니다. [한국어 화면과 이동 실측](bench/viewport-v57.md)
 
-**v55는 [중간에 확인할 항목만 이미지로 반환](skills/jarvis-io/windows/references/intermediate-goals.md)합니다.** Word와 Excel에서 실제 선택 표시 12건을 대조하고, 새 연결에서 과거 이미지를 반환하지 않는지 확인했습니다. [리본 선택 실측](bench/control-images-v55.md)
+**v56은 [비정상 종료 뒤 남은 선택만 이어갑니다](skills/jarvis-io/windows/references/desktop-resume.md).** 원래 실행에서 복구를 선택하고 같은 창의 상태를 확인한 뒤 새 계획을 검토합니다. [Word·Excel에서 제어기를 종료한 여섯 건](bench/continuation-v56.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

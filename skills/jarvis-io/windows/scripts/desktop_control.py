@@ -371,14 +371,18 @@ def execute(model,driver,*,proposed=(),now=time.monotonic,pause=time.sleep):
                                          history[-1]['delivery']!='not_sent'))
 
 
-def bind(win,args,target,model):
+def select_binding(win,args,target):
     selected=native.locate(win,dict(op='locate',**target))
     require(selected['hwnd']==args['hwnd'] and selected['foreground'],'TARGET_NOT_FOREGROUND')
     h=args['hwnd']
     title=None
     if target['app']!='calculator':
         _,title=native.named_target(win,target['app'],target['document'],h,target.get('folder'))
-    b=native.exact_binding(win,h,target['app'],title)
+    return native.exact_binding(win,h,target['app'],title)
+
+
+def bind(win,args,target,model):
+    b=select_binding(win,args,target)
     driver=Desktop(win,b,model)
     driver.return_wait_ms=args.get('return_wait_ms',2000)
     return driver
@@ -468,6 +472,9 @@ def run(win,args,pending):
     _,driver,proposed=pending
     require(win is driver.win,'TARGET_CHANGED')
     remaining(win,driver.deadline)
+    if getattr(driver,'viewport_search',False):
+        from desktop_seek import execute as seek
+        return seek(driver,proposed)
     if getattr(driver,'recovery_guard',None):
         from desktop_resume import running
         with running(driver):
