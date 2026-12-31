@@ -1,6 +1,6 @@
 # Jarvis IO · 자비스 아이오
 
-**`$jarvis-io`로 자료를 분석하고 Windows 화면과 저장한 문서를 확인하세요.** Codex가 목표와 접근 범위를 정하면 Jarvis IO가 실행 순서, 병렬 처리, 저장과 재검증을 맡습니다.
+**`$jarvis-io`로 Windows 앱의 화면을 읽고 조작하세요.** Codex가 사용자의 목표와 화면에 맞춰 다음 행동을 고릅니다. Jarvis IO는 대상과 현재 상태를 확인한 뒤 입력하고 실제로 바뀐 화면을 돌려줍니다. 웹 자료 분석, 문서 작성과 저장 검증도 지원합니다.
 
 [최신 릴리스](https://github.com/Ulsancl/jarvis-io/releases/latest) · [Windows](skills/jarvis-io/windows/GUIDE.md) · [웹](skills/jarvis-io/web/GUIDE.md) · [파일](skills/jarvis-io/SKILL.md) · [성능 측정](bench/README.md)
 
@@ -8,12 +8,15 @@
 
 ## 시작하기
 
+**v62는 [목록에 없는 앱에서 보이는 도구와 그림](skills/jarvis-io/windows/references/desktop-scene.md)을 Codex에 전달합니다.** 승인된 전경 창에서 체크박스, 라디오 항목, 탭, 버튼과 비어 있는 단일 입력란을 다룹니다. [실제 시험](bench/scene-v62.md)에서 모델이 차트 네 장을 보고 증가폭이 가장 큰 항목을 모두 골랐습니다. 시험 앱은 세 종류의 전용 Windows 창이었습니다.
+
 **v61은 [지정한 Word·Excel 파일을 직접 열고 이미 열린 창을 확인](skills/jarvis-io/windows/references/desktop-target.md)합니다.** 두 앱 열기와 표 판독, 탭 왕복, 새 연결에서의 검증, 시험 사본 종료까지 마친 세 번의 중앙값은 [16.291초](bench/target-v61.md)였습니다.
 
 **v60은 표의 숫자를 읽는 동안 실제 Office 셀을 대조합니다.** [같은 문서를 각 세 번씩 번갈아 확인](bench/table-v60.md)한 결과 Word 30셀 조회가 5.325초에서 1.661초로 줄었습니다. Excel은 연결을 포함한 시간이 거의 같았습니다.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 처음 보는 앱에서 화면에 따라 다음 동작 선택 | [Codex가 화면을 보고 한 단계씩 조작](skills/jarvis-io/windows/references/desktop-scene.md) · `desktop_scene`, `desktop_step` |
 | 창 확인부터 실제 동작 검증까지 | [컴퓨터 제어 순서](skills/jarvis-io/windows/references/control-engine.md) |
 | 지정한 로컬 Word·Excel 파일 열기나 창 전환 | [문서 열기와 전환](skills/jarvis-io/windows/references/desktop-target.md) · `desktop_target`, `desktop_acquire` |
 | 화면 밖의 문구 찾아가기 | [문구와 이동 확인](skills/jarvis-io/windows/references/desktop-seek.md) · `desktop_seek` |

@@ -31,7 +31,7 @@ def label(client,element):
 
 def state(client,element,info,*,current=False):
     if info.role=='button':return 'enabled' if info.enabled else 'disabled'
-    if info.role=='text':return 'shown'
+    if info.role in ('text','image'):return 'shown'
     prop=TOGGLE if info.role=='checkbox' else SELECTED
     result=_Variant()
     try:
@@ -81,11 +81,12 @@ def query(client,hwnd,pid,selectors,*,roles=None):
         cache=output(client.cache,5,())
         for prop in (SELECTED,TOGGLE):_invoke(cache,3,(c.c_int,),prop)
         if roles is not None:
-            require(selectors is None and 1<=len(roles)<=4 and
-                    all(r in ('button','checkbox','radio','tab_item') for r in roles),'CHECK_CONTROL_ROLE')
+            visible=KINDS|{'image':50006}
+            require(selectors is None and 1<=len(roles)<=6 and
+                    all(r in visible for r in roles),'CHECK_CONTROL_ROLE')
             # Role discovery caches no accessible name or value. Retrieve a
             # requested label only after checking visibility, area and hit.
-            exact=[equal(30003,KINDS[role]) for role in roles]
+            exact=[equal(30003,visible[role]) for role in roles]
         else:
             _invoke(cache,3,(c.c_int,),30005)
             by_role={}
