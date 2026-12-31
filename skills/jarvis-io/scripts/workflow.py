@@ -13,6 +13,7 @@ sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
 import packet
 import packet_steps
 import research
+import source_groups
 from batch_records import APPS,digest
 from batch_store import publish
 from local_files import MIB,checked_path,decode,encode,read_local,require,safe_error
@@ -88,6 +89,7 @@ class Job:
         self.origins=intent.sites
         self.tables=len(intent.items)
         self.requires_agreement=intent.strict
+        self.coverage=intent.coverage
         self.window=intent.window
         if self.offline:
             self.capture=checked_path(args.capture,directory=True)
@@ -102,7 +104,8 @@ class Job:
             inventory=self.bind(self.capture/'catalog/inventory.json')
             meta=decode(self.saved[inventory])
             from research_catalog import selected
-            selected(question,meta)
+            chosen=selected(question,meta)
+            self.coverage=source_groups.summarize(chosen,stage='plan',required=source_groups.minimum(question))
         else:require(not intent.catalog and intent.prepare,'PREPARE_DOCUMENTS_REQUIRED')
         self.key=digest(encode(['study-job-v1',str(self.root),self.apps,
                                 [[str(p),digest(raw)] for p,raw in self.saved.items()]]))
@@ -238,7 +241,7 @@ class Job:
 
     def stop(self,report):
         return dict(status='stopped',phase=self.stage,reason=report.get('reason','WORKFLOW_INCOMPLETE'),
-                    automatic_retry=False,completed=report.get('completed',[]),
+                    automatic_retry=False,completed=report.get('completed',[]),coverage=report.get('coverage'),
                     completed_tables=report.get('completed_tables'),app=report.get('app'),
                     position=report.get('position'),
                     verified_positions=report.get('verified_positions',report.get('verified_checkpoint')),
@@ -249,6 +252,9 @@ class Job:
     def execute(self):
         initial=self.operation in ('prepare','resume-prepare')
         if initial:require(self.scope()==self.args.reviewed,'WORKFLOW_SCOPE_CHANGED')
+        if initial and self.coverage['meets_minimum'] is False:
+            return self.stop(dict(reason='INSUFFICIENT_DISTINCT_SOURCES',coverage=self.coverage,
+                                  completed_tables=0))|dict(read_only=True,opens_browser=False,opens_app=False)
         with exclusive(self.root,self.operation!='prepare') as folder:
             self.identity=folder.stat()
             self.check()
@@ -323,7 +329,8 @@ class Job:
                              allow_new=not before and self.operation!='verify')
             self.check_results(verification)
             return dict(status='verified',verified=True,receipt=proof,positions=verification['positions'],
-                        source_receipt=source['receipt'],summary=source['summary'],reports=verification['documents'],
+                        source_receipt=source['receipt'],summary=source['summary'],coverage=source['coverage'],
+                        reports=verification['documents'],
                         reused=(result or verification)['reused'],read_only=self.operation=='verify' or before,
                         execution=result,output='documents')
 
@@ -332,7 +339,7 @@ class Job:
             return dict(status='planned',reviewed=self.scope(),opens_browser=False,opens_app=False,
                         uses_capture=self.offline,sites=self.origins,tables=self.tables,
                         apps=self.apps,options=self.options,require_agreement=self.requires_agreement,
-                        capture_window_seconds=self.window)
+                        coverage=self.coverage,capture_window_seconds=self.window)
         try:answer=self.execute()
         except Exception as e:
             answer=dict(status='stopped',reason=safe_error(e),phase=self.stage,automatic_retry=False)

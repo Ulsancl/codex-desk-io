@@ -11,6 +11,7 @@ from page_bridge import public_url
 import study
 import study_report
 import study_templates
+import source_groups
 
 REL='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
 
@@ -25,10 +26,10 @@ def unpack(data):
     if data['overview'] is not None:spec['overview']=data['overview']
     if 'word_layout' in data:spec['word_layout']=data['word_layout']
     for key,src in sources.items():
-        schema(src,('title','origin','accessed','url','sha256','layout'),('heading',))
+        schema(src,('title','origin','accessed','url','sha256','layout'),('heading','table_group'))
         require(type(src['layout']) is list and len(src['layout'])<=3 and all(
             v in ('reference_footer','blank_corner','styled_header') for v in src['layout']),'BAD_LAYOUT_METADATA')
-        spec['sources'][key]={k:v for k,v in src.items() if k!='layout'}
+        spec['sources'][key]={k:v for k,v in src.items() if k not in ('layout','table_group')}
     observations={}
     for metric in data['metrics']:
         schema(metric,('id','title','series','unit','rows','note','absolute','rounding','independent'))
@@ -40,6 +41,7 @@ def unpack(data):
         if metric['note'] is not None:params['note']=metric['note']
         spec['metrics'].append(params)
     study.validate(spec,{k:public_url(s['url']) for k,s in sources.items()})
+    source_groups.validate_copies(sources)
     return spec,observations
 
 

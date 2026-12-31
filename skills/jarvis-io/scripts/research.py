@@ -18,6 +18,7 @@ sys.path[:0]=[str(HERE),str(HERE.parent/'windows/scripts')]
 import chrome_link
 import study
 import study_report
+import source_groups
 from batch_records import digest
 from batch_store import publish
 from evidence import label,schema
@@ -81,7 +82,9 @@ class Request:
         self.path=checked_path(args.request)
         self.raw=read_local(self.path,{'.json'},MIB)
         data=decode(self.raw)
-        schema(data,('schema','tables'),('study','catalog','max_tables','window_minutes','prepare_documents','require_agreement'))
+        schema(data,('schema','tables'),('study','catalog','max_tables','window_minutes','prepare_documents',
+                                      'require_agreement','minimum_sources'))
+        self.minimum=source_groups.minimum(data)
         self.catalog='catalog' in data
         require(self.catalog!=('study' in data),'SELECT_CAPTURE_KIND')
         require(type(data['schema']) is int and data['schema']==1 and args.mode in MODES,'CHECK_RESEARCH')
@@ -114,6 +117,7 @@ class Request:
         self.sites=list(dict.fromkeys('https://'+urlsplit(url).netloc for url in urls.values()))
         require(len(self.sites)<=8,'SELECT_SITES')
         self.groups=group(self.items,maximum)
+        self.coverage=source_groups.summarize(bound,stage='plan',required=self.minimum)
         self.out=checked_path(args.out,directory=True,destination=not os.path.lexists(args.out))
         require(not self.path.is_relative_to(self.out),'SEPARATE_RESEARCH_FOLDER')
         self.job=digest(encode(['research-v1',str(self.path),digest(self.raw),str(self.out)]))
@@ -129,7 +133,7 @@ class Request:
         return dict(status='planned',opens_browser=False,opens_app=False,reviewed=self.job,
                     sources=len(self.items),sites=self.sites,groups=len(self.groups),
                     prepare_documents=self.prepare,require_agreement=self.strict,window_seconds=self.window,
-                    checks_live_permissions=len(self.sites)>1,catalog=self.catalog)
+                    checks_live_permissions=len(self.sites)>1,catalog=self.catalog,coverage=self.coverage)
 
 
 def parts(group):
@@ -195,6 +199,7 @@ class Session:
         self.reused=0
         self.connection=None
         self.summary=None
+        self.coverage=None
         if not self.resume:publish(root/HEADER,self.seal)
         self.check()
 
@@ -317,6 +322,10 @@ class Session:
         if self.job.catalog:
             import research_catalog
             self.step('review_catalog' if os.path.lexists(self.root/research_catalog.FOLDER) else 'catalog')
+            meta=research_catalog.inventory(self)
+            origins=source_groups.mark_copies(meta['sources'],self.pages,self.check)
+            self.coverage=source_groups.summarize(dict(sources=origins),stage='tables',required=self.job.minimum)
+            source_groups.enforce(self.coverage)
             data=research_catalog.write(self)
             self.summary=dict(tables=len(data['tables']),sources=len(data['sources']))
             self.progress.done+=1
@@ -325,6 +334,8 @@ class Session:
         else:
             data=study.analyze(with_dates(self.job.plan,self.times),self.pages,self.check)
             self.summary=data['summary']
+            self.coverage=source_groups.summarize(data,stage='tables',required=self.job.minimum)
+            source_groups.enforce(self.coverage)
             self.progress.done+=1
             if self.job.strict:require(data['summary']['review']==0,'REVIEW_REQUIRED')
             goal=SimpleNamespace(key='research',spec=dict(prepare_documents=self.job.prepare))
@@ -362,7 +373,7 @@ class Session:
             self.step('blocked')
             result=dict(status='stopped',reason=self.progress.reason or safe_error(exc),summary=self.summary,
                         automatic_retry=False)
-        return result|dict(permission_check=self.connection,completed_tables=len(self.pages),
+        return result|dict(permission_check=self.connection,completed_tables=len(self.pages),coverage=self.coverage,
                            collected=len(self.pages)-self.reused,reused=self.reused,chrome_ms=self.browser_ms)
 
 
@@ -375,6 +386,10 @@ def run(args,cancelled=None):
     require(not args.capture and not args.questions,'CHECK_RESEARCH_FIELDS')
     job=Request(args)
     if args.mode=='plan':return job.describe()
+    if job.coverage['meets_minimum'] is False:
+        return dict(status='stopped',reason='INSUFFICIENT_DISTINCT_SOURCES',coverage=job.coverage,
+                    opens_browser=False,opens_app=False,automatic_retry=False,completed_tables=0,collected=0,
+                    read_only=True,ms=round((time.perf_counter()-start)*1000,2))
     with exclusive(job.out,args.mode!='collect') as root:
         with Progress(len(job.items)+2,show=not args.headless and args.mode!='verify',
                       timeout=args.timeout,cancelled=cancelled) as progress:

@@ -15,6 +15,7 @@ from local_files import MIB,checked_path,decode,encode,read_local,require,safe_e
 from run_state import Progress,exclusive
 import study
 import study_report
+import source_groups
 
 FOLDER='catalog'
 MAX_REPORT=32*MIB
@@ -110,7 +111,9 @@ def write(session):
 
 
 def selected(questions,meta):
-    schema(questions,('schema','title','evidence','metrics'),('overview','word_layout','prepare_documents','require_agreement'))
+    schema(questions,('schema','title','evidence','metrics'),('overview','word_layout','prepare_documents',
+                                                          'require_agreement','minimum_sources'))
+    source_groups.minimum(questions)
     require(type(questions['schema']) is int and questions['schema']==1 and
             type(questions['metrics']) is list and 1<=len(questions['metrics'])<=32,'CHECK_QUESTIONS')
     require(questions['evidence']==digest(packed(meta)),'WRONG_CATALOG')
@@ -152,6 +155,7 @@ def analyze(args,cancelled=None):
     with exclusive(capture,True) as root,Progress(len(job.items)+4,show=not args.headless and not check_only,
                                               timeout=args.timeout,cancelled=cancelled) as progress:
         session=research.Session(job,root,progress)
+        coverage=None
         try:
             info=session.run()
             require(info['status']=='verified',info.get('reason','UNVERIFIED_CAPTURE'))
@@ -160,6 +164,8 @@ def analyze(args,cancelled=None):
             keys=list(plan['sources'])
             session.step('compare')
             data=study.analyze(plan,{k:session.pages[k] for k in keys},session.check)
+            coverage=source_groups.summarize(data,stage='tables',required=source_groups.minimum(questions))
+            source_groups.enforce(coverage)
             if questions.get('require_agreement'):require(data['summary']['review']==0,'REVIEW_REQUIRED')
             require(read_local(questions_file,{'.json'},MIB)==original,'QUESTIONS_CHANGED')
             with exclusive(out,check_only) as folder:
@@ -192,5 +198,5 @@ def analyze(args,cancelled=None):
         except Exception as exc:
             progress.stage='blocked'
             result=dict(status='stopped',reason=progress.reason or safe_error(exc),automatic_retry=False)
-    return result|session.clock.result()|dict(opens_browser=False,opens_app=False,read_only=check_only,reused=session.reused,
+    return result|session.clock.result()|dict(opens_browser=False,opens_app=False,coverage=coverage,read_only=check_only,reused=session.reused,
                        collected=0,ms=round((time.perf_counter()-t0)*1000,2))
