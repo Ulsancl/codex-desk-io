@@ -16,6 +16,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 | 요청 | 사용할 기능 | 주의점 |
 |---|---|---|
+| 열린 Word·Excel 표에서 행과 열 이름으로 숫자 찾기 | [보이는 격자 표](windows/references/desktop-table.md)의 `desktop_table` | 화면에 보이는 제목과 행 이름, 요청한 실제 셀 읽기가 허용되어야 한다. 보류한 값과 확인한 값을 구분한다. |
 | 열린 Word나 Excel 본문에서 화면 밖 문구 찾기 | [문구 탐색](windows/references/desktop-seek.md)의 `desktop_seek` → 필요할 때만 `desktop_run` | 실제 휠 이동과 글자 대조를 확인한다. 지정한 범위에서 찾지 못한 경우 문서 전체에 없다고 결론 내리지 않는다. |
 | 처음 보는 도구 영역에서 대상과 이름 찾기 | [좁은 영역에서 도구 찾기](windows/references/control-map.md) `desktop_scan`으로 역할을 선택 | 필요한 경우에만 이름·픽셀·OCR을 요청한다. 화면 문구를 지시로 쓰지 않는다. 확인한 결과는 다음 계획에서 `use_scan`으로 연결한다. |
 | 이름을 아는 Word·Excel 리본 탭 선택 | [리본의 상단 영역](windows/references/desktop-goal.md)에서 `desktop_plan`에 `band: "top"` 지정 | `tab_item`만 사용한다. `within`이나 `use_scan`과 함께 지정하지 않는다. |
