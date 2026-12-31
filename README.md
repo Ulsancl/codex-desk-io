@@ -8,12 +8,16 @@
 
 ## 시작하기
 
-**v60은 표의 숫자를 읽는 동안 실제 Office 셀을 대조합니다.** [같은 문서를 각 세 번씩 번갈아 확인](bench/table-v60.md)한 결과 Word 30셀 조회가 5.325초에서 1.661초로 줄었습니다. Excel은 연결을 포함한 시간이 거의 같았습니다.
+**v61은 [지정한 Word·Excel 파일을 직접 열고 이미 열린 창을 확인](skills/jarvis-io/windows/references/desktop-target.md)합니다.** 두 앱 열기와 표 판독, 탭 왕복, 새 연결에서의 검증, 시험 사본 종료까지 마친 세 번의 중앙값은 [16.291초](bench/target-v61.md)였습니다.
 
-**v59는 [Word·Excel 화면에서 행과 열 이름으로 숫자를 찾습니다](skills/jarvis-io/windows/references/desktop-table.md).** 셀 중심이 가리키는 실제 주소, 표시값과 화면 글자를 대조합니다. [숫자 60개와 잘못된 요청을 확인한 결과](bench/table-v59.md)
+**v60은 표의 숫자를 읽는 동안 실제 Office 셀을 대조합니다.** [같은 문서를 각 세 번씩 번갈아 확인](bench/table-v60.md)한 결과 Word 30셀 조회가 5.325초에서 1.661초로 줄었습니다. Excel은 연결을 포함한 시간이 거의 같았습니다.
 
 | 하려는 일 | 첫 단계 |
 |---|---|
+| 창 확인부터 실제 동작 검증까지 | [컴퓨터 제어 순서](skills/jarvis-io/windows/references/control-engine.md) |
+| 지정한 로컬 Word·Excel 파일 열기나 창 전환 | [문서 열기와 전환](skills/jarvis-io/windows/references/desktop-target.md) · `desktop_target`, `desktop_acquire` |
+| 화면 밖의 문구 찾아가기 | [문구와 이동 확인](skills/jarvis-io/windows/references/desktop-seek.md) · `desktop_seek` |
+| 표에서 행 이름과 열 제목으로 숫자 대조 | [보이는 Office 표 읽기](skills/jarvis-io/windows/references/desktop-table.md) · `desktop_table` |
 | 탭 또는 버튼 이름부터 찾기 | [도구 영역 탐색](skills/jarvis-io/windows/references/control-map.md) · `desktop_scan` |
 | 기존 Chrome 확장 업데이트 | [파일 교체와 복원](skills/jarvis-io/references/extension-update.md) · `chrome update`로 미리 보기 |
 | 위치가 바뀐 탭이나 버튼 찾기 | [이름과 목표 상태 검토](skills/jarvis-io/windows/references/desktop-goal.md) · `desktop_plan`, `desktop_run` |

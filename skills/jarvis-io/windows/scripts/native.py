@@ -117,7 +117,7 @@ def _captions(app,name,folder=None):
                 yield f'{name} [{mode}] - {suffix}'
 
 
-def locate(win,plan):
+def locate(win,plan,*,with_identity=False):
     app=plan['app']
     found=set()
     for title in _captions(app,plan.get('document'),plan.get('folder')):
@@ -147,8 +147,13 @@ def locate(win,plan):
     dimensions=win.window_size(hwnd)
     require(win.owner(hwnd)==(pid,process,kind) and win.caption(hwnd)==actual,'TARGET_CHANGED')
     check(win)
-    return {'app':app,'hwnd':hwnd,'foreground':win.active()==hwnd,'size':dimensions,
+    result={'app':app,'hwnd':hwnd,'foreground':win.active()==hwnd,'size':dimensions,
             'read_only':True,'captured':False,'input_ready':False}
+    # One exact, visible caption is sufficient for a foreground request.
+    # Do not create an input binding or expose process details to callers.
+    if with_identity:
+        return result,(pid,process,kind,hashlib.sha256(actual.encode('utf-8')).hexdigest())
+    return result
 
 
 def digest(obj):
