@@ -84,6 +84,7 @@ class FakeUI(TestCase):
         w.root.return_value=b.target.hwnd
         w.tick64.return_value=378
         w.hit.return_value=256
+        w.owner.return_value=(4,'winword.exe','LegacySurface')
         w.enabled.return_value=True
         self.info=Control(4,'tab_item',(30,70,85,100),True,False,256)
         self.client=Mock()

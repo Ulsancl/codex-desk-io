@@ -101,7 +101,7 @@ def query(client,hwnd,pid,selectors,*,roles=None):
         for ptr in reversed(handles):_release(ptr)
 
 
-def search(win,b,selectors,*,provider=Automation,find=query,read_label=label,read_state=state,terminal_check=None):
+def search(win,b,selectors,*,provider=Automation,find=query,read_label=label,read_state=state,terminal_check=None,stats=None):
     """Keep only requested identifiers, status and geometry. Never enumerate windows or read field values."""
     start=time.monotonic()
     t0=b.target
@@ -117,9 +117,13 @@ def search(win,b,selectors,*,provider=Automation,find=query,read_label=label,rea
         else:require(win.binding(t0.hwnd,t0.app,t0.title_digest)==b,'TARGET_CHANGED')
     valid()
     x0,y0,_,_=t0.bounds
+    from ribbon_scope import resolve
+    host=resolve(win,b,selectors)
+    if host and stats is not None:stats['ribbon_searches']=stats.get('ribbon_searches',0)+1
     try:
-        with provider() as client,find(client,t0.hwnd,owner,selectors) as hits:
+        with provider() as client,find(client,host.hwnd if host else t0.hwnd,owner,selectors) as hits:
             valid()
+            if host:host.check(win,b)
             for element in hits:
                 check(win)
                 info=client.read(element,owner)
@@ -135,11 +139,13 @@ def search(win,b,selectors,*,provider=Automation,find=query,read_label=label,rea
                     if not _contains((x+x0,y+y0,x0+x+w,y0+y+h),info.bounds):continue
                 box=[l-x0,top-y0,r-l,bottom-top]
                 point=[(l+r)//2-x0,(top+bottom)//2-y0]
-                _hit(win,b,point[0]+x0,point[1]+y0)
+                child=_hit(win,b,point[0]+x0,point[1]+y0)
+                if host:host.hit(child)
                 matches[spec['id']].append(dict(state=read_state(client,element,info),enabled=info.enabled,
                                                role=info.role,box=box,point=point))
     except OSError:raise ValueError('UIA_UNAVAILABLE') from None
     valid()
+    if host:host.check(win,b)
     require(all(len(v)<=1 for v in matches.values()),'AMBIGUOUS_CONTROL')
     return {key:v[0] for key,v in matches.items() if v}
 

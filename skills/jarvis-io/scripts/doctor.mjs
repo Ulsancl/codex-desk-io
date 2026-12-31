@@ -85,7 +85,7 @@ export async function doctor({quick=false}={}){
     nativeWindows:{files:has(desktop,['native.py','window_frame.py','local_ocr.py','native_api.py','drag.py','numerals.py',
       'paint_live.py','paint_repeat.py','paint_reference.py',
       'jarvis_mcp.py','interaction.py','effects.py','visual.py','region_delta.py','field_review.py','grid_digits.py',
-      'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py','control_model.py','semantic_controls.py','control_map.py','control_reference.py','control_return.py','desktop_progress.py','control_ocr.py','desktop_control.py',
+      'table_vision.py','plot_read.py','caret_read.py','uia_point.py','controls.py','control_model.py','semantic_controls.py','control_map.py','control_reference.py','control_return.py','ribbon_scope.py','desktop_progress.py','control_ocr.py','desktop_control.py',
       'markers.py','ocr_batch.py','label_ink.py','frame_digest.py','freshness.py','request_metrics.py',
       'preview_tiles.py','excel_cell.py','office_window.py','caret_guard.py','document_focus.py']),input:'not tested'}
   };
