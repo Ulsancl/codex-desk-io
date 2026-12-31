@@ -342,7 +342,8 @@ def _editor(win,binding,guarded):
     return scope
 
 
-def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None,compare=False):
+def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_plan=None,compare=False,
+            wait_for_input=True):
     require(not compare or not prepare,'REGIONS_READ_ONLY')
     active=win.active()
     require(active and (hwnd is None or hwnd==active),'FOREGROUND_CHANGED')
@@ -366,7 +367,7 @@ def observe(win,app,expected=None,hwnd=None,*,prepare=True,editor=False,read_pla
                 require(activity==win.activity(),'USER_ACTIVE')
             break
         except ValueError as exc:
-            if not control or str(exc) not in ('USER_ACTIVE','GUI_BUSY','FOREGROUND_CHANGED'):
+            if not wait_for_input or not control or str(exc) not in ('USER_ACTIVE','GUI_BUSY','FOREGROUND_CHANGED'):
                 raise
             phase('settle')
             control.settle(active,deadline)
@@ -628,13 +629,16 @@ def _act(win,proof,action,timeout,verify,handoff,click_guard=None,cell_guard=Non
                     phase('settle')
                     control.stopped.wait(min(.04,caret_deadline-now))
                     continue
-            if not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
+            # A semantic plan owns the whole pause budget. Drop this proof
+            # and let it read a new layout, even for a pre-dispatch race.
+            if 'control_state' in proof or not control or str(exc) not in ('USER_ACTIVE','FOREGROUND_CHANGED','GUI_BUSY'):
                 raise
         else:
             try:
                 count=dispatch_reviewed(win,b,action,baseline,proof)
                 break
             except InputRace:
+                if 'control_state' in proof:raise ValueError('USER_ACTIVE') from None
                 if not control:raise
         # Only the known pre-dispatch branch can arrive here. A fresh frame must
         # still match the reviewed frame, process, editor, selection and caret.
