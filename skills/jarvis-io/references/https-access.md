@@ -1,6 +1,6 @@
 # 새 HTTPS 사이트에서 공개 자료 조사하기
 
-현재 선택형 확장은 **22.0.0**이다. 21에서 업데이트할 때에도 아래의 `--optional-https`를 사용한다. 21에서 22로 변경할 때 추가 권한 선언은 없다. [공개 검색 및 실제 그림 판독](web-interaction.md)을 참조한다. 아래의 21 버전 안내는 처음 도입된 범위를 설명한다.
+현재 선택형 확장은 **23.1.0**이다. 21에서 업데이트할 때에도 아래의 `--optional-https`를 사용한다. 21이나 22에서 23.1로 업데이트할 때 새 사이트나 권한을 추가하지 않는다. [연속 조작과 병합 표](web-flow.md)를 지원한다. [공개 검색 및 실제 그림 판독](web-interaction.md)을 참조한다. 아래의 21 버전 안내는 처음 도입된 범위를 설명한다.
 
 자비스 IO v63의 선택형 Chrome 확장 21.0.0은 새 도메인마다 `pair` 명령을 다시 실행하지 않고 공개 페이지를 읽을 수 있다. 확장 파일 설치와 Chrome의 사용자 동의는 구분한다. 기본 20.x 설치는 기존에 지정한 사이트만 자동으로 읽는다. 21에서도 전체 HTTPS 권한이 꺼져 있으면 기존 등록 범위만 적용한다.
 
@@ -13,13 +13,13 @@ $plan = node jarvis.mjs chrome update --optional-https | ConvertFrom-Json
 $plan
 ```
 
-`status`가 `planned`이고 `target_version`이 `22.0.0`인지 확인한다. 새 선언은 Chrome에서 모든 HTTPS 사이트에 대한 접근을 요청할 수 있도록 한다. 필수 사이트, 연결 키, 확장 ID와 프로필은 바꾸지 않는다. `changes_permissions`는 선언 변경을 가리킨다. `grants_requested`는 실제 사용자 권한 요청 여부다. `unchanged`면 재적용하지 않는다.
+`status`가 `planned`이고 `target_version`이 `23.1.0`인지 확인한다. 새 선언은 Chrome에서 모든 HTTPS 사이트에 대한 접근을 요청할 수 있도록 한다. 필수 사이트, 연결 키, 확장 ID와 프로필은 바꾸지 않는다. `changes_permissions`는 선언 변경을 가리킨다. `grants_requested`는 실제 사용자 권한 요청 여부다. `unchanged`면 재적용하지 않는다.
 
 ```powershell
 node jarvis.mjs chrome update --optional-https --apply --reviewed $plan.reviewed
 ```
 
-1. 사용자가 Chrome의 `chrome://extensions`에서 **Jarvis IO · 표 보내기** 카드의 새로고침을 누른다. 22.0.0을 확인한다. 이전 프로필이 다른 사이트 권한을 아직 보류했다면 Chrome이 그 내용도 표시할 수 있다.
+1. 사용자가 Chrome의 `chrome://extensions`에서 **Jarvis IO · 표 보내기** 카드의 새로고침을 누른다. 23.1.0을 확인한다. 이전 프로필이 다른 사이트 권한을 아직 보류했다면 Chrome이 그 내용도 표시할 수 있다.
 2. 일반 웹페이지에서 확장 아이콘을 열고 **모든 HTTPS 사이트 허용**을 누른다. 범위를 확인한 뒤 Chrome에서 직접 허용한다. 허용하지 않아도 기존 개별 승인은 유지된다. 자동 확인이나 코드로 이 권한을 대신 허용할 수 없다.
 3. 이후에는 요청한 공개 주소로 작업한다. 새 사이트 이름을 추가하지 않는다. 권한을 유지하는 동안만 적용되며, 사용자가 확장 팝업에서 **추가 권한 해제**를 선택하거나 Chrome에서 접근 범위를 제한할 수 있다. 회사 정책과 사이트별 제한은 우회하지 않는다.
 

@@ -268,7 +268,7 @@ export function register(api,tableReader){
         assert(cfg.id===api.runtime.id&&/^[a-f0-9]{64}$/.test(cfg.key)&&Array.isArray(cfg.sites),'NOT_PAIRED');
         const key=await crypto.subtle.importKey('raw',bytes(cfg.key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
         const {body,mac}=msg;
-        assert(typeof body==='string'&&body.length<3200&&/^[a-f0-9]{64}$/.test(mac),'INVALID_ENVELOPE');
+        assert(typeof body==='string'&&body.length<8000&&/^[a-f0-9]{64}$/.test(mac),'INVALID_ENVELOPE');
         assert(await crypto.subtle.verify('HMAC',key,bytes(mac),stamp('request',endpoint,challenge,body)),'PAIR_REQUIRED');
         const request=JSON.parse(body);
         if(request?.op==='login'&&live()){
