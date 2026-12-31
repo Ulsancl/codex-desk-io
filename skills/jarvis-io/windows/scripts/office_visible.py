@@ -9,13 +9,32 @@ from dataclasses import dataclass
 from office_window import OfficeWindow,_Variant,_Params,_call
 from uia_point import Guid,V
 from window_frame import require
+from visible_structure import WordStructure
 
 
 class PointReader(OfficeWindow):
     properties=frozenset(('Hwnd','ActiveSheet','Name','Parent','FullName','Document','Visible','ProtectContents',
                           'ProtectionType','TrackRevisions','Row','Column','Count','MergeCells','Cells','StoryType',
                           'RowIndex','ColumnIndex','Rows','Columns','Range','Text','Tables','Uniform','Font','Hidden','Fields',
-                          'ContentControls','Revisions','Start'))
+                          'ContentControls','Revisions','Start','End','NestingLevel'))
+
+    def __init__(self,hwnd):
+        super().__init__(hwnd)
+        self.structure=WordStructure()
+        self.members={}
+
+    def _resolve_property(self,obj,name):
+        # Only the exact, pinned Window object survives individual calls.
+        # Transient Range, Cell and Table DISPIDs are always looked up anew.
+        if obj is not self.obj or not obj.value:return super()._resolve_property(obj,name)
+        key=obj.value,name
+        if key not in self.members:self.members[key]=super()._resolve_property(obj,name)
+        return self.members[key]
+
+    def __exit__(self,*exc):
+        self.members.clear()
+        try:self.structure.revisions.close()
+        finally:super().__exit__(*exc)
 
     @contextmanager
     def _object(self,obj,member,numbers):
@@ -68,6 +87,7 @@ class PointReader(OfficeWindow):
                 with self.child(page,'Parent') as doc:path=self.scalar(doc,'FullName')
         require(ntpath.isabs(path) and len(ntpath.splitdrive(path)[0])==2 and
                 ntpath.basename(path)==name,'OFFICE_DOCUMENT_CHANGED')
+        self.structure.start()
         return (path,sheet)
 
     def cell(self,app,point,identity):
@@ -92,21 +112,10 @@ class PointReader(OfficeWindow):
                             require(self.scalar(doc,'FullName')==identity[0],'OFFICE_DOCUMENT_CHANGED')
                         with self.child(part,'Font') as font:
                             require(self.scalar(font,'Hidden')==0,'HIDDEN_TEXT')
-                        for k in ('Fields','ContentControls','Revisions'):
+                        for k in ('Fields','ContentControls'):
                             with self.child(part,k) as group:
                                 require(self.scalar(group,'Count')==0,'COMPLEX_WORD_TARGET')
-                        with self.child(part,'Tables') as group:
-                            require(self.scalar(group,'Count')==1,'SINGLE_TABLE_REQUIRED')
-                            with self._object(group,'Item',(1,)) as table:
-                                require(type(self.scalar(table,'Uniform')) is bool,'TABLE_GRID_UNCLEAR')
-                                with self.child(table,'Rows') as rows, self.child(table,'Columns') as columns:
-                                    height,width=self.scalar(rows,'Count'),self.scalar(columns,'Count')
-                                    require(1<=row<=height<=500 and 1<=col<=width<=63,'TABLE_GRID_UNCLEAR')
-                                with self.child(one,'Row') as current,self.child(current,'Cells') as row_cells:
-                                    require(self.scalar(row_cells,'Count')==width,'TABLE_GRID_UNCLEAR')
-                                with self.child(table,'Range') as block,self.child(block,'Cells') as all_cells:
-                                    require(self.scalar(all_cells,'Count')==width*height,'TABLE_GRID_UNCLEAR')
-                                    index=self.scalar(block,'Start')
+                        index=self.structure.cell(self,identity,one,part,row,col)
                         return Cell(row,col,index,self._text(part,True))
 
 

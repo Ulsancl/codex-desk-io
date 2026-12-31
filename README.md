@@ -8,9 +8,9 @@
 
 ## 시작하기
 
-**v59는 [Word·Excel 화면에서 행과 열 이름으로 숫자를 찾습니다](skills/jarvis-io/windows/references/desktop-table.md).** 셀 중심이 가리키는 실제 주소, 표시값과 화면 글자를 대조합니다. [숫자 60개와 잘못된 요청을 확인한 결과](bench/table-v59.md)
+**v60은 표의 숫자를 읽는 동안 실제 Office 셀을 대조합니다.** [같은 문서를 각 세 번씩 번갈아 확인](bench/table-v60.md)한 결과 Word 30셀 조회가 5.325초에서 1.661초로 줄었습니다. Excel은 연결을 포함한 시간이 거의 같았습니다.
 
-**v58은 [문서 화면의 변화와 문자 인식을 함께 처리](bench/viewport-v58.md)합니다.** 두 버전을 번갈아 실행한 시험에서 문구를 찾고 돌아오는 전체 시간 중앙값이 Word에서 14.6%, Excel에서 16.5% 줄었습니다. 같은 단계의 글자 이미지와 위치는 모두 일치했습니다.
+**v59는 [Word·Excel 화면에서 행과 열 이름으로 숫자를 찾습니다](skills/jarvis-io/windows/references/desktop-table.md).** 셀 중심이 가리키는 실제 주소, 표시값과 화면 글자를 대조합니다. [숫자 60개와 잘못된 요청을 확인한 결과](bench/table-v59.md)
 
 | 하려는 일 | 첫 단계 |
 |---|---|

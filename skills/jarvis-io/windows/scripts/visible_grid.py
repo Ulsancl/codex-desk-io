@@ -60,7 +60,7 @@ class Layout:
         return self.xs[j],self.ys[i],self.xs[j+1],self.ys[i+1]
 
 
-def grid(image,key_box):
+def grid(image,key_box,*,include_left=False):
     """The row label is the first column of the requested visible grid."""
     l,t,w,h=key_box
     require(0<l<l+w<image.width and 0<t<t+h<image.height and min(w,h)>=6,'TABLE_GRID_UNCLEAR')
@@ -74,6 +74,17 @@ def grid(image,key_box):
     ys=ys[top:]
     require(3<=len(ys)<=50,'TABLE_GRID_UNCLEAR')
     xs=[left,right]
+    if include_left:
+        for x in reversed(initial[:first]):
+            if not closed(vertical,horizontal,(x,ys[0],xs[0],ys[1])):break
+            if not closed(vertical,horizontal,(x,ys[1],xs[0],ys[2])):break
+            xs.insert(0,x)
+        # A frozen pane or scrollbar can look like a partial last row in
+        # a numeric column. Use the same key-column rails as the direct path.
+        left,right=xs[:2]
+        marks=_lines(horizontal,False,left+4,right-4)
+        ys=marks[containing(marks,t,h):]
+        require(3<=len(ys)<=50,'TABLE_GRID_UNCLEAR')
     for x in initial[first+2:]:
         box=xs[-1],ys[0],x,ys[1]
         if not closed(vertical,horizontal,box):break
@@ -101,3 +112,10 @@ def grid(image,key_box):
             box=layout.cell(i,j)
             require(closed(vertical,horizontal,box),'TABLE_CELL_NOT_CLOSED')
     return layout
+
+
+def header_column(layout,box):
+    x,y,w,h=box
+    j=containing(layout.xs,x,w)
+    require(j>0 and containing(layout.ys,y,h)==0,'TABLE_HEADERS_MISALIGNED')
+    return j

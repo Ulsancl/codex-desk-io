@@ -43,6 +43,12 @@
 
 ## 검증 방식
 
+`header_search`가 `key`이면 행 이름 열의 제목에서 바로 시작했고 `adjacent_columns`이면 요청한 다른 두 열이 같은 제목 행에 있는지 확인한 뒤 원래 제목을 다시 읽었다. 두 방식 모두 첫 열의 실제 이름이 일치해야 한다. `header_rechecks`는 화면이 바뀐 뒤 제목을 다시 확인한 횟수다.
+
+`parallel_ocr`이 참이면 확인된 숫자 칸의 이미지 인식과 실제 앱의 셀 확인을 동시에 진행했다. Word에서는 `table_checks`와 `row_checks`, `revision_groups`와 `individual_revisions`로 구조·이력 검사를 분리한다. 값, 위치, 입력 권한은 다른 요청에 재사용하지 않는다.
+
+`title_caret_rechecked`가 참이면 Word의 제목 칸에 실제로 보고된 한 열의 삽입 커서 차이를 별도 확인했다. 제목의 셀 주소와 값, 연속 화면을 재확인한다. 행 이름과 숫자 칸의 픽셀 차이는 이 경로로 승인하지 않는다.
+
 저장한 좌표를 사용하지 않는다. 두 번 촬영한 영역에서 공통으로 찾은 첫 열 제목을 기준으로 실제 격자선을 추적한다. 같은 활성 창의 [Word 위치 조회](https://learn.microsoft.com/en-us/office/vba/api/word.window.rangefrompoint) 또는 [Excel 위치 조회](https://learn.microsoft.com/en-us/office/vba/api/excel.window.rangefrompoint)로 셀 중심을 대조한다. [Word 표의 행·열 구조](https://learn.microsoft.com/en-us/office/vba/api/word.table.uniform)와 각 셀의 실제 주소, [Excel에 서식이 적용된 표시값](https://learn.microsoft.com/en-us/office/vba/api/excel.range.text)을 확인한다.
 
 행·열 제목은 지정한 이름, 실제 셀과 화면 인식이 일치해야 한다. 화면 전체에서 잘못 읽은 이름은 해당 칸만 따로 확인한다. 숫자는 서로 다른 두 화면 판독과 표시값의 일치가 필요하다. 서로 다른 유효 숫자가 나오면 임의로 하나를 선택하지 않는다. 마지막에 셀 주소·내용과 화면이 유지되는지 다시 확인한다.
