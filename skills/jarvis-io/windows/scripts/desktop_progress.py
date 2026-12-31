@@ -42,14 +42,21 @@ def scope(target,model):
     # Bind ordered actions, not just an unordered set of labels. Dict order is
     # intentionally immaterial except where it changes an inferred action list.
     settings={'band':'top'} if getattr(model,'band',None)=='top' else {}
+    if model.via:settings['via']=model.via
     return dict(target=target,controls=model.targets,goals=model.goals,limit=model.limit,**settings,
                 settle=model.settle,actions=[asdict(item) for item in model.actions])
 
 
 def validate(data):
-    require(type(data) is dict and data.keys()=={'schema','scope','owner','count','state',
-            'confirmed','pending','delivery'} and type(data['schema']) is int and data['schema']==1,
+    require(type(data) is dict and type(data.get('schema')) is int and data['schema'] in (1,2),
             'BAD_DESKTOP_RECORD')
+    columns={'schema','scope','owner','count','state','confirmed','pending','delivery'}
+    if data['schema']==2:
+        columns.update(('required_via','reached'))
+        total,seen=data.get('required_via'),data.get('reached')
+        require(type(total) is int and type(seen) is int and 1<=total<=5 and 0<=seen<=total and
+                (data.get('state')!='verified' or seen==total),'BAD_DESKTOP_RECORD')
+    require(data.keys()==columns,'BAD_DESKTOP_RECORD')
     for key in ('scope','owner'):
         require(type(data[key]) is str and HEX.fullmatch(data[key]),'BAD_DESKTOP_RECORD')
     count=data['count']
@@ -75,6 +82,8 @@ class Journal:
         self.order={op.name:k for k,op in enumerate(driver.model.actions,1)}
         self.header=dict(schema=1,scope=tag(self.key,b'scope',scope(target,driver.model)),
                          owner=tag(self.key,b'owner',driver.identity),count=len(self.order))
+        self.reached=0
+        if driver.model.via:self.header.update(schema=2,required_via=len(driver.model.via))
         try:
             self.record=Record(Path(checkpoint(raw)),False)
             self.root=self.record.path.parent
@@ -102,6 +111,7 @@ class Journal:
                     pending=n
                     delivery=event['delivery']
             data=dict(self.header,state=state,confirmed=confirmed,pending=pending,delivery=delivery)
+            if self.header['schema']==2:data['reached']=self.reached
             validate(data)
             text=compact(dict(data=data,mac=tag(self.key,b'record',data)))
             require(len(text)<=LIMIT,'BAD_DESKTOP_RECORD')
@@ -138,6 +148,7 @@ def inspect_record(args):
 
 def history(data):
     return dict(status='recorded',read_only=True,screen_checked=False,recorded_state=data['state'],
+                observed_via_at_record=data.get('reached',0),required_via=data.get('required_via',0),
                 completed_at_record=data['state']=='verified',confirmed_steps=list(data['confirmed']),
                 pending_step=data['pending'],pending_delivery=data['delivery'],
                 needs_recheck=data['pending'] is not None or data['state']!='verified',
@@ -153,7 +164,9 @@ def reconcile(driver,data):
     live=driver.read(full=True)
     require(first==live,'SCENE_CHANGED')
     current=values(live)
-    observed=satisfies(current,model.goals)
+    require(data.get('required_via',0)==len(model.via),'DESKTOP_SCOPE_CHANGED')
+    reached=model.advance(current,data.get('reached',0))
+    observed=model.complete(current,reached)
     steps=data['confirmed']
     pending=data['pending']
     active=model.actions[pending-1] if pending else None
@@ -166,10 +179,11 @@ def reconcile(driver,data):
     elif data['state']=='verified':decision='goal_changed'
     elif active and not matched:decision='unresolved'
     else:
-        route=model.route(live,spent)
+        route=model.route(live,spent,reached=reached)
         decision='remaining' if route else 'no_route'
         if route:plan=[model.actions.index(a)+1 for a in route]
     return dict(screen_checked=True,goal_observed=observed,pending_effect_observed=matched,
+                observed_via_now=reached,
                 perception=dict(getattr(driver,'stats',{})),
                 decision=decision,remaining_candidates=plan,needs_recheck=not observed or
                 bool(active and not matched))
