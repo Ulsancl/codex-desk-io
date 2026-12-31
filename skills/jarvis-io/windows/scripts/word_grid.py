@@ -37,6 +37,25 @@ def rows(items,sizes):
         i+=1
 
 
+def ordered_checks(items,layout):
+    """Group only adjacent body paragraphs inside a single table-free gap."""
+    i=0
+    while i<len(items):
+        item=items[i]
+        j=i+1
+        if type(item.position) is int:
+            _,size,first=segment(layout,item.position)
+            while (j<len(items) and j-i<128 and first+j-i<=size
+                   and type(items[j].position) is int and items[j].position==item.position+j-i):
+                j+=1
+            yield ('body' if j>i+1 else 'item'),None,items[i:j]
+        else:
+            while j<len(items) and type(items[j].position) is str:j+=1
+            for info,group in rows(items[i:j],layout[1]):
+                yield ('rows' if info is not None else 'item'),info,group
+        i=j
+
+
 def row_text(group,width,empty):
     require(len(group)>0 and 1<=width<=63 and not len(group)%width,'WORD_TABLE_DIMENSIONS_CHANGED')
     mark='\r\x07'
@@ -181,6 +200,55 @@ class Locations:
             require(self.client.scalar(r,'StoryType')==1,'MAIN_TEXT_REQUIRED')
             return self.client.scalar(r,member)
 
+    def edges(self,index):
+        a=self.edge(index,'End') if index else 0
+        if index<len(self.sizes):
+            b=self.edge(index+1,'Start')
+        else:
+            with self.client.child(self.doc,'Content') as content:b=self.client.scalar(content,'End')
+        require(type(a) is int and type(b) is int and 0<=a<b,'WORD_RANGE_CHANGED')
+        return a,b
+
+    def verify_body(self,items):
+        """Compare the exact requested paragraph run. Never read another gap or a table cell."""
+        from word_runs import _range,expected
+        from batch_office import _at
+        client=self.client
+        check=self.editor.check
+        require(2<=len(items)<=128,'BAD_WORD_RANGE')
+        reference=expected(items,False)
+        index,size,first=segment(self.layout,items[0].position)
+        last=first+len(items)-1
+        require(last<=size,'BAD_WORD_RANGE')
+        check()
+        a,b=self.edges(index)
+        with _range(client,self.doc,a,b,check) as gap,client.child(gap,'Paragraphs') as paras,ExitStack() as stack:
+            require(client.scalar(paras,'Count')==size,'PARAGRAPH_COUNT_CHANGED')
+            whole=first==1 and last==size
+            if whole:
+                left,right,block=a,b,gap
+            else:
+                head=stack.enter_context(_at(client,paras,first,check,boundary=True))
+                tail=stack.enter_context(_at(client,paras,last,check,boundary=True))
+                left,right=client.scalar(head,'Start'),client.scalar(tail,'End')
+                require(a<=left<right<=b,'WORD_RANGE_CHANGED')
+                block=stack.enter_context(_range(client,self.doc,left,right,check))
+            for key in ('Tables','Fields','ContentControls','Revisions'):
+                with client.child(block,key) as members:
+                    require(client.scalar(members,'Count')==0,'COMPLEX_WORD_TARGET')
+            if not whole:
+                with client.child(block,'Paragraphs') as approved:
+                    require(client.scalar(approved,'Count')==len(items),'PARAGRAPH_COUNT_CHANGED')
+                require(client.scalar(head,'Start')==left and client.scalar(tail,'End')==right,'WORD_RANGE_CHANGED')
+            check()
+            require(client.scalar(block,'Start')==left and client.scalar(block,'End')==right
+                    and self.edges(index)==(a,b),'WORD_RANGE_CHANGED')
+            if (right-left!=len(reference.encode('utf-16-le'))//2 or
+                    field(client,block,'Text',reference)!='match'):
+                for item in items:self.verify(item,False)
+                raise ValueError('WORD_RANGE_CHANGED')
+            check()
+
     @contextmanager
     def point(self,item):
         from word_runs import _range
@@ -199,10 +267,7 @@ class Locations:
             # Main-story Paragraphs also contains the paragraphs in cells.
             # Recompute the segment between two tables each time text shifts.
             i,count,local=segment(self.layout,item.position)
-            a=self.edge(i,'End') if i else 0
-            if i<len(self.sizes):b=self.edge(i+1,'Start')
-            else:
-                with client.child(self.doc,'Content') as content:b=client.scalar(content,'End')
+            a,b=self.edges(i)
             with _range(client,self.doc,a,b,self.editor.check) as span,client.child(span,'Paragraphs') as group:
                 require(client.scalar(group,'Count')==count,'PARAGRAPH_COUNT_CHANGED')
                 with _at(client,group,local,self.editor.check,guard=self.guard,doc=self.doc) as r:
@@ -249,8 +314,9 @@ class Locations:
 
     def verify_many(self,start,end,empty):
         checks=approved_span(self.editor.ctx.plan.items,self.sizes,start,end,empty)
-        for info,group in rows(checks,self.sizes):
-            if info is None:self.verify(group[0],False)
+        for kind,info,group in ordered_checks(checks,self.layout):
+            if kind=='item':self.verify(group[0],False)
+            elif kind=='body':self.verify_body(group)
             else:self.verify_span(info,group,False)
 
     def write(self,item):
