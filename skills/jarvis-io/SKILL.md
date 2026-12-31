@@ -36,7 +36,7 @@ description: "자비스 IO, 자비스 아이오, Jarvis IO. Windows 창 조작�
 
 - [일반 파일 작업](references/field-guide.md)은 새 파일에 한해 `--recover-once`로 한 번 복구할 수 있다. 기본 MCP 연결과 도표 백분율 확인도 이 안내를 따른다.
 - 앱이 비정상 종료되면 `recover_app` 범위에서 검증된 저장 위치부터 다시 연다. 앱 사이에서 담당 프로세스가 중단되는 경우는 `recover_worker_once`다.
-- 입력 중 창이 살아 있다면 [편집창 인계](references/editor-handoff.md)의 `recover_editor_once`를 검토한다. 전달 시도, 화면에서 확인한 수, 저장본에서 확인한 수를 구분한다.
+- 입력 중 창이 살아 있다면 [편집창 인계](references/editor-handoff.md)의 `recover_editor_once`를 검토한다. 화면에만 남아 있던 `live_retained`와 이미 저장해 `recovered_save`로 확인한 수를 구분한다. 저장 요청만으로 성공을 판단하지 않는다.
 
 ## 작업에 맞는 도구
 

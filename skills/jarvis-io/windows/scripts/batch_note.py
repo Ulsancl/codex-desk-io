@@ -56,7 +56,7 @@ class Adapter:
         require(b.focus_class in EDITORS['notepad'],'NOTE_EDITOR_REQUIRED')
         self.newline='\r\n' if b.focus_class=='edit' else '\r'
         live=getattr(self.ctx,'handoff',None)
-        if live:
+        if live and live.get('stage')!='verified_save':
             for item in self.ctx.plan.items[live['committed']:live['attempted']]:
                 require(self.lines[item.position-1]=='','TARGET_NOT_EMPTY')
                 self.lines[item.position-1]=item.value
@@ -146,6 +146,12 @@ class Adapter:
     def save(self):
         self._shortcut(0x53)
 
+    def confirm_saved(self):
+        self.check()
+        b=self.ctx.binding()
+        require(self.ctx.win.caption(b.target.hwnd).startswith(self.ctx.path.name+' - '),'UNSAVED_WORK_COPY')
+        self.ctx.binding()
+
     def close_copy(self):
         deadline=time.monotonic()+1
         while True:
@@ -154,9 +160,10 @@ class Adapter:
             require(time.monotonic()<deadline,'UNSAVED_WORK_COPY')
             time.sleep(.04)
         if self.ctx.notepad_copy:
+            b=self.ctx.confirm_classic()
             self.check()
-            b=self.ctx.binding()
-            require(b.focus_class=='edit' and self.ctx.proc.pid==b.target.pid,'NOTEPAD_NOT_ISOLATED')
+            require(self.ctx.binding()==b and self.ctx.win.caption(b.target.hwnd).startswith(self.ctx.path.name+' - '),
+                    'NOTEPAD_NOT_ISOLATED')
             close=api(c.windll.user32,'PostMessageW',t.BOOL,t.HWND,t.UINT,t.WPARAM,t.LPARAM)
             require(close(b.target.hwnd,0x0010,0,0),'CLOSE_UNCONFIRMED')
         else:self._shortcut(0x57)

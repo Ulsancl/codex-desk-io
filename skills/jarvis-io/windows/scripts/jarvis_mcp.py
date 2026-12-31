@@ -14,7 +14,7 @@ from uia_point import ROLES,LABEL_ROLES
 from request_metrics import Metrics,phase
 import drag
 
-VERSION='33.0.0'
+VERSION='34.0.0'
 SERVER_NAME='jarvis_io'
 PROTOCOLS=('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
 MAX_INPUT=32768
@@ -196,10 +196,10 @@ def capabilities():
     result['study_workflow']={'reviews':2,'offline_questions':True,'separate_app_review':True,
                               'offline_verify':True,'automatic_grants':False}
     result['document_set']={'max_apps':3,'plan_required':True,'sequential':True,'prepared_study_only':True,
-                            'verified_boundary_recovery':True,'live_editor_handoff':True}
+                            'verified_boundary_recovery':True,'live_editor_handoff':True,'verified_save_handoff':True}
     result['document_batch']={'apps':['excel','word','notepad'],'max_items':512,'max_reopens':3,
                               'new_copy_only':True,'plan_required':True,'max_excel_sheets':16,'word_table_cells':True,
-                              'live_editor_handoff':True}
+                              'live_editor_handoff':True,'verified_save_handoff':True}
     result['drag']={'apps':sorted(app for app in PROFILES if drag.available(app)),
                     'max_vertices':drag.MAX_VERTICES,'max_steps':drag.MAX_STEPS,
                     'button':'left','requires_area':True,'cross_window':False}

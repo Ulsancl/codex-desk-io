@@ -72,6 +72,7 @@ class Store:
         self.file=self.root/STATE
         self.produced=[]
         self.marker_rechecks=0
+        self.opening_rechecks=0
         self.clock=Phases()
         self.count=len(self.plan.items)
         self.record=Record(self.file,resume)
@@ -84,18 +85,23 @@ class Store:
                         ('generation','committed','attempted','restarts','saves','writes','lost'))
                     and all(type(s.get(key,0)) is int and 0<=s.get(key,0)<=1000000 for key in
                             ('exits','abandoned_saves','transfers','closed_generation','editor_handoffs','retained',
-                             'handoff_attempts','observed','confirmed_unsaved','unconfirmed'))
+                             'handoff_attempts','observed','confirmed_unsaved','unconfirmed','recovered_save',
+                             'opening_rechecks'))
                     and s.get('confirmed_unsaved',0)+s.get('unconfirmed',0)<=s['lost']
                     and s['committed']<=s.get('observed',s['committed'])<=s['attempted']
                     and s.get('closed_generation',0)<=s['generation'] and s.get('editor_handoffs',0)<=1
                     and s.get('handoff_attempts',0)<=1
                     and s.get('retained',0)<=self.plan.every*s.get('editor_handoffs',0)
+                    and s.get('recovered_save',0)<=min(s['committed'],self.plan.every*s.get('editor_handoffs',0))
+                    and (not s.get('recovered_save') or s.get('handoff_attempts')==1)
+                    and not (s.get('recovered_save') and s.get('retained'))
                     and s['committed']<=s['attempted']<=self.count
                     and s['generation']<1000 and type(s.get('sha')) is str and HEX.fullmatch(s['sha'])
                     and (s['stage']!='complete' or s['committed']==s['attempted']==self.count),
                     'INVALID_CHECKPOINT')
             self.state=s
             self.observed=s.get('observed',s['committed'])
+            self.opening_rechecks=s.get('opening_rechecks',0)
             self.last()
         else:
             self.observed=0
@@ -112,11 +118,16 @@ class Store:
     def root_ok(self):
         require(os.path.samestat(self.identity,checked_path(self.root,directory=True).stat()),'OUTPUT_CHANGED')
 
-    def write(self,stage,**data):
-        self.root_ok()
+    def next_record(self,stage,**data):
         require(stage in STAGES,'BAD_BATCH_PHASE')
         next_state=dict(self.state,stage=stage,**data)
+        if self.opening_rechecks:next_state['opening_rechecks']=self.opening_rechecks
         next_state['observed']=max(next_state['committed'],min(next_state['attempted'],self.observed))
+        return next_state
+
+    def write(self,stage,**data):
+        self.root_ok()
+        next_state=self.next_record(stage,**data)
         self.record.put(encode(next_state),self.root_ok)
         self.state.update(next_state)
         self.observed=next_state['observed']
@@ -136,6 +147,16 @@ class Store:
     def checkpoint(self,count):
         require(type(count) is int and 0<count<=self.count,'INVALID_CHECKPOINT')
         return self.root/('saved-'+str(count)+self.plan.ext)
+
+    def commit_fields(self,n,mark):
+        return dict(committed=n,attempted=n,sha=mark,saves=self.state['saves']+1)
+
+    def expected_commit(self,mark):
+        """Hash exactly one allowed transition, without editing the record."""
+        s=self.state
+        require(s['stage']=='saving' and s['committed']<s['attempted']==self.observed==s.get('observed')
+                and type(mark) is str and HEX.fullmatch(mark) and mark!=s['sha'],'NO_VERIFIED_SAVE')
+        return digest(encode(self.next_record('committed',**self.commit_fields(s['attempted'],mark))))
 
     def last(self):
         self.root_ok()
@@ -163,7 +184,7 @@ class Store:
         else:
             create(output,raw)
             self.produced.append((output,output.stat(),digest(raw)))
-        self.write('committed',committed=n,attempted=n,sha=digest(raw),saves=self.state['saves']+1)
+        self.write('committed',**self.commit_fields(n,digest(raw)))
         # Keep two generations. Never remove a file from an earlier invocation
         # or a snapshot that has been moved, replaced or changed by the user.
         if len(self.produced)>2:
@@ -225,6 +246,7 @@ class Store:
         return dict(status='verified',app=self.plan.app,positions=self.count,committed=self.count,formulas=formulas,
                     interrupted=self.interruption_counts(),
                     editor_handoffs=self.state.get('editor_handoffs',0),live_retained=self.state.get('retained',0),
+                    recovered_save=self.state.get('recovered_save',0),opening_rechecks=self.opening_rechecks,
                     restarts=self.state['restarts'],verified_saves=self.state['saves'],
                     exits=self.state.get('exits',0),abandoned_saves=self.state.get('abandoned_saves',0),
                     transfers=self.state.get('transfers',self.state['writes']),
